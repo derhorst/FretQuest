@@ -1,23 +1,39 @@
 import {tr} from './i18n.ts';
-export const roots = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯',tr('B (H)')];
+export const roots = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
 export const scales = new Map([
-  ['Dur',[0,2,4,5,7,9,11]],
-  ['Natürliches Moll',[0,2,3,5,7,8,10]],
-  ['Harmonisches Moll',[0,2,3,5,7,8,11]],
-  ['Dur-Pentatonik',[0,2,4,7,9]],
-  ['Moll-Pentatonik',[0,3,5,7,10]],
-  ['Moll-Blues',[0,3,5,6,7,10]],
-  ['Dorisch',[0,2,3,5,7,9,10]],
-  ['Phrygisch',[0,1,3,5,7,8,10]],
-  ['Lydisch',[0,2,4,6,7,9,11]],
-  ['Mixolydisch',[0,2,4,5,7,9,10]],
-  ['Lokrisch',[0,1,3,5,6,8,10]]
+  ['Major',[0,2,4,5,7,9,11]],
+  ['Natural minor',[0,2,3,5,7,8,10]],
+  ['Harmonic minor',[0,2,3,5,7,8,11]],
+  ['Major pentatonic',[0,2,4,7,9]],
+  ['Minor pentatonic',[0,3,5,7,10]],
+  ['Minor blues',[0,3,5,6,7,10]],
+  ['Dorian',[0,2,3,5,7,9,10]],
+  ['Phrygian',[0,1,3,5,7,8,10]],
+  ['Lydian',[0,2,4,6,7,9,11]],
+  ['Mixolydian',[0,2,4,5,7,9,10]],
+  ['Locrian',[0,1,3,5,6,8,10]]
 ]);
+
+// Stable IDs from the original release are independent of UI translations.
+const legacyScaleIds:Readonly<Record<string,string>> = {
+  "Major": "Dur",
+  "Natural minor": "Natürliches Moll",
+  "Harmonic minor": "Harmonisches Moll",
+  "Major pentatonic": "Dur-Pentatonik",
+  "Minor pentatonic": "Moll-Pentatonik",
+  "Minor blues": "Moll-Blues",
+  "Dorian": "Dorisch",
+  "Phrygian": "Phrygisch",
+  "Lydian": "Lydisch",
+  "Mixolydian": "Mixolydisch",
+  "Locrian": "Lokrisch"
+};
 
 export type Segment = { first:number; last:number; passes:number };
 
 export function scaleId(root:number,name:string,octaves:number,direction:string,segment?:Segment){
-  const base=[root,name,octaves,direction].join('-');
+  // Earlier versions stored scale names in German. Keep those record IDs stable.
+  const base=[root,legacyScaleIds[name]??name,octaves,direction].join('-');
   return segment ? [base,'part',segment.first,segment.last,segment.passes].join('-') : base;
 }
 
@@ -61,7 +77,7 @@ export function scaleTex(root:number, name:string, octaves:number, direction:str
   });
   while(beats.length%4) beats.push('r.4');
   return `\\title "${roots[root]} · ${tr(name)}" \\tempo ${bpm}
-\\track "${tr('Gitarre')}" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)
+\\track "${tr('Guitar')}" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)
 ${beats.map((beat,i)=>beat+(i%4===3?' |':'')).join(' ')}`;
 }
 

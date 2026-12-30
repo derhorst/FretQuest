@@ -21,7 +21,7 @@ type Bar=Attack[];
 const group=(notes:string[])=>notes.length===1?notes[0]:'('+notes.join(' ')+')';
 function grip(name:string,custom:Map<string,number[]>){
   const found=pattern.exec(normalize(name));
-  if(!found && !custom.has(name)) throw Error(tr('Unbekannter Akkord „')+name+tr('“. Bitte einen Griff mit {define: …} angeben.'));
+  if(!found && !custom.has(name)) throw Error(tr('Unknown chord “')+name+tr('”. Specify a chord shape using {define: …}.'));
   let frets=custom.get(name);
   if(!frets){
     const [,root,raw='',bass]=found!;
@@ -47,18 +47,18 @@ function ascii(rows:RegExpExecArray[],bars:Bar[],tuning:number[],explicit:boolea
       const label=row[1],oct=label.match(/\d$/);
       const note=pc(label);
       const midi=oct?12*(Number(oct[0])+1)+note:standard[i]+((note-standard[i]%12+18)%12-6);
-      if(bars.length && tuning[i]!==midi) throw Error(tr('Wechselnde Stimmung innerhalb einer Tabulatur.'));
+      if(bars.length && tuning[i]!==midi) throw Error(tr('Tuning changes within the tab.'));
       tuning[i]=midi;
     });
   }
   const lines=rows.map(r=>r[2].trimEnd().replace(/\|+$/,'').split(/\|+/));
-  if(lines.some(l=>l.length!==lines[0].length)) throw Error(tr('Die Taktstriche der sechs Saiten stimmen nicht überein.'));
+  if(lines.some(l=>l.length!==lines[0].length)) throw Error(tr('The bars of the six strings do not match.'));
   for(let b=0;b<lines[0].length;b++){
     const columns=new Map<number,string[]>();
     const width=Math.max(...lines.map(l=>l[b].length));
     for(const [s,line] of lines.entries()){
       for(const m of line[b].matchAll(/\d+/g)){
-        if(Number(m[0])>24) throw Error(tr('Bund außerhalb des Bereichs 0–24.'));
+        if(Number(m[0])>24) throw Error(tr('Fret outside the 0–24 range.'));
         const notes=columns.get(m.index)??[];
         const next=line[b].slice(m.index+m[0].length);
         const effect=/^[hp]\d/i.test(next)?'{h}':/^[s\/\\]\d/i.test(next)?'{sl}':'';
@@ -67,7 +67,7 @@ function ascii(rows:RegExpExecArray[],bars:Bar[],tuning:number[],explicit:boolea
       }
     }
     const sorted=[...columns].sort(([a],[b])=>a-b);
-    if(sorted.length>32) throw Error(tr('Mehr als 32 Anschläge pro Takt. Bitte zusätzliche Taktstriche setzen.'));
+    if(sorted.length>32) throw Error(tr('More than 32 notes per bar. Add bar lines.'));
     let last=-1;
     bars.push(sorted.map(([col,notes],i)=>{
       const at=Math.min(32-sorted.length+i,Math.max(last+1,Math.round(col*32/width)));
@@ -78,7 +78,7 @@ function ascii(rows:RegExpExecArray[],bars:Bar[],tuning:number[],explicit:boolea
 }
 
 export function textScore(text:string,settings=new at.Settings()){
-  if(text.length>500000) throw Error(tr('Text zu lang (maximal 500.000 Zeichen).'));
+  if(text.length>500000) throw Error(tr('Text too long (maximum 500,000 characters).'));
   const repeats=new Map<number,number>();
   const lines=text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').replaceAll('\t','    ').split('\n').map(line=>{
     // Some exports concatenate all header fields without whitespace.
@@ -101,7 +101,7 @@ export function textScore(text:string,settings=new at.Settings()){
     if(groups.length>1 && groups.flat().every(valid)) patterns.set(groups.flat().join(' '),groups);
   }
   function chordBar(names:string[],lyrics:string[]=[]){
-    if(names.length>32) throw Error(tr('Zu viele Akkorde in einem Takt.'));
+    if(names.length>32) throw Error(tr('Too many chords in one bar.'));
     bars.push(names.flatMap((name,i)=>/^(N\.?C\.?|[-%])$/i.test(name)?[]:
       [{name,tab:grip(name,custom),at:Math.round(32*i/names.length),words:lyrics[i]}]));
   }
@@ -109,7 +109,7 @@ export function textScore(text:string,settings=new at.Settings()){
     const line=lines[i].trim();
     if(!line || line.startsWith('#')) continue;
     if(/^\[(intro|verse|chorus|bridge|refrain|strophe|outro)\s*\d*\]$/i.test(line)) continue;
-    if(bars.length>3000) throw Error(tr('Zu viele Takte.'));
+    if(bars.length>3000) throw Error(tr('Too many bars.'));
     const meta=line.match(/^\{?([\w-]+)\s*:\s*([^}]+)\}?$/);
     if(meta){
       const v=meta[2].trim();
@@ -120,15 +120,15 @@ export function textScore(text:string,settings=new at.Settings()){
         case 'capo':case 'kapo':capo=/^(no capo|none|kein kapo)$/i.test(v)?0:parseInt(v);continue;
         case 'tuning':case 'stimmung':{
           const notes=v.match(/[A-Ga-gHh][#b]?\d?/g)??[];
-          if(notes.length!==6) throw Error(tr('Stimmung bitte von tief nach hoch angeben, z. B. D A D G B E.'));
+          if(notes.length!==6) throw Error(tr('Enter tuning from low to high, e.g. D A D G B E.'));
           notes.forEach((s,j)=>{tuning[j]=/\d$/.test(s)?(Number(s.at(-1))+1)*12+pc(s):standard[j]+((pc(s)-standard[j]%12+18)%12-6);});
           explicit=true;continue;
         }
         case 'define':{
           const def=v.match(/^(\S+)\s+(?:base-fret\s+(\d+)\s+)?frets\s+(.+?)(?:\s+fingers\s+.*)?$/i);
-          if(!def) throw Error(tr('Ungültige ChordPro-Griffdefinition.'));
+          if(!def) throw Error(tr('Invalid ChordPro chord definition.'));
           const frets=def[3].split(/\s+/).map(f=>/^[xX-]$/.test(f)?-1:Number(f)===0?0:Number(f)+Number(def[2]??1)-1);
-          if(frets.length!==6||!frets.some(f=>f>=0)||frets.some(f=>!Number.isInteger(f)||f>24||f< -1)) throw Error(tr('Griffdefinition benötigt sechs gültige Bundangaben.'));
+          if(frets.length!==6||!frets.some(f=>f>=0)||frets.some(f=>!Number.isInteger(f)||f>24||f< -1)) throw Error(tr('Chord definition requires six valid fret positions.'));
           custom.set(def[1],frets);continue;
         }
       }
@@ -140,12 +140,12 @@ export function textScore(text:string,settings=new at.Settings()){
         const first=bars.length;
         ascii(rows,bars,tuning,explicit);
         const times=Math.max(1,...rows.map((_,j)=>repeats.get(i+j)??1));
-        if(times>32 || first+(bars.length-first)*times>3000) throw Error(tr('Zu viele Tab-Wiederholungen.'));
+        if(times>32 || first+(bars.length-first)*times>3000) throw Error(tr('Too many tab repeats.'));
         const part=bars.slice(first);
         for(let pass=1;pass<times;pass++) bars.push(...part);
         hasTabs=true;i+=5;continue;
       }
-      if(/\d/.test(line)) throw Error(tr('Zeile ')+(i+1)+tr(': Bitte sechs Tab-Zeilen von der hohen zur tiefen Saite einfügen.'));
+      if(/\d/.test(line)) throw Error(tr('Line ')+(i+1)+tr(': Please insert six tab lines from the high to the low string.'));
     }
     if(line.includes('|') && line.includes('[') && /^[\s|\[\]A-Ha-z0-9#♯♭/.-]+$/.test(line)){
       const groups=line.split('|').filter(part=>part.trim()).map(part=>part.replaceAll('[',' ').replaceAll(']',' ').trim().split(/\s+/));
@@ -173,7 +173,7 @@ export function textScore(text:string,settings=new at.Settings()){
     const tokens=[...(clean===line?lines[i]:clean).matchAll(/\S+/g)];
     if(!tokens.some(m=>valid(m[0]))) continue;
     if(!tokens.every(m=>valid(m[0]))){
-      if(tokens.every(m=>/^[A-H][#b]?[a-zA-Z0-9/#()+-]*$/.test(m[0])) && tokens.some(m=>/\d/.test(m[0]))) throw Error(tr('Unbekannter Akkord in Zeile ')+(i+1));
+      if(tokens.every(m=>/^[A-H][#b]?[a-zA-Z0-9/#()+-]*$/.test(m[0])) && tokens.some(m=>/\d/.test(m[0]))) throw Error(tr('Unknown chord in line ')+(i+1));
       continue;
     }
     const next=lines[i+1]??'';
@@ -185,9 +185,9 @@ export function textScore(text:string,settings=new at.Settings()){
     for(const group of groups) chordBar(group,words.splice(0,group.length));
     if(lyrics)i++;
   }
-  if(bars.length>3000) throw Error(tr('Zu viele Takte.'));
-  if(!bars.some(bar=>bar.length)) throw Error(tr('Keine spielbaren Tabs oder Akkorde gefunden.'));
-  if(!(tempo>=20&&tempo<=400&&capo>=0&&capo<=24)) throw Error(tr('Bitte Tempo 20–400 und Capo 0–24 verwenden.'));
+  if(bars.length>3000) throw Error(tr('Too many bars.'));
+  if(!bars.some(bar=>bar.length)) throw Error(tr('No playable tabs or chords found.'));
+  if(!(tempo>=20&&tempo<=400&&capo>=0&&capo<=24)) throw Error(tr('Please use Tempo 20-400 and Capo 0-24.'));
   const tex=bars.map(bar=>{
     const tokens:string[]=[];
     for(let i=0;i<Math.max(1,bar.length);i++){
@@ -207,7 +207,7 @@ export function textScore(text:string,settings=new at.Settings()){
     }
     return tokens.join(' ');
   });
-  const header='\\tempo '+tempo+' \\track "'+tr('Gitarre')+'" \\staff{tabs} \\tuning ('+tuning.reverse().map(pitch).join(' ')+') \\capo '+capo;
+  const header='\\tempo '+tempo+' \\track "'+tr('Guitar')+'" \\staff{tabs} \\tuning ('+tuning.reverse().map(pitch).join(' ')+') \\capo '+capo;
   const score=at.importer.ScoreLoader.loadAlphaTex(header+'\n'+tex.join(' | '),settings);
   score.title=title;score.artist=artist;
   const staff=score.tracks[0].staves[0];
@@ -227,6 +227,6 @@ export function textScore(text:string,settings=new at.Settings()){
     });
   });
   estimatedScores.add(score);
-  score.tracks[0].name=hasTabs?tr('ASCII-Tab'):tr('Akkorde');
+  score.tracks[0].name=hasTabs?tr('ASCII tab'):tr('Chords');
   return score;
 }

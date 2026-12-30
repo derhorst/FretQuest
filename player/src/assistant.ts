@@ -53,11 +53,11 @@ export class VideoGuide {
     this.source.selectedIndex=this.initial;
     this.later.replaceChildren(...map.bars.slice(1).map(b=>new Option(b.label)));
     this.later.selectedIndex=Math.max(0,Math.floor((map.bars.length-1)*.75)-1);
-    byId('guideSummary').textContent=(map.bars.length-1)+tr(' Takte · Guitar Pro ')+
+    byId('guideSummary').textContent=(map.bars.length-1)+tr(' Bars · Guitar Pro ')+
       format(map.bars[map.bars.length-1].time)+' · Video '+format(map.duration);
     byId('guideLibrary').textContent=this.templates.length===1
-      ? tr('Keine gespeicherte Aufnahme gefunden. Öffne zuerst eine lokale Aufnahme mit derselben Tabulatur und warte auf die automatische Speicherung.')
-      : tr('Lokale Marken passen am besten zur gleichen Aufnahme. Bei einem anderen Vorspann den ersten Schlag bestätigen.');
+      ? tr('First open a local recording with the same tab and wait for it to save automatically.')
+      : tr('Local markers work best with the same recording. If the intro differs, confirm the first beat.');
     byId<HTMLDetailsElement>('guide').open=!map.anchors.length;
     this.reset();
   }
@@ -74,7 +74,7 @@ export class VideoGuide {
     const temp=new TimeMap(map.bars,map.duration);
     temp.restore(this.draft);
     if(!temp.pin(bar,seconds)){
-      byId('guidePreview').textContent=tr('Die Position muss zwischen den benachbarten bestätigten Marken liegen.');
+      byId('guidePreview').textContent=tr('The position must be between adjacent confirmed markers.');
       this.apply.disabled=true;
       return;
     }
@@ -95,15 +95,15 @@ export class VideoGuide {
       const items=new Set([0,target,positions.length-1]);
       const pending=this.draft.filter(a=>!map.anchors.some(b=>b.confidence===undefined &&
         a.bar===b.bar && a.seconds===b.seconds));
-      byId('guidePreview').textContent=tr('Vorschau · ')+[...items].map(label).join(' · ')+
-        (outside?' · '+outside+tr(' Marken außerhalb des Videos werden ausgelassen.'):'')+
-        (pending.length?tr(' · Neu bestätigt für ')+pending.map(a=>map.bars[a.bar].label).join(', '):'')+
-        (proposal.anchors.length<2?tr(' · Bitte zwei Positionen im Video bestätigen.'):'');
+      byId('guidePreview').textContent=tr('Preview · ')+[...items].map(label).join(' · ')+
+        (outside?' · '+outside+tr(' Markers outside the video will be skipped.'):'')+
+        (pending.length?tr(' · Newly confirmed for ')+pending.map(a=>map.bars[a.bar].label).join(', '):'')+
+        (proposal.anchors.length<2?tr(' · Please confirm two positions in the video.'):'');
       this.jump.disabled=positions[target]<0 || positions[target]>map.duration;
       this.apply.disabled=proposal.anchors.length<2;
       return proposal;
     } catch {
-      byId('guidePreview').textContent=tr('Vorlage nicht verwendbar. Bitte eine andere wählen.');
+      byId('guidePreview').textContent=tr('Unusable template. Please choose another one.');
     }
   }
 }

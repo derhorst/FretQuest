@@ -1,719 +1,437 @@
 # FretQuest
 
-[Open FretQuest](https://derhorst.github.io/FretQuest/)
+[Open FretQuest](https://derhorst.github.io/FretQuest/) · [Guided course](https://derhorst.github.io/FretQuest/player/learn.html) · [My songs](https://derhorst.github.io/FretQuest/player/practice.html#library)
 
-Erkennt live über das Mikrofon, welche Töne und Akkorde auf einer Gitarre gespielt werden – mit
-beliebiger Stimmung und Kapodaster. Gedacht als Grundlage für ein Übungsprogramm, das prüft, ob
-das Gespielte zum Erwarteten passt.
+FretQuest is a browser-based guitar trainer and a TypeScript library for detecting notes,
+chords and attacks. Use a microphone or audio interface to practice, or try the on-screen
+exercises without an instrument. The interface defaults to English. Choose German on the
+home page or under **Settings → Language**. Changing the language reloads the page.
 
-- reines TypeScript/JavaScript, keine Laufzeit-Abhängigkeiten, ES-Module
-- Einzelton mit Cent-Abweichung (Stimmgerät), Mehrklang, Akkordname, Anschlag (Onset)
-- Soll-Ist-Abgleich: „klingt gerade dieser Griff / dieser Akkord?“
-- Stimmungen als Preset oder frei, Kapodaster auch als Teilkapo, Kammerton einstellbar
-- Der Erkennungskern läuft ohne Browser (Node, Worker), die Mikrofon-Anbindung nutzt einen AudioWorklet
+## First session
 
-## Stand
+1. Open **Learn guitar** and allow microphone access. Use headphones so the microphone
+   picks up your guitar without the backing track. You can tune before you begin.
+2. Select a lesson by level or topic. Every lesson is available from the start.
+   The course covers open chords, rhythm, fingerpicking, CAGED shapes, scales,
+   ear training, blues and jazz harmony.
+3. Choose a short, standard or intensive exercise. Earn a star for finishing, another for
+   playing without mistakes or hints, and a third for playing the entire exercise with
+   the microphone. Each new star adds 50 XP.
+4. Repeat the lesson or advance to the next one. Where the strum shortcut is available,
+   mute the strings until the prompt appears, then strum firmly to continue.
 
-Geprüft ist die Bibliothek bisher **nur mit synthetischen Saitenklängen**: 124 automatische Tests
-sowie Demo und Nachspiel-Prototyp, in denen dieselben Klänge im Browser durch die echte
-AudioWorklet-Strecke laufen. Mit
-einer echten Gitarre am Mikrofon ist sie noch nicht erprobt. Raumhall, Nebengeräusche und der
-Frequenzgang des Mikrofons werden die Schwellwerte verschieben; die wichtigsten sind als Optionen
-einstellbar (`minLevelDb`, `minClarity`, `onset.threshold`, `tolerance`, `floorDb`).
+During ear training, listen to notes, intervals, chords and short phrases, identify them
+and play them back. Pause scoring to explore a hint on your guitar. Resume when ready.
 
-## Ausprobieren
+## Practice modes
 
-```bash
-npm install
-```
+### Find notes
 
-```bash
-npm test
-```
+Play the requested note on the highlighted string or tap a fret. Select natural notes,
+all twelve pitch classes or a single pitch class. Single-note drills use frets 1–12.
+Choose a tuning and fret range to focus on one position. The microphone checks the
+pitch and octave. The same pitch on another string can sound identical.
 
-```bash
-npm run demo
-```
+The one-minute timer starts on your first attempt or when you reveal a solution.
+The ten-question round has no time limit and a separate high score. A correct answer
+earns up to 100 points. Each mistake costs 25 points for that question. Revealing
+the answer reduces its value to zero.
 
-Die Demo läuft dann unter http://localhost:4173/. „Testsignal statt Mikrofon“ spielt synthetische
-Griffe in der gewählten Stimmung ab, sodass sich alles auch ohne Gitarre nachvollziehen lässt. Für
-das Mikrofon braucht der Browser `localhost` oder HTTPS.
+### Practice chords
 
-## Schnellstart
+Choose a single chord, a pair, random changes or **Review changes**. Review ranks
+previous changes by mistakes and tracks each direction separately. The diagrams
+use blue for the index finger, green for the middle finger, yellow for the ring finger
+and purple for the little finger. A circle indicates an open string and × means mute.
+
+Use standard tuning without a capo. Strum once, let the chord ring briefly and mute
+between attempts. Your first correct chord starts the timer and metronome at 45 BPM.
+Four consecutive correct changes add 5 BPM up to 150 BPM. Mistakes reset the streak.
+The click guides your rhythm while scoring checks the chord.
+
+In the one-minute round each correct chord after the first earns up to 100 points,
+minus 25 per mistake on that chord. A complete microphone round can set a record.
+Endless practice updates your change history without recording a high score.
+The test signal does not affect either record.
+
+### Practice scales
+
+Choose a root, scale, octave range and direction. The fretboard shows the whole
+pattern, root notes, suggested fingers and the current and upcoming notes.
+Enable **Repeat section** to practice selected scale degrees for several passes.
+Degree 1 is the lowest root. Section records are separate from full-scale records.
+
+In **Play in time**, set a starting tempo, target tempo and increment. The defaults
+are 50, 160 and 5 BPM. The tempo range is 30–240 BPM and the increment is 1–210 BPM.
+Two perfect rounds in a row raise the tempo. A mistake resets the streak at the
+current speed. Two perfect rounds at the target finish the exercise. Rounds have
+a 1.8-second break followed by the optional count-in.
+
+A single complete microphone round with every note on time and no extra attacks
+qualifies for a personal best. Fixed-tempo and scored rounds also qualify.
+**Personal bests** shows the best full scale for each root and scale across ranges
+and directions. Select a cell to load that exercise. Filter by the current variant
+to compare a specific direction, range or section.
+
+## Play along with a song
+
+Open **My songs → Add song**. Drop a score and an optional recording together,
+select files separately, paste tabs or enter a YouTube link. Check the title and
+artist before saving. FretQuest first looks for score metadata, then audio tags
+and filenames. You can edit the library entry later.
+
+Select a playable track. Its tuning and capo determine the fretboard. Generated
+chord names reflect sounding pitches. A G shape with a capo at fret 2 sounds like A.
+Chord names supplied by the score are preserved. Click a chord for the diagram.
+Click a note or rest to seek. Hover over a timing marker to see the offset in milliseconds.
+
+| Mode | Behavior |
+| --- | --- |
+| Wait for the right notes | The cursor waits for the target. Feedback identifies wrong or missing notes. Each written position appears once. |
+| Play in time | Follow the track at the selected speed. Every played repeat is assessed. Markers distinguish early, late, correct, wrong and missed notes. |
+| Play for points | Start at the beginning and finish the run to enter the local top ten. Changing speed restarts scoring. |
+
+Each note or chord is one target. On-time hits earn 100 points. Early or late hits
+earn 50. Wrong or missed targets earn zero. Extra attacks cost 25 points.
+The score cannot fall below zero. Rankings depend on the song, note sequence,
+track, speed and input type. Simulated input has its own leaderboard.
+
+**Settings** includes count-in, metronome, track muting and latency compensation.
+With an external recording or video, starting from the beginning gives a one-bar
+count-in when enabled. Resuming from pause starts immediately. Synthesized backing
+track options apply to MIDI playback. Opening a menu pauses playback.
+
+### Import formats
+
+- Guitar Pro, MusicXML (.xml, .musicxml, .mxl), TablEdit (.tef), Capella XML
+  (.capx, .capxml) and alphaTex (.atex, .alphatex). The bundled
+  [example score](player/beispiel-kapo.gp) includes a capo and a bass track.
+- MIDI formats 0 and 1 with a musical time base. Import uses a sixteenth-note grid
+  per track and instrument channel. It groups simultaneous notes and clips overlaps
+  at the next attack. Channel 10 percussion and channels outside the playable range
+  are skipped. Bar-boundary tempo and meter changes are supported. Pedals,
+  controllers and pitch bends are omitted.
+- Rocksmith arrangement XML and open PSARC archives containing arrangement XML.
+  Encrypted archives and SNG-only packages are unsupported.
+- ASCII tab with six aligned lines, high string first. Align bar lines across all
+  strings. Write hammer-ons, pull-offs and slides between fret numbers. Append
+  `x2` to repeat a six-line block.
+- Chord sheets and ChordPro. Place chords above lyrics or group them with bar lines,
+  for example `| Am G | C |`. Chords in one bar share the time equally. Without bar
+  lines, each chord normally gets one bar. ChordPro supports inline chords,
+  `{title: Exercise}`, `{artist: Demo}`, `{tempo: 90}`, `{capo: 2}`,
+  `{tuning: D A D G B E}` and `{define: Am frets x 0 2 2 1 0}`.
+  Define custom shapes for alternate tunings. Text imports initially estimate
+  rhythm in 4/4 at 90 BPM unless the input supplies other timing.
+
+When a score lacks tab, the player tries to map the first staff to a 24-fret
+guitar in standard tuning. Review the suggested positions for reach and shifts.
+
+### Calibrate latency
+
+Choose **Measure latency** in tempo mode. Listen to the first four of 16 clicks
+and pick any string on each of the next twelve. The player saves the median delay
+in this browser. Fewer than six detected attacks or a spread over ±60 ms requires
+another attempt. The clicks use the same alphaTab playback path as accompaniment.
+Repeat calibration after changing your input or output device.
+
+### Sync a local recording
+
+1. Select **Open recording**. MP3, FLAC and Ogg depend on the browser's audio decoder.
+   A new score and recording pair starts analysis automatically. Saved pairs reuse
+   their existing markers. Choose **Sync automatically** to run the analysis again.
+2. Listen while watching the waveform. Drag a bar number to its first beat or
+   pin the current position. Click the timeline to seek. Changes pause playback
+   and save automatically. Blue markers are pinned, green indicates a good match,
+   yellow is uncertain, red needs review and gray is the original grid.
+3. Review the intro, repeats and ending. A positive playhead offset displays notes
+   earlier. The default is +40 ms. This setting moves the display only.
+
+A worker uses WebAssembly to analyze energy across five octaves. It caches the
+twelve pitch classes and attack strength every 50 ms in IndexedDB when available.
+The reference uses all staves in playback order, including repeats. Percussion
+contributes attacks. Bounded dynamic time warping aligns the recording between
+pinned markers. A second pass checks chord changes and attacks at 32 positions per
+bar and at note onsets, adjusting neighboring boundaries together. Corrections
+over 100 ms are flagged for review. A finer 5 ms attack analysis can move an
+automatic marker by roughly 45 ms when a bar begins with a written attack.
+
+The score controls bar order. For unusually compressed or stretched passages the
+player compares groups of one to eight bars with the next distinctive phrase.
+It redistributes time when the new match is clearly stronger. Every bar retains
+positive duration. Manual markers take priority. Estimated markers can still be
+wrong, especially when recordings have different arrangements.
+
+### Missing repeats
+
+Open **Add missing repeats** after analysis. Review the suggested section or select
+the entire affected score range, including the final bar, and enter the number of
+missing bars. Check the first marker and the marker after the section. Preview the
+transition before choosing the practice version.
+
+FretQuest remembers this choice for each score and recording pair. Local practice
+versions use a temporary WAV file with up to 512 MB of PCM data. Original files
+remain intact. **Restore original** also restores marker editing. Matching bar
+lengths can still produce audible cuts when vocals or instrumentation differ.
+
+### YouTube
+
+Choose an embeddable video with a fixed duration. Loading it connects to the
+[YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference).
+The player ignores start times in links so saved markers share a common clock.
+
+In the sync assistant, choose the score timeline or a saved local recording of
+the same score. The score timeline scales repeats and tempo changes to the video
+duration. A local reference copies the analyzed bar times, which helps when the
+video has extra credits. Pause on the first beat and confirm it. Confirm a second
+position later in the video to correct drift. Review the preview before applying it.
+
+FretQuest does not extract YouTube audio. Different arrangements need manual checks.
+Markers outside the video are omitted. Repeats use backward seeks, which can buffer
+or start slightly off the beat. Updating a local analysis requires reapplying its
+template to the video.
+
+## Storage and matching
+
+Songs, tracks, recordings, high scores and sync markers stay in this browser profile
+and origin. Hostnames, protocols and ports matter. A local installation and GitHub
+Pages have separate libraries. Clearing site data removes local progress. Keep your
+original files. Removing a library entry deletes unused local copies while preserving
+the originals, markers and high scores. YouTube entries store the video ID.
+
+The first recording replaces the score-only entry. Other recordings get separate
+entries. Identical file contents share storage. Open older pairs once to add them to
+the search index. The star under **Local match** marks the best candidate. Its score
+reflects marker coverage, density and confidence.
+
+- File content and YouTube IDs identify exact recordings. Local audio comparisons
+  use 100 ms windows across three sections and search offsets up to ±2 seconds.
+- Score matching compares pitch classes and attacks per half bar, including repeats.
+  Different bar counts prevent a match.
+- Automatic reuse requires the same score, a very similar recording, no detected
+  offset and consistent markers. Replacing pinned markers requires confirmation.
+  Live versions, edits, remixes and tempo changes usually need fresh analysis.
+
+The IndexedDB database `guitar-detect.songs` retains its original name for compatibility.
+Version 2 stores library entries, files, records, sync maps and the search index.
+Existing localStorage values are migrated on startup. The analysis cache is separate.
+The current app has no shared community server.
+
+## Detection library
+
+The core exports ES modules and runs in a browser, worker or Node.js. The browser
+listener uses an AudioWorklet. Build the package first. Examples use the repository's
+package name `fretquest`. To use it in another project, install the built local package
+with `npm install /path/to/FretQuest`.
 
 ```ts
 import { GuitarListener } from 'fretquest';
 
 const listener = new GuitarListener({ tuning: 'dropD', capo: 2 });
+listener.on('note', note => console.log(note.name, note.positions));
+listener.on('chord', chord => console.log(chord?.symbol, chord?.shape));
+listener.on('onset', frame => console.log('Attack at', frame.time));
+listener.on('error', console.error);
 
-listener.on('note', (note) => console.log('Ton', note.name, note.positions));
-listener.on('chord', (chord) => console.log('Akkord', chord?.symbol, chord?.shape));
-listener.on('onset', (frame) => console.log('Anschlag bei', frame.time));
-
-button.onclick = () => listener.start(); // Browser verlangen dafür eine Nutzeraktion
+document.querySelector('button')?.addEventListener('click', () => listener.start());
 ```
 
-`start()` fragt nach dem Mikrofon und schaltet Echounterdrückung, Rauschfilter und automatische
-Pegelregelung ab – die sind für Sprache gebaut und verfälschen ein Instrument.
+Call `listener.stop()` when finished. Browser microphone access requires a secure
+context such as HTTPS or localhost and may need a user gesture.
 
-### Ereignisse
+| Event | Payload | Meaning |
+| --- | --- | --- |
+| `frame` | `Frame` | Each analysis step, about 90 per second |
+| `onset` | `Frame` | A note or chord was struck |
+| `note` | `TrackedNote` | A single note started or was picked again |
+| `noteend` | `TrackedNote` | A note faded or was replaced |
+| `chord` | `DetectedChord \| null` | The sustained chord changed |
+| `error` | `Error` | Audio pipeline or handler error |
 
-| Ereignis  | Daten                   | Wann                                                         |
-| --------- | ----------------------- | ------------------------------------------------------------ |
-| `frame`   | `Frame`                 | jede Analyse, etwa 90-mal pro Sekunde                        |
-| `onset`   | `Frame`                 | ein Ton oder Akkord wurde angeschlagen                       |
-| `note`    | `TrackedNote`           | ein Einzelton beginnt (auch wenn derselbe Ton neu angeschlagen wird) |
-| `noteend` | `TrackedNote`           | der Einzelton ist verklungen oder abgelöst                   |
-| `chord`   | `DetectedChord \| null` | der gehaltene Akkord hat gewechselt                          |
-| `error`   | `Error`                 | Fehler in der Audio-Strecke oder in einem Handler            |
+`Frame.time` is the latest sample's timestamp on the audio context clock.
+`levelDb` and `silent` describe the input level relative to `minLevelDb`.
+`pitch` includes name, MIDI number, frequency, cents, clarity and possible positions.
+`notes` lists simultaneous notes from low to high. `polyphonic` indicates multiple
+pitches. `chord` is the current estimate. `activeNote` and `activeChord` are the
+stabilized event values. `chroma` is a smoothed pitch-class profile starting at C.
 
-### Das Wichtigste aus einem `Frame`
+### Tunings and capo
 
-| Feld                        | Bedeutung                                                                    |
-| --------------------------- | ---------------------------------------------------------------------------- |
-| `time`                      | Zeit des jüngsten Samples auf der Uhr des `AudioContext` (`currentTime`)     |
-| `levelDb`, `silent`         | Pegel in dBFS und ob er unter `minLevelDb` liegt                             |
-| `onset`                     | Anschlag in diesem Frame                                                     |
-| `pitch`                     | Einzelton: `name`, `midi`, `frequency`, `cents`, `clarity`, `positions`      |
-| `notes`                     | gleichzeitig klingende Töne, tiefster zuerst                                 |
-| `polyphonic`                | es klingt deutlich mehr als ein Ton                                          |
-| `chord`                     | bester Akkord dieses Frames, ungeglättet                                     |
-| `activeNote`, `activeChord` | entprellter Einzelton bzw. Akkord – das, was die Ereignisse melden           |
-| `chroma`                    | geglättetes Tonklassenprofil (Index 0 = C)                                   |
-
-## Stimmung und Kapodaster
+Library strings are zero-based, lowest string first. Fret numbers are relative to the
+capo. A fretted note may be playable at several positions. The app displays string 1
+at the top of a six-string guitar. Its open treble string is labeled lowercase e.
 
 ```ts
-import { Fretboard, TUNINGS } from 'fretquest';
+import { Fretboard, GuitarListener, TUNINGS } from 'fretquest';
 
-new GuitarListener({ tuning: 'openG' }); // Preset, siehe Object.keys(TUNINGS)
-new GuitarListener({ tuning: ['C2', 'G2', 'D3', 'G3', 'B3', 'D4'] }); // frei, tiefste Saite zuerst
-new GuitarListener({ capo: [0, 2, 2, 2, 0, 0] }); // Teilkapo: ein Wert je Saite
-
-listener.setTuning('dadgad'); // geht auch im laufenden Betrieb
+console.log(Object.keys(TUNINGS));
+const listener = new GuitarListener({
+  tuning: ['C2', 'G2', 'D3', 'G3', 'B3', 'D4'],
+  capo: [0, 2, 2, 2, 0, 0],
+});
+listener.setTuning('dadgad');
 listener.setCapo(3);
-```
 
-Presets: `standard`, `dropD`, `doubleDropD`, `dropC`, `halfStepDown`, `fullStepDown`, `dadgad`,
-`openD`, `openE`, `openG`, `openA`, `openC`, `sevenString`, `baritone`, `bass`, `bass5`, `ukulele`.
-
-Zwei Konventionen gelten überall:
-
-- **Saiten** werden ab 0 von der tiefsten Saite aus gezählt, in der Reihenfolge der Stimmung.
-- **Bünde** zählen wie in einer Tabulatur ab dem Kapodaster: Bund 0 ist die leere Saite mit Kapo.
-
-Stimmung und Kapodaster wirken an drei Stellen: Die Erkennung sucht nur Töne, die auf dem Griffbrett
-spielbar sind; jeder erkannte Ton bringt seine möglichen `positions` (Saite/Bund) mit; und Akkorde
-tragen bei gesetztem Kapo zusätzlich den gegriffenen Namen: Ein G-Griff mit Kapo im 2. Bund ergibt
-`symbol: "A"` und `shape: "G"`.
-
-```ts
 const board = new Fretboard({ tuning: 'standard', capo: 2 });
-board.notesFromShape('320003'); // klingende MIDI-Töne des G-Griffs: A2 C#3 E3 A3 C#4 A4
-board.positionsFor(57); // wo A3 liegt: Saite 0/Bund 15, Saite 1/Bund 10, Saite 2/Bund 5, Saite 3/Bund 0
-board.midiAt(0, 3); // tiefste Saite, 3. Bund über dem Kapo: 45 (A2)
+board.notesFromShape('320003');
+board.positionsFor(57);
+board.midiAt(0, 3); // 45 (A2)
 ```
 
-## Für ein Übungsprogramm: Soll-Ist-Abgleich
+Presets include standard, drop D, double drop D, drop C, half and whole steps down,
+DADGAD, open tunings, seven-string guitar, baritone, bass, five-string bass and ukulele.
+Set `a4` to change the reference frequency. A uniform capo at fret 2 turns the G shape
+into `symbol: "A"` with `shape: "G"`.
 
-Blind mitzuschreiben, was gespielt wird, ist deutlich fehleranfälliger als zu prüfen, ob das
-Erwartete klingt. Ein Übungsprogramm kennt das Erwartete – dafür gibt es zwei Abfragen, die sich
-auf den jüngsten Frame beziehen:
+### Match a target
 
 ```ts
-// Genau dieser Griff (Töne als MIDI-Nummern oder Namen):
 const expected = listener.fretboard.notesFromShape('x32010');
 const result = listener.match(expected);
-result.hit; // alle Töne da?
-result.coverage; // Anteil der gefundenen Töne
-result.notes; // je Ton: present, score, cents
-result.extra; // deutlich hörbare Töne, die nicht erwartet waren
-
-// Dieser Akkord, egal in welcher Lage:
-listener.matchChord('Am').hit;
+console.log(result.hit, result.coverage, result.notes, result.extra);
+console.log(listener.matchChord('Am').hit);
 ```
 
-Optionen: `minCoverage` (z. B. `0.8`, wenn fünf von sechs Saiten genügen), `strict` (zusätzliche Töne
-lassen den Abgleich scheitern), `tolerance` in Cent, `floorDb`.
+Use `match` to check specific sounding notes and `matchChord` for a chord in any
+voicing. Per-note results include `present`, `score` and `cents`. Adjust `minCoverage`,
+`strict`, `tolerance` in cents and `floorDb` for the exercise. For example, 0.8 coverage
+allows five of six notes. Strict matching rejects extra pitches.
 
-Ein Treffer im Takt ergibt sich aus Anschlag plus Abgleich:
+### Wait and tempo practice
 
 ```ts
-let target = { notes: board.notesFromShape('022100'), time: 12.0 }; // Zeit auf der AudioContext-Uhr
-let struck = false;
+import { WaitModePractice, TempoModePractice } from 'fretquest';
 
-listener.on('onset', (frame) => {
-  if (Math.abs(frame.time - target.time) < 0.1) struck = true;
+const targets = [{ notes: [40], time: 0 }, { notes: [43], time: 0.5 }];
+const wait = new WaitModePractice(listener, targets);
+listener.on('frame', frame => {
+  for (const event of wait.process(frame)) console.log(event);
 });
-listener.on('frame', (frame) => {
-  if (struck && frame.time < target.time + 0.3 && listener.match(target.notes).hit) award(target);
-});
-```
 
-`frame.time` läuft auf derselben Uhr wie ein Playback im selben `AudioContext`
-(`new GuitarListener({ audioContext })`). Die Verzögerung des Eingangs selbst steckt nicht darin;
-`listener.inputLatency` liefert, was der Browser dazu meldet. Das ist oft unvollständig – ein
-Rhythmusspiel sollte den Spieler einmal kalibrieren lassen. Läuft die Begleitung über Lautsprecher,
-hört das Mikrofon sie mit: Kopfhörer oder ein Audio-Interface vermeiden das.
-
-## Nachspielen einer Guitar-Pro-Datei (Prototyp)
-
-```bash
-npm run player
-```
-
-Beim Öffnen von Songs, Tonleitern, Noten oder Akkorden startet das Mikrofon automatisch. Erlaube den Zugriff im Browser und klicke bei Bedarf auf **Mikrofon aktivieren**. Mit **Mikrofon stoppen** oder beim Verlassen der Übung schaltest du es aus. Im Hauptmenü bleibt es aus.
-
-Auf http://localhost:4173/player/ führt **Tonleitern üben** zu elf Tonleitern in allen zwölf Tonarten für Gitarre in Standardstimmung. Über **Ändern** wählst du Grundton, Richtung, Umfang, Tempo und Teilstücke. Jede Änderung startet eine neue Übung. Für die Notenerkennung Mikrofon starten oder das Testsignal wählen.
-
-Ein Klick auf **Als Nächstes** pausiert die Wiedergabe und zeigt den Griff der
-angezeigten Note oder des Akkords aus der Tabulatur. Kreise stehen für Leersaiten,
-Kreuze für ausgelassene Saiten. Links stehen die Bünde ab dem Kapo. Die Zahlen in den Griffpunkten zeigen die Finger der Greifhand (1 bis 4 vom Zeigefinger bis zum kleinen Finger, D für Daumen). Grün markiert Fingersätze aus der Datei, Gelb berechnete Vorschläge. Ein Fragezeichen bedeutet, dass kein geeigneter Vorschlag gefunden wurde.
-Schließe das Diagramm mit Escape oder **Schließen** und setze die Wiedergabe
-über **Abspielen** fort.
-
-Unter **Einstellungen** findest du Einzähler, Metronom, Stummschaltung der eigenen Spur und Latenzmessung.
-Bei einer lokalen Aufnahme oder YouTube zählt der Player beim Start von vorn einen Takt ein. Mit **Stopp** brichst du das Einzählen ab. Nach einer Pause geht es direkt weiter.
-Bei externer Begleitung entfallen die Optionen der synthetischen Spur.
-Unter **Debug & Testsignal** kannst du das Mikrofon durch simulierte Anschläge ersetzen.
-Die Testtasten erscheinen dann im Spielfeld. **Beenden** schaltet das Testsignal aus.
-**Automatisch mitspielen** bewertet im Tempo- und Punktemodus standardmäßig die simulierten MIDI-Anschläge direkt. Aktiviere **Audioerkennung testen**, um das synthetische Signal durch dieselbe Erkennung wie beim Mikrofon zu schicken.
-Beim Öffnen eines Menüs pausiert die Wiedergabe. Über **Abspielen** geht es weiter.
-**Statistik** zeigt die detaillierte Auswertung.
-
-Unter **Song nachspielen** lädt der Prototyp eine Guitar-Pro-Datei (GP3 bis GP7, auch
-MusicXML) und zeigt die Tabulatur; über jedem Akkord steht sein Name. Stimmung und Kapodaster
-kommen aus der gewählten Spur. `player/beispiel-kapo.gp` ist eine kleine Testdatei mit Kapo und
-Bass-Spur. Es gibt drei Modi.
-
-- **Warten, bis es stimmt:** Das Stück wartet an jeder Note. Ein falscher Anschlag wird benannt
-  („gehört A#2, erwartet A2“, bei Akkorden „Es fehlt: G3“), der Cursor bleibt stehen. Ein Klick
-  auf eine Note springt dorthin.
-- **Im Tempo mitspielen:** alphaTab spielt das Stück mit Einzähler, wahlweise langsamer, mit
-  Metronom und mit stummer eigener Spur. Jede Note wird als im Takt, zu früh, zu spät, falsch
-  oder ausgelassen gewertet und in der Tabulatur markiert; Anschläge ohne Note zählen als
-  zusätzlich. Wiederholungen werden so oft gewertet, wie sie gespielt werden.
-
-- **Auf Punkte spielen** bewertet einen ganzen Durchlauf im Tempo und speichert die Top 10 lokal.
-
-Das Laden, Darstellen, Abspielen und das Notenmodell übernimmt [alphaTab](https://alphatab.net)
-(MPL-2.0, nur Entwicklungsabhängigkeit dieses Repos). Die wichtigsten Module sind unten aufgeführt.
-
-| Teil                  | Aufgabe                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------- |
-| `src/practice.ts`     | `WaitModePractice` und `TempoModePractice`: bewerten Frames gegen eine Zielliste, kennen alphaTab nicht |
-| `player/src/score.ts` | alphaTab-Partitur → Griffbrett, Ziellisten (notiert und wie gespielt) und Akkordnamen |
-| `player/src/clock.ts` | koppelt die Position des Stücks an die Uhr, die die Mikrofon-Frames stempelt        |
-| `player/src/calibration.ts` | Klickspur und Auswertung der Latenz-Messung                                   |
-| `player/src/main.ts` | Verbindet Wiedergabe, Eingabe, Taktposition und Übungszustand |
-| `player/src/scale-panel.ts` | Tonleiterauswahl, Teilstücke und Übergabe der Übung an den Player |
-| `player/src/scales.ts` | Tonfolgen, Tempoautomatik und Bestwerte |
-| `player/src/scale-grid.ts` | Übersicht und Auswahl der Bestleistungen |
-| `player/src/menus.ts` | Öffnen und Pausieren für Einstellungs- und Übungsdialoge |
-| `player/src/test-signal.ts` | Synthese der Testanschläge |
-| `player/theme.css` und `player/practice.css` | Gemeinsame Farben und Typografie sowie Layout der Spielansicht |
-
-### Erweiterungen
-
-Die Oberfläche nutzt TypeScript und native HTML-Dialoge. Ein neuer Einstellungsdialog
-wird über einen Button mit `data-dialog` und der ID des Dialogs angebunden.
-Die Notenerkennung bleibt unabhängig vom DOM. Neue Tonleitern gehören in die
-Intervalltabelle in `scales.ts`. Auswahl und Rekordtabelle lesen dieselbe Tabelle.
-Die Bezeichnungen sind Teil der gespeicherten Rekordschlüssel. Bei einer Umbenennung
-müssen die bestehenden Schlüssel migriert werden.
-
-### Auf Punkte spielen
-
-„Auf Punkte spielen“ auswählen und von vorn abspielen. Jeder Einzelton und jeder
-Akkord zählen als je ein Ziel. Ein Treffer im Takt bringt 100 Punkte, ein früher oder später
-Treffer 50. Falsche und ausgelassene Ziele geben keine Punkte. Jeder zusätzliche Anschlag kostet
-25 Punkte. Der angezeigte Gesamtwert beträgt mindestens null.
-
-Die zehn besten abgeschlossenen Läufe mit Datum bleiben im lokalen Browserspeicher. Stück,
-gespielte Notenfolge, Spur, Tempo und Eingangsart bestimmen die Liste. Das Testsignal hat seine
-eigene Wertung. Ein Tempowechsel startet die Wertung neu. Löschen der Websitedaten entfernt die
-Bestenlisten. Die Berechnung steht in `player/src/ranking.ts`.
-
-### Warten
-
-```ts
-import { GuitarListener, WaitModePractice } from 'fretquest';
-
-const targets = [{ notes: [40] }, { notes: [43] }, { notes: [40, 47, 52] }]; // klingende MIDI-Töne
-const practice = new WaitModePractice(listener, targets);
-
-listener.on('frame', (frame) => {
-  for (const event of practice.process(frame)) {
-    if (event.type === 'hit') console.log('richtig', event.index, 'im', event.attempts, 'Versuch');
-    if (event.type === 'miss') console.log('falsch, gehört', event.heard, 'es fehlt', event.missing);
-    if (event.type === 'finished') console.log(event.hits, 'Treffer,', event.misses, 'Fehlversuche');
+// For a separate timed session, pass the song position for each input frame.
+const timed = new TempoModePractice(listener, targets);
+function evaluate(frame, songSeconds, playbackSpeed) {
+  for (const event of timed.process(frame, songSeconds, playbackSpeed)) {
+    if (event.type === 'hit') console.log(event.timing, event.offset * 1000, 'ms');
   }
-});
+  return timed.stats;
+}
 ```
 
-### Im Tempo
+Map `frame.time` minus calibrated latency to playback position. A shared
+`AudioContext` keeps playback and capture on one clock. Browser-reported
+`listener.inputLatency` can be incomplete. The player uses `SongClock` to interpolate
+between alphaTab updates. An attack targets the closest open note within ±250 ms.
+Hits within ±90 ms are on time. Both windows use real playing time at any speed.
 
-```ts
-import { TempoModePractice } from 'fretquest';
+Repeated notes need a fresh attack. A target marked `legato: true` can follow a
+hammer-on, pull-off or legato slide. Rests, tied continuations and dead notes do not
+create targets. Single notes use pitch detection. Chords allow about 180 ms to settle
+unless another timed attack arrives first. Stats include `onTime`, `early`, `late`,
+`wrong`, `missed`, `extra` and `meanOffset`.
 
-const targets = [{ notes: [40], time: 0 }, { notes: [43], time: 0.5 }]; // time: Sekunden im Stück
-const practice = new TempoModePractice(listener, targets);
-
-listener.on('frame', (frame) => {
-  const songTime = positionOfThePieceAt(frame.time - inputLatency); // Sekunden im Stück
-  for (const event of practice.process(frame, songTime, playbackSpeed)) {
-    if (event.type === 'hit') console.log(event.timing, Math.round(event.offset * 1000), 'ms');
-    if (event.type === 'wrong') console.log('falsch, gehört', event.heard);
-    if (event.type === 'missed') console.log('ausgelassen', event.index);
-    if (event.type === 'extra') console.log('zusätzlicher Anschlag', event.heard);
-  }
-});
-practice.stats; // onTime, early, late, wrong, missed, extra, meanOffset
-```
-
-Ein Anschlag gilt der nächstgelegenen offenen Note innerhalb von ±250 ms und ist bis ±90 ms im
-Takt. Beide Fenster zählen in den Sekunden des Spielers: Bei halbem Tempo bleiben es 90 ms.
-
-Die Zeitkopplung im Prototyp: alphaTab meldet seine Position etwa alle 64 ms; `SongClock` leitet
-daraus den Startzeitpunkt des Stücks auf der Uhr des `AudioContext` ab, der auch die Frames
-stempelt. Was dann noch fehlt, ist die Verzögerung von Ausgabe und Eingang.
-
-### Latenz messen
-
-„Latenz messen“ im Tempo-Modus spielt 16 Klicks. Die ersten vier hört man nur an, bei den zwölf
-folgenden schlägt man jeweils eine Saite an (welche, ist egal). Der Median der Verzögerungen wird
-als Latenz-Ausgleich übernommen und im Browser gespeichert; ein paar verpatzte Anschläge ändern
-ihn nicht. Bei weniger als sechs erkannten Anschlägen oder mehr als ±60 ms Streuung gibt es kein
-Ergebnis, sondern die Bitte, noch einmal zu messen.
-
-Die Klicks kommen aus einem zweiten, unsichtbaren alphaTab, also über denselben Weg wie später
-die Begleitung. Damit steckt alles in der Messung, was der Tempo-Modus ausgleichen muss:
-Audio-Ausgabe, Kopfhörer (bei Bluetooth leicht 200 ms), Mikrofon und Anschlagserkennung. Wer
-Ausgabegerät oder Mikrofon wechselt, misst neu. `player/src/calibration.ts` enthält die
-Auswertung.
-
-### So wird bewertet
-
-- Jedes Ziel braucht einen **neuen Anschlag**; ein lang klingender Ton erfüllt keine Wiederholung.
-- **Einzeltöne** entscheidet die Tonhöhenerkennung: schnell (unter 100 ms) und oktavgenau.
-- **Akkorde** werden erst 180 ms nach dem Anschlag endgültig geprüft, weil die tiefen Töne vorher
-  nicht sauber getrennt sind. Kommt im Tempo-Modus der nächste Anschlag früher, zählt der erste
-  Eindruck.
-- **Nachklingende Saiten** stören nicht: Dominiert ein Ton, der schon vor dem Anschlag klang,
-  entscheidet der Soll-Ist-Abgleich.
-- Ziele mit `legato: true` (Hammer-on, Pull-off, Legato-Slide) brauchen keinen Anschlag.
-- Haltebögen und Pausen erzeugen kein Ziel, Dead Notes werden übersprungen.
-
-Die **Akkordnamen** über der Tabulatur benennen den klingenden Akkord: Ein G-Griff mit Kapo im
-2. Bund heißt dort „A“. Namen, die die Datei selbst mitbringt, bleiben unverändert.
-
-Noch nicht enthalten: eine Schleife über ausgewählte Takte und die Bewertung von Bendings und
-Vibrato. Im Wartemodus folgen die Ziele der Notation, jede Stelle
-kommt dort einmal.
-
-## Ohne Browser
-
-`GuitarAnalyzer` ist die Erkennung ohne Audio-Anbindung. Er nimmt Mono-Samples aus beliebiger
-Quelle und liefert die fertigen Frames:
+### Analyze PCM without a browser
 
 ```ts
 import { GuitarAnalyzer } from 'fretquest';
 
 const analyzer = new GuitarAnalyzer({ sampleRate: 48000, tuning: 'standard', capo: 0 });
-for (const frame of analyzer.push(float32Samples)) {
-  if (frame.noteStarted) console.log(frame.noteStarted.name);
+function processSamples(float32Samples) {
+  for (const frame of analyzer.push(float32Samples)) {
+    if (frame.noteStarted) console.log(frame.noteStarted.name);
+  }
+  return analyzer.match(['E2', 'B2', 'E3']);
 }
-analyzer.match(['E2', 'B2', 'E3']);
 ```
 
-Die Bausteine sind auch einzeln exportiert: `PitchDetector`, `Spectrum`, `estimateNotes`,
-`matchNotes`, `detectChord`, `identifyChord`, `parseChord`, `OnsetDetector`.
+### Detection and limitations
 
-## Wie es funktioniert
+Single-note pitch uses the McLeod method with FFT autocorrelation. Polyphonic
+detection finds peaks above the local noise floor, ranks playable notes by harmonic
+support and subtracts each strongest candidate. A longer downsampled window helps
+separate pitches below 600 Hz. Chord templates use pitch classes and the bass note
+to resolve ambiguities. Attack detection compares positive spectral flux in a
+20 ms window against its rolling median.
 
-| Aufgabe   | Verfahren                                                                                             |
-| --------- | ----------------------------------------------------------------------------------------------------- |
-| Einzelton | McLeod-Methode (normierte Differenzfunktion über FFT-Autokorrelation), verfeinert über mehrere Perioden |
-| Mehrklang | Spektralgipfel über einer lokalen Rauschschwelle; je spielbarem Ton eine Obertonsumme; stärksten Ton nehmen, seinen glatten Anteil abziehen, wiederholen |
-| Akkord    | Tonklassenprofil der gefundenen Töne gegen Akkordschablonen, der Basston entscheidet Mehrdeutigkeiten (Am7 / C6) |
-| Anschlag  | positiver Spektralfluss eines kurzen 20-ms-Fensters gegen seinen gleitenden Median                     |
-| Abgleich  | je erwartetem Ton: Grundton vorhanden (bei tiefen Tönen genügen 2. und 3. Oberton)                     |
+Analysis windows restart at the attack. When at least three new notes sound, a
+previously present lower pitch that did not grow louder can be marked `ringing`
+and excluded from chord naming. Higher ringing strings are harder to separate.
+An individual picked note over sustained strings may be part of an arpeggio.
 
-Tiefe Akkordtöne liegen enger beieinander, als ein kurzes Fenster trennen kann. Deshalb wird der
-Bereich unter 600 Hz zusätzlich mit doppelt so langem Fenster auf einem heruntergetakteten Signal
-analysiert.
+The following measurements used synthetic strings at 48 kHz. They exclude hardware
+latency and do not guarantee results on a real instrument.
 
-Nach einem Akkordwechsel gilt zweierlei. Erstens beginnen die Analysefenster am Anschlag: Der
-vorige Akkord steckt sonst so lange im Spektrum, wie das Fenster lang ist, und würde in den neuen
-hineingelesen. Zweitens klingen Saiten weiter, die der neue Griff nicht anschlägt (nach Em die
-tiefe E-Saite unter einem D). Bringt ein Anschlag mindestens drei Töne, zählt als nachklingend,
-was unter dem tiefsten neuen Ton liegt, schon vorher da war und nicht lauter geworden ist. Diese
-Töne tragen `ringing: true` und bleiben beim Akkordnamen außen vor. Ein einzelner Ton über
-klingenden Saiten gilt als Zupfmuster; dort zählt alles.
+| Measurement | Observed value |
+| --- | --- |
+| Attack detection | Under 30 ms |
+| Single-note event | Under 90 ms |
+| Expected shape confirmed | Under 120 ms |
+| Stable chord name | Up to 200 ms from silence or 300 ms after another chord |
+| Tuner error | Under 3 cents |
 
-Warum JavaScript und nicht WebAssembly: Ein Analyseschritt braucht rund 0,4 ms, bei 94 Schritten pro
-Sekunde also wenige Prozent eines Kerns. Die Zeit steckt fast ganz in drei FFTs. WebAssembly würde
-einen Build-Schritt und eine zweite Sprache kosten, ohne dass man es merkt; falls es später doch
-nötig wird, sind `fft.ts` und `decimator.ts` die Stellen dafür.
+Room noise, reverb, distortion and microphone response affect results. Adjust
+`minLevelDb`, `minClarity` and `onset.threshold` as needed. Octave doublings may merge
+with lower harmonics. A note an octave too low can pass loose matching. For a single
+line, compare `frame.pitch` or the note event. Dense low chords can produce extra
+pitches. During the first 70–120 ms after an attack the previous chord may still be
+visible. Pitch follows bends and vibrato continuously, while target scoring uses
+semitones. An audio signal alone cannot identify the exact finger or string used.
 
-### Gemessen (synthetische Saiten, 48 kHz)
+## Development
 
-| Größe                                        | Wert                    |
-| -------------------------------------------- | ----------------------- |
-| Anschlag erkannt nach                        | unter 30 ms             |
-| Einzelton gemeldet nach                      | unter 90 ms             |
-| erwarteter Griff bestätigt (`match`) nach    | unter 120 ms            |
-| Akkordname stabil (`chord`-Ereignis) nach    | bis 200 ms aus der Stille, bis 300 ms nach einem anderen Akkord |
-| Stimmgerät-Abweichung                        | unter 3 Cent            |
+Use Node.js 22 and npm. From the repository root run
 
-## Grenzen
-
-- **Oktavverdopplungen** in `notes`: Ein Ton, der genau auf einem Oberton eines tieferen liegt (Oktave,
-  Oktave plus Quinte), wird meist dem tieferen zugeschlagen. Für den Akkordnamen ist das egal; wer
-  einzelne Saiten prüfen will, nimmt `match`.
-- **Eine Oktave zu tief gespielt** besteht `match`, weil der tiefere Ton alle Teiltöne des erwarteten
-  enthält. `strict: true` fängt das ab, verbietet dann aber auch nachklingende Saiten. Für
-  einstimmige Linien ist der Vergleich mit `frame.pitch` bzw. dem `note`-Ereignis genauer.
-- **Dichte Griffe in tiefer Lage** (offenes G, Barré-F) liefern in `notes` gelegentlich einen Ton, der
-  nicht gespielt wurde; der Akkordname bleibt davon in den Tests unberührt.
-- **Direkt nach einem Anschlag** (70 ms aus der Stille, 120 ms über einem klingenden Akkord) bleibt
-  der bisherige Akkord stehen, und `notes` ist unzuverlässig.
-- **Nachklingende Saiten** werden nur unterhalb des tiefsten neuen Tons erkannt. Weiter oben lässt
-  sich am Pegel nicht unterscheiden, ob eine Saite nachklingt oder neu angeschlagen wurde; sie
-  zählt dann zum Akkord.
-- **Bendings und Vibrato** folgt `pitch` stufenlos, `notes` und `match` rasten auf Halbtöne ein.
-- Verzerrte E-Gitarre, Hall und Störgeräusche sind nicht getestet.
-
-## Entwicklung
-
-```bash
-npm run build
-```
-
-```bash
+```sh
+npm ci
+npm test
 npm run typecheck
+npm run player
 ```
 
-Die Tests laufen direkt auf den TypeScript-Quellen (Node ab 22.18); `npm test` baut vorher, weil
-der Player-Adapter die gebaute Bibliothek importiert. `test/synth.ts` erzeugt die
-Saitenklänge: abklingende, leicht inharmonische Teiltöne mit Anschlaggeräusch, wahlweise mit
-schwachem Grundton wie über ein kleines Mikrofon.
+Open [the trainer](http://localhost:4173/player/) or [the detection demo](http://localhost:4173/).
+`npm test` builds first. `npm run build` compiles TypeScript, the spectrum WebAssembly
+module and the Svelte UI. `npm run typecheck` checks TypeScript and Svelte.
 
-## Meine Songs
- 
-**Song nachspielen** öffnet die Bibliothek. Unter **+ Song hinzufügen** eine Notendatei und optional eine Aufnahme oder einen YouTube-Link auswählen. Titel und Interpret kommen zuerst aus Guitar Pro, dann aus Audiotags oder Dateinamen. **Bearbeiten** ändert nur den Bibliothekseintrag.
+For local HTTPS, install mkcert and run `npm run lan -- 192.168.1.42` using your own
+private IPv4 address. Open `https://192.168.1.42:4173/player/` on the target device.
+Trust the local CA only on devices you manage. Never share the CA private key.
+The LAN server serves an allowlist and keeps the last successful build during edits.
 
-Spielbare Guitar-Pro-Dateien werden beim Öffnen zusammen mit der gewählten Spur lokal
-in IndexedDB gespeichert. Nach dem Laden einer Aufnahme oder eines YouTube-Videos
-ersetzt die erste Zuordnung den Eintrag ohne Aufnahme. Weitere Aufnahmen und Videos
-erhalten eigene Einträge. Gleiche Dateiinhalte teilen sich den Speicherplatz.
+Under **Settings → Debug and test signal**, replace the microphone with simulated
+input. Auto-play normally evaluates simulated MIDI attacks directly in timed modes.
+Enable **Test audio detection** to pass synthetic audio through the detector.
+This is useful for checking the complete AudioWorklet path without an instrument.
 
-Über **Meine Songs** auf der Startseite oder im Player eine Zuordnung anklicken.
-Die Tabulatur und die letzte gewählte Spur werden geladen. Lokale Aufnahmen werden
-aus dem Browserspeicher geöffnet. Für YouTube speichert der Player die Video-ID und
-verbindet sich beim Öffnen mit YouTube. Die Wiedergabe startet über **Abspielen**.
+### Project layout
 
-**Entfernen** löscht die Zuordnung und ihre ungenutzten lokalen Kopien. Originaldateien,
-Taktmarken und Highscores bleiben erhalten. Die Bibliothek gilt für dasselbe Browserprofil
-und dieselbe Adresse einschließlich Port. Beim Löschen der Websitedaten geht sie verloren.
-Für frühere Sitzungen mit ausschließlich gespeicherten Taktmarken die Originaldateien
-einmal erneut öffnen.
+| Location | Responsibility |
+| --- | --- |
+| `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
+| `player/ui/` | Svelte home page, language picker, course map and note game, plus the lesson controller |
+| `player/src/course.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
+| `player/src/score.ts` | alphaTab tracks, targets, chord labels and repeats |
+| `player/src/main.ts`, `clock.ts` and `calibration.ts` | Playback, scoring, time mapping and calibration |
+| `player/src/scales.ts`, `scale-grid.ts` and `scale-panel.ts` | Scale patterns, selection and personal bests |
+| `player/src/editor.ts` and `analysis-worker.ts` | Waveform editing and alignment |
+| `player/spectrum.wat` | Spectrum analysis compiled with wabt |
+| `player/src/i18n.ts` and `german.ts` | English source strings and German translations |
+| `player/build-ui.mjs` | Svelte compilation and shared browser modules |
+| `demo/` | Local servers and static site packaging |
 
-## Synchronisation mit lokalen Aufnahmen
+Use English for code, comments, UI source messages and documentation. Wrap dynamic
+messages in `tr()` and add their German translations to `player/src/german.ts`.
+Static templates are translated before user data is inserted. Keep record identifiers
+stable when changing labels. The historical `guitar-detect.*` keys preserve existing
+browser data.
 
-1. Im Player die Guitar-Pro-Datei laden und **Aufnahme öffnen** wählen. MP3, FLAC und
-   OGG funktionieren, wenn der Browser den enthaltenen Codec abspielen und dekodieren kann.
-2. Bei einem neuen Dateipaar beginnt die Analyse automatisch. Für bereits gespeicherte
-   Paare startet **Automatisch synchronisieren** eine neue Berechnung. Manuell fixierte
-   Marken bleiben erhalten. **Prüfen** springt zur nächsten gelben oder roten Marke.
-   Grün bedeutet gute lokale Übereinstimmung. Die Farben sind Schätzungen.
-3. Über **Anhören** kontrollieren und bei Bedarf die Taktnummer auf den ersten Schlag
-   ziehen. Alternativ einen Takt wählen und **Hier fixieren** oder **Zeit setzen**
-   verwenden. Blaue Marken sind fixiert. Der Abgleich wird nach einer Korrektur neu
-   berechnet. **Lösen** entfernt eine einzelne Marke. **Raster zurücksetzen** löscht
-   alle Marken des Dateipaars und erlaubt die rein manuelle Bearbeitung.
-4. Zum Mitspielen Kopfhörer aufsetzen. Im Tempo- und Punktemodus bestimmt die Aufnahme
-   die Zeit für Notencursor und Bewertung. Die Mikrofonkalibrierung bleibt separat.
-   Im Tempo-Modus springt ein Klick auf eine Note oder Pause an die entsprechende
-   Stelle der Aufnahme. Bei Wiederholungen zählt der zeitlich nächste Durchlauf.
-   **Markierung** verschiebt nur die optische Anzeige pro Dateipaar. Positive Werte
-   zeigen die Note früher, negative später. Voreingestellt sind +40 ms.
-   **Zurück zu MIDI** trennt die Aufnahme.
+Library storage is abstracted by `LibraryProvider` in `song-store.ts`. `RecordProvider`
+in `shared.ts` supplies scores and sync maps through `initRecords`. `MatchProvider.find`
+in `matching.ts` returns versioned match candidates. `Editor.matchProviders` currently
+uses local data. `CommunityProvider` defines submission and voting interfaces for a
+future service. Any such service should require consent, validate responses and votes,
+limit results and keep original files, filenames and personal records private.
 
-Die Marken werden bei Änderungen automatisch im lokalen Browserspeicher abgelegt.
-Nach einem Neustart das Dateipaar unter **Meine Songs** auswählen. Der Player erkennt sie am Dateiinhalt. Die Audiodatei bleibt lokal und
-wird für die Wellenform vollständig im Arbeitsspeicher dekodiert.
-
-### Automatischer Abgleich
-
-Ein Web Worker analysiert mittels WebAssembly die Energie in fünf Oktaven und erfasst
-Anschläge anhand von Pegeländerungen. Er speichert die zwölf Tonklassen und die
-Anschlagstärke alle 50 ms lokal in IndexedDB, sofern verfügbar. Für die Referenz
-verwendet der Player alle Notensysteme in Abspielreihenfolge inklusive Wiederholungen.
-Schlagzeugspuren liefern Anschläge. Der Build kompiliert `player/spectrum.wat` mit
-`wabt`. Die ausgelieferte Anwendung benötigt keinen externen Analysedienst.
-
-Dynamic Time Warping sucht innerhalb eines begrenzten Zeitbereichs einen passenden
-Verlauf zwischen den manuellen Marken. Der Player übernimmt daraus Taktanfänge und
-Ende und interpoliert dazwischen. Ein zweiter Durchlauf vergleicht die klingenden
-Tonklassen an 32 Stellen je Takt sowie an den Anschlägen. Er optimiert benachbarte
-Taktgrenzen gemeinsam anhand der Akkordfolge, der Anschläge und des lokalen Tempos.
-Fixierte Marken, Anfang, Ende und als unsicher erkannte Wiederholungen bleiben dabei
-unverändert. Korrekturen über 100 ms werden zur Prüfung markiert.
-Bei langen Intros, sehr ähnlichen Riffs, stark
-abweichenden Arrangements oder einer anderen Tonart können auch grüne Marken falsch
-liegen. In solchen Fällen zuerst markante Abschnittsanfänge fixieren. Zusätzliche
-Strophen oder fehlende Wiederholungen müssen in der Partitur angepasst werden.
-
-## Mit YouTube mitspielen
-
-Nach dem Laden der Tabulatur **YouTube** öffnen, den Link zu einem eigenen oder
-freigegebenen Video einfügen und **Video laden** wählen. Erst dabei lädt die Seite
-die [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference).
-Für die Wiedergabe werden eine Internetverbindung und ein einbettbares Video mit
-fester Länge benötigt. Ein Zeitparameter im Link wird ignoriert, damit gespeicherte
-Marken dieselbe Zeitbasis haben.
-
-1. Im **Synchronisationsassistenten** eine Vorlage wählen. Mit **Guitar Pro** wird
-   die Taktfolge einschließlich Wiederholungen und Tempowechseln zunächst auf die
-   Videolänge skaliert. Bei einer **lokalen Aufnahme** übernimmt die Vorschau deren
-   gespeicherte Taktzeiten. So bleibt ein längerer Videoabspann ohne Einfluss.
-2. Falls nötig das Video am ersten Schlag pausieren und Takt 1 bestätigen.
-   **Zum Vorschlag** springt zum geschätzten Vergleichstakt. Die Position im Video
-   korrigieren und **Hier bestätigen** wählen. Eine Bestätigung verschiebt das
-   Raster, zwei passen das Tempo an. Weitere Bestätigungen korrigieren einzelne
-   Abschnitte. Erst **Vorschlag übernehmen** speichert das Ergebnis. Gelbe Marken
-   sind Schätzungen, blaue Marken bleiben bei der Neuberechnung fixiert.
-3. **Zeitleiste ausblenden** schafft Platz für die mitlaufenden Noten. Kopfhörer
-   verhindern, dass das Mikrofon die Begleitung mitbewertet.
-4. Zum Wechsel auf MIDI **Video schließen** drücken.
-
-YouTube übernimmt die Wiedergabe. Der Player verwendet dessen Zeit und verfügbare
-Geschwindigkeiten. Die Taktmarken werden pro Video-ID und Partitur im Browser
-gespeichert. Der Tempo-Modus unterstützt Mikrofonfeedback. Die YouTube-Steuerung
-erlaubt freie Sprünge, daher sind Highscores deaktiviert. Für Wellenform und
-automatische Synchronisation eine lokale Audiodatei öffnen.
-
-### Lokale Vorlagen
-
-Die Auswahl enthält gespeicherte Marken derselben Guitar-Pro-Datei im selben
-Browser unter derselben Adresse. Eine Audiodatei muss dafür nicht erneut geöffnet
-werden. Ältere Analysen ohne Dateinamen erscheinen mit einer kurzen Kennung.
-Erneutes Öffnen der lokalen Aufnahme ergänzt ihren Namen. Die YouTube-Zuordnung
-enthält eine Kopie der Taktzeiten und verändert die lokale Analyse nicht.
-
-Das Verfahren vergleicht keine YouTube-Audiosignale. Eine andere Songstruktur,
-etwa eine zusätzliche Strophe, lässt sich durch einen Zeitversatz allein nicht
-ausgleichen. Außerhalb des Videos liegende Vorschläge werden ausgelassen.
-
-### Abweichende Aufnahmen
-
-Die Reihenfolge der Takte und Wiederholungen stammt aus der Partitur. Bei starken
-lokalen Tempoabweichungen zeigt der Player einen Prüfhinweis. Die Synchronisation
-ändert nur Zeitpositionen. Alle Takte bleiben im Cursorverlauf und in der Bewertung.
-Bei alten Zuordnungen mit ausgelassenen Takten bleiben manuelle Marken erhalten.
-Lokale Aufnahmen werden beim Öffnen neu analysiert. Bei YouTube die aktualisierte
-lokale Vorlage erneut übernehmen.
-
-### Wiederholungen und Wiedereinstieg
-
-Bei mehreren auffällig gestauchten oder gedehnten Takten sucht der Player nach
-ähnlichen Gruppen von einem bis acht Takten. Er prüft die nächste unterscheidbare
-Phrase anhand von Tonklassen und Anschlägen in der lokalen Aufnahme. Erst wenn die
-neue Position deutlich besser passt, verteilt er die Zeit innerhalb der Wiederholung
-neu. Dabei erhält jeder Takt eine positive Dauer. Manuelle Marken haben Vorrang.
-
-**Zur unsicheren Wiederholung** springt zum ersten betroffenen Takt. Die roten
-Marken sind Näherungen. Liegen in der Aufnahme weniger Wiederholungen vor, kann
-der Cursor hier schneller laufen als der hörbare Puls. Die Markierung bleibt
-bei der Übernahme in die YouTube-Vorlage erhalten. Um eine alte Analyse zu
-aktualisieren, die lokale Aufnahme öffnen, **Automatisch synchronisieren** wählen
-und die aktualisierte Vorlage im Video-Assistenten übernehmen.
-
-Eine zusätzliche Anschlagsanalyse im 5-ms-Raster verschiebt automatische Marken
-um höchstens rund 45 ms zum nächsten deutlichen Anschlag. Geschätzt wird nur bei
-einem notierten Anschlag am Taktanfang. Ein kleiner zeitlicher Abstand zu einem
-Anschlag sagt allein nichts darüber aus, ob der richtige Takt getroffen wurde.
-
-## Fehlende Wiederholungen ergänzen
-
-Nach der automatischen Synchronisation im Aufnahme-Editor **Fehlende Wiederholungen ergänzen**
-öffnen. Der Player sucht in unsicheren Abschnitten nach wiederkehrenden Taktmustern und
-schätzt anhand des Tempos, wie viele Durchgänge in der Aufnahme fehlen.
-Bei Bedarf unter **Abschnitt selbst wählen** den gesamten betroffenen Bereich der Partitur
-(einschließlich Endtakt) und die Anzahl der fehlenden Takte angeben.
-
-Der Player merkt sich für jede Kombination aus Tabulatur und Aufnahme, ob du
-**Wiederholungen ergänzen** oder **Beim Original bleiben** gewählt hast.
-Beim Öffnen entsteht die Übungsfassung automatisch, sofern die Abschnitte noch passen.
-**Original wiederherstellen** speichert auch für das nächste Öffnen das Original. Mit
-**Kurz vor den Übergang** und **Anhören** die Schnittstelle prüfen. Bei abweichendem Gesang
-oder anderen Arrangements kann trotz passender Taktlänge ein hörbarer Schnitt bleiben.
-**Original wiederherstellen** gibt die gespeicherten Marken wieder zur Bearbeitung frei.
-
-Lokale Dateien bleiben unverändert. Der Browser erstellt eine temporäre WAV-Fassung
-(bis 512 MB PCM). Bei YouTube können die Marken einer analysierten lokalen Aufnahme
-übernommen werden. Der eingebettete Player springt für die Wiederholung zurück.
-Dabei sind kurze Ladepausen und zeitliche Abweichungen möglich.
-
-### Tempoautomatik für Tonleitern
-
-Im Modus **Im Tempo mitspielen** sind Starttempo und Zieltempo von 30 bis 240 BPM
-und die Steigerung von 1 bis 210 BPM einstellbar. Voreingestellt sind 50, 160 und 5 BPM.
-Ein Ziel unter dem Starttempo wird auf das Starttempo angehoben.
-
-**Abspielen** wählen. Nach jeder Runde folgen 1,8 Sekunden Pause
-und bei aktiviertem Einzähler das Einzählen. Zwei fehlerfreie Runden in Folge erhöhen
-das Tempo bis höchstens zum Zieltempo. Bei Fehlern beginnt die Serie beim aktuellen Tempo
-von vorn. Nach zwei sauberen Runden am Ziel endet die Übung.
-
-Schon eine vollständige Mikrofonrunde mit allen Tönen im Takt und ohne zusätzliche Anschläge
-zählt für das **Besttempo**. Es bleibt im lokalen Browserspeicher je Grundton, Tonleiter,
-Oktavumfang und Richtung erhalten. Auch festes Tempo und Punktemodus zählen.
-Testsignal und Wartemodus sind ausgeschlossen.
-
-### Besttempo-Übersicht und Teilstücke
-
-Auf der Startseite und im Tonleitertrainer öffnet **Besttempo-Übersicht** eine Tabelle
-mit allen Grundtönen und Tonleitern. Jede Zelle zeigt das höchste fehlerfrei gespielte
-Tempo der vollständigen Tonleiter über alle Richtungen und Umfänge. Mit einem Klick
-lädst du die Variante des Rekords. Bei einem Strich gelten die aktuell gewählte
-Richtung und der Umfang. Die Übung beginnt im eingestellten Starttempo.
-Ohne Mikrofon dient der Start im Tempo-Modus zum Anhören.
-
-Mit **Teilstück wiederholen** wählst du die erste und letzte Tonstufe inklusive
-sowie die Zahl der Durchgänge pro Runde. Stufe 1 ist der tiefste Grundton.
-Bei **Auf und ab** teilen sich benachbarte Durchgänge den unteren Wendepunkt.
-Die Tempoautomatik bewertet alle Durchgänge zusammen als eine Runde.
-Der Filter **Nur aktuelle Übungsvariante** vergleicht dieselben Einstellungen
-über alle Grundtöne und Tonleitern. Bei Teilstücken ist er zunächst aktiviert.
-
-### Noten finden
-
-Im Hauptmenü **Noten finden** wählen. Im Minutenmodus oder in zehn Aufgaben ohne Zeitlimit suchst du auf der markierten Saite
-den passenden Bund. Wähle Stammtöne, alle Töne oder einen einzelnen Ton wie C.
-Bei einem einzelnen Ton deckt das Spiel die Bünde 1 bis 12 ab und fragt zuerst jede
-Saite einmal ab. Die Saiten sind wie in der Tabulatur angeordnet. B entspricht H.
-
-Beim Klick prüft das Spiel die genaue Position. Das Mikrofon verwendet die
-Einzeltonerkennung mit Oktave. Dieselbe Tonhöhe auf einer anderen Saite kann ebenfalls
-als Treffer gelten. Der Bestwert wird pro Stimmung, Tonwahl und Bundbereich lokal gespeichert.
-Klicks und Mikrofontreffer zählen für dieselbe Runde. Ein Treffer bringt bis zu 100 Punkte,
-jeder Fehlversuch zieht davon 25 ab. **Lösung zeigen** setzt die Punkte dieser Aufgabe auf null.
-
-### Akkorde üben
-
-Im Hauptmenü **Akkorde üben** wählen. Das Spiel setzt eine sechssaitige Gitarre
-in Standardstimmung ohne Kapo voraus. Übe einen Einzelakkord,
-abwechselnd zwei ausgewählte Griffe oder zufällige Wechsel. Die Übersicht zeigt den
-aktuellen Griff und den nächsten Akkord. Zahlen in den Griffpunkten stehen für
-die Finger der Greifhand.
-
-Bei aktivem Mikrofon den aktuellen Griff in einem Zug anschlagen. Der Player
-wartet auf die Tonhöhen des angezeigten Griffs und prüft auch deutlich hörbare
-zusätzliche Töne. Dämpfe beim Wechsel nachklingende Saiten ab. Die Hinweise auf
-einzelne Saiten werden aus fehlenden Tonhöhen abgeleitet. Die tatsächliche
-Fingerwahl lässt sich damit nicht feststellen.
-
-Der erste richtige Griff startet die Uhr und das Metronom bei 45 BPM. Vier fehlerfreie
-Wechsel hintereinander erhöhen das Tempo um 5 BPM bis maximal 150 BPM. Ein Fehler
-setzt die Serie zurück. Der Klick ist eine Orientierung, die Anschlagszeit wird nicht
-bewertet. Nutze Kopfhörer oder schalte den Ton ab und folge den vier Lichtpunkten.
-
-**1 Minute** zählt ab dem zweiten richtigen Griff 100 Punkte abzüglich 25 pro
-Fehlversuch am jeweiligen Griff, mindestens null. Nur vollständig gespielte
-Mikrofonrunden speichern den Rekord pro Übung und Akkordauswahl.
-**Endlos** läuft bis zum Stoppen ohne Rekord. In beiden Modi merkt sich
-**Wechsel auffrischen** die Fehler und Treffer pro Richtung im Browser und bietet
-die schwierigsten zuerst an. Ältere Runden ohne gespeicherte Einzelwechsel können
-nicht nachträglich ausgewertet werden. **Debug & Testsignal** bleibt ohne Einträge.
-
-## Im Heimnetz spielen
-
-Mit installiertem mkcert über `npm run lan -- 192.168.1.42` starten. Die IP bei Bedarf durch die eigene LAN-Adresse ersetzen. Auf dem Zielgerät https://192.168.1.42:4173/player/ öffnen. Für HTTPS nur das öffentliche Zertifikat `rootCA.pem` aus dem von `mkcert -CAROOT` angezeigten Ordner auf eigene Geräte übertragen und dort als vertrauenswürdig einrichten. Den privaten Schlüssel niemals weitergeben. Die Bibliothek bleibt je Browser und Adresse getrennt.
-
-## Lokaler Abgleich und spätere Community
-
-Beim Öffnen eines Paars aus Tabulatur und Aufnahme erstellt der Player einen Suchdatensatz.
-Ältere Paare einmal öffnen, damit sie ebenfalls als Vergleich dienen. Die bisherigen Taktmarken
-bleiben dabei erhalten. Im Bereich **Lokaler Abgleich** zeigt der Stern den besten Vorschlag.
-Die Prozentzahl bewertet Abdeckung, Dichte und Sicherheit der Marken. Sie ist weder eine
-gemessene Trefferwahrscheinlichkeit noch eine Nutzerbewertung.
-
-- Dateiinhalt und YouTube-ID identifizieren exakte Aufnahmen. Das lokale Audiosignal wird
-  zusätzlich in 100-ms-Fenstern verglichen. Der Vergleich prüft alle drei Songabschnitte
-  und sucht Versätze bis ±2 Sekunden. Bei YouTube wird kein Audio ausgelesen.
-- Für verschiedene GP-Dateien zählt die Tonklassen- und Anschlagsfolge pro halbem Takt
-  einschließlich gespielter Wiederholungen. Abweichende Taktanzahlen werden abgelehnt.
-- Automatische Übernahme erfordert dieselbe GP-Datei, eine sehr ähnliche Aufnahme,
-  keinen erkannten Versatz und eine konsistente Karte. Andernfalls bleiben
-  **Marken übernehmen** und die eigene Analyse zur Auswahl. Eigene feste Marken
-  werden nur mit Bestätigung ersetzt. Zurücksetzen löscht die Vergleichsmarken.
-- Der Abgleich ist für verschiedene Kodierungen ausgelegt. Liveversionen, Remixe,
-  Schnitte oder Tempoänderungen benötigen meist eine neue Analyse.
-
-Die Datenbank `guitar-detect.songs` (Version 2) enthält Dateien, Zuordnungen,
-Bestwerte, Taktmarken und den lokalen Suchindex. Bisherige Werte aus localStorage
-werden beim Start übernommen. Der temporäre Analyse-Cache ist separat.
-Bibliothek und persönliche Daten bleiben pro Browser und Ursprung getrennt.
-
-### Schnittstellen
-
-- `LibraryProvider` und `setLibraryProvider` in `player/src/song-store.ts` kapseln die Bibliothek.
-- `RecordProvider` in `player/src/shared.ts` versorgt die synchrone Ansicht der Bestwerte
-  und Taktmarken über `initRecords`. Latenz und Kalibrierung sind gerätespezifisch.
-- `MatchProvider.find` in `player/src/matching.ts` liefert Vergleichsdaten der Version 1.
-  `Editor.matchProviders` enthält aktuell nur den lokalen Anbieter.
-  `CommunityProvider` definiert zusätzlich das Einreichen und Bewerten.
-  Eine spätere API muss die Einwilligung einholen, Fingerprints serialisieren,
-  Antworten und Stimmen validieren und die Zahl der Ergebnisse begrenzen.
-  Als Suchschlüssel eignen sich zunächst Hash-Präfixe. Originaldateien, persönliche
-  Bestwerte und lokale Dateinamen gehören nicht in die öffentliche Suche.
-  Der lokale Vergleich bleibt auch bei Ausfall eines weiteren Anbieters verfügbar.
-
-### Statisch bereitstellen
-
-`npm run pages` erzeugt `pages-dist/` für das Hosting unter einem Projektpfad.
-Nur dieses Verzeichnis veröffentlichen. Die Testaufnahmen und die lokale Bibliothek
-sind darin nicht enthalten. Es ist kein Backend und kein API-Schlüssel erforderlich.
-
-Der LAN-Server baut den Player beim Start und nach Änderungen an Quellcode, HTML, CSS, WebAssembly oder Build-Konfiguration automatisch neu. Bis zum erfolgreichen Abschluss bleibt der vorherige Stand erreichbar. Offene Seiten bei Bedarf neu laden, damit laufende Übungen ungestört bleiben.
-
-## Notendateien und Drag-and-drop
-
-In **Meine Songs** oder **Song hinzufügen** die Notendatei und eine optionale
-Aufnahme zusammen oder nacheinander ablegen. Im Player öffnet sich ein abgelegtes
-Paar sofort. Eine einzelne Aufnahme wird der aktuellen Tabulatur zugeordnet.
-
-Unterstützt werden Guitar Pro, MusicXML (.xml, .musicxml, .mxl), TablEdit (.tef),
-Capella XML (.capx, .capxml), alphaTex (.atex, .alphatex) und MIDI (.mid, .midi).
-Für Noten ohne Tabulatur versucht der Player, die erste Notenzeile einer Spur
-auf eine Gitarre in Standardstimmung mit 24 Bünden zu legen. Griffvorschläge
-sind nicht auf Handgröße und Lagenwechsel optimiert. Vorhandene Tabs haben Vorrang.
-
-Der MIDI-Import für Format 0 und 1 benötigt eine musikalische Zeitbasis.
-Er erzeugt pro Spur und Instrumentenkanal eine Tabulatur auf einem Sechzehntelraster.
-Schlagzeug auf Kanal 10 und vollständig unspielbare oder teilweise außerhalb des
-Tonumfangs liegende Kanäle entfallen. Gleichzeitige Anschläge bilden einen Griff.
-Überlappende Noten enden spätestens beim nächsten Anschlag, Tempo- und Taktwechsel
-werden am Taktanfang unterstützt. Controller, Pedal und Pitch-Bends werden nicht übernommen.
-
-## ASCII-Tabs, Chord Sheets und ChordPro
-
-Unter **Meine Songs → Song hinzufügen** den Text einfügen oder eine UTF-8-Datei auswählen
-(`.txt`, `.tab`, `.crd`, `.cho`, `.chopro`, `.chordpro`, `.chords`, `.pro`).
-Notendatei und MP3 können auch gemeinsam abgelegt werden. Mit **Speichern & öffnen**
-startet bei fehlender Synchronisation die Audioanalyse.
-
-- ASCII-Tabs benötigen sechs Zeilen von der hohen zur tiefen Saite. Spalten bestimmen Anschlag und Dauer. Taktstriche auf allen Saiten gleich setzen. Hammer-ons, Pull-offs und Slides direkt zwischen Bundzahlen schreiben. Ein angehängtes x2 wiederholt den Sechszeilenblock.
-- Akkordblätter können Akkorde über Textzeilen oder Taktstriche wie `| Am G | C |` enthalten. Akkorde im selben Takt teilen sich die Zeit gleichmäßig. Bei identischen Akkordfolgen übernimmt der Import die Takteinteilung aus mehrtaktigen Zeilen desselben Blatts. Sonst gilt ohne Taktstriche ein Takt pro Akkord.
-- Bei ChordPro stehen Akkorde in eckigen Klammern im Text. Unterstützt werden unter anderem `{title: Übung}`, `{artist: Demo}`, `{tempo: 90}`, `{capo: 2}` und eigene Griffe wie `{define: Am frets x 0 2 2 1 0}`. Bei abweichender Stimmung mit `{tuning: D A D G B E}` passende Griffe selbst definieren.
-
-Der Player schätzt den Rhythmus zunächst in 4/4 bei standardmäßig 90 BPM.
-Für den automatischen Abgleich die komplette zur Aufnahme passende Fassung mit ausgeschriebenen
-Wiederholungen verwenden. Bei abweichendem Aufbau die Taktmarken im Wellenformeditor korrigieren.
-
-## Svelte UI and GitHub Pages
+### Dev Container and GitHub Pages
 
 Open the repository folder in a Dev Containers client and choose **Reopen in Container**.
 The Node 22 image includes Git. The repository, including its .git directory, is bind-mounted

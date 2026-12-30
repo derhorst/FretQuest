@@ -7,14 +7,14 @@ const arrows:Record<string,string>={both:'↕',up:'↑',down:'↓'};
 
 function describe(v:Variant){
   const part=v.segment;
-  return v.octaves+tr(' Okt. ')+arrows[v.direction]+(part?tr(' · Stufen ')+part.first+'–'+part.last+' · '+part.passes+'×':'');
+  return v.octaves+tr(' oct. ')+arrows[v.direction]+(part?tr(' · degrees ')+part.first+'–'+part.last+' · '+part.passes+'×':'');
 }
 
 export function renderGrid(container:HTMLElement, current:Variant, exact:boolean,
   start:(root:number,name:string,variant:Variant)=>void){
   const table=document.createElement('table');
   const head=table.createTHead().insertRow();
-  for(const label of [tr('Tonleiter'),...roots]){
+  for(const label of [tr('Scale'),...roots]){
     const th=document.createElement('th');
     th.scope='col';
     th.textContent=label;
@@ -30,8 +30,8 @@ export function renderGrid(container:HTMLElement, current:Variant, exact:boolean
     roots.forEach((root,i)=>{
       const cell=row.insertCell();
       if(exact && current.segment && current.segment.last>steps.length*current.octaves+1){
-        cell.textContent=tr('n. v.');
-        cell.title=tr('Zu wenige Stufen für dieses Teilstück');
+        cell.textContent=tr('N/A');
+        cell.title=tr('Not enough notes for this section');
         return;
       }
       const best=exact ? { ...current,bpm:scaleBest(records,scaleId(i,name,current.octaves,current.direction,current.segment)) }
@@ -40,13 +40,13 @@ export function renderGrid(container:HTMLElement, current:Variant, exact:boolean
       const button=document.createElement('button');
       button.textContent=best.bpm ? best.bpm.toLocaleString(document.documentElement.lang) : '–';
       if(best.bpm) button.className='record';
-      button.title=roots[i]+' · '+tr(name)+' · '+describe(variant)+' · '+(best.bpm?button.textContent+' BPM':tr('offen'));
-      button.setAttribute('aria-label',button.title+tr(' · Übung starten'));
+      button.title=roots[i]+' · '+tr(name)+' · '+describe(variant)+' · '+(best.bpm?button.textContent+' BPM':tr('unplayed'));
+      button.setAttribute('aria-label',button.title+tr(' · Start exercise'));
       button.onclick=()=>start(i,name,variant);
       cell.append(button);
     });
   }
   container.replaceChildren(table);
-  return exact ? describe(current)+(current.segment?tr(' · n. v. bedeutet zu wenige Stufen.'):tr(' · Vollständige Tonleitern'))
-    : tr('Bestwert aller Umfänge und Richtungen für vollständige Tonleitern. Teilstücke zählen separat.');
+  return exact ? describe(current)+(current.segment?tr(' · N/A means too few notes.'):tr(' · Full scales'))
+    : tr('Best tempo across all ranges and directions for full scales.');
 }

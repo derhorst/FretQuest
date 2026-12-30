@@ -42,7 +42,7 @@ export function drawPattern(host:HTMLElement,steps:string[]){
     const el=document.createElement('span');
     el.className=style;el.textContent=text;grid.append(el);return el;
   }
-  add(tr('Bund'),'');
+  add(tr('Fret'),'');
   for(let f=first;f<=high;f++)add(String(f),'');
   let caption:HTMLElement;
   for(const c of cells){
@@ -58,20 +58,20 @@ export function drawPattern(host:HTMLElement,steps:string[]){
     dot.style.setProperty('--finger',c.finger?'var(--finger-'+c.finger+')':'#e0e7f2');
     dot.dataset.finger=String(c.finger);
     dot.textContent=c.fret?name+' '+c.finger:'○';
-    dot.title=tr('Saite ')+string+(c.fret?tr(' · Bund ')+c.fret:'')+(c.root?tr(' · Grundton'):'');
-    dot.title+=' · '+name+' · '+(c.finger?fingerNames[c.finger]:tr('Leersaite'));
+    dot.title=tr('string ')+string+(c.fret?tr(' · Fret ')+c.fret:'')+(c.root?tr(' · Root note'):'');
+    dot.title+=' · '+name+' · '+(c.finger?fingerNames[c.finger]:tr('Open string'));
     dot.setAttribute('aria-label',dot.title);
     slot.append(dot);
   }
   const key=document.createElement('p');
   key.className='patternKey';
   const base=document.createElement('strong');
-  base.textContent=tr('▣ Grundton ')+label(root);
+  base.textContent=tr('▣ Root note ')+label(root);
   key.append(base);
-  if(cells.some(c=>c.inScale&&!c.used))key.append(tr('　Blass = weitere Skalentöne'));
+  if(cells.some(c=>c.inScale&&!c.used))key.append(tr('　Faded = other scale notes'));
   const legend=document.createElement('span');
   legend.className='patternLive';legend.hidden=true;
-  legend.innerHTML='<b>● Jetzt</b>　<b>● Danach</b>　';
+  legend.innerHTML='<b>● Now</b>　<b>● Next</b>　';
   translateMarkup(legend);
   key.prepend(legend);
   const fingers=document.createElement('div');
@@ -84,7 +84,7 @@ export function drawPattern(host:HTMLElement,steps:string[]){
     item.append(number,fingerNames[i]);
     fingers.append(item);
   }
-  if(!low)fingers.append(tr(' ○ Leersaite'));
+  if(!low)fingers.append(tr(' ○ Open string'));
   host.append(grid,key,fingers);
   return cells.filter(c=>c.used);
 }
@@ -101,6 +101,6 @@ export function markPattern(host:HTMLElement,current:readonly Position[]=[],next
     const a=now.has(key),b=after.has(key);
     dot.classList.toggle('now',a);
     dot.classList.toggle('after',b);
-    dot.setAttribute('aria-label',dot.title+(a?tr(' · Jetzt'):'')+(b?tr(' · Danach'):''));
+    dot.setAttribute('aria-label',dot.title+(a?tr(' · Now'):'')+(b?tr(' · Next'):''));
   }
 }

@@ -53,14 +53,14 @@ export class SongLibrary {
       updated: Date.now()
     };
     this.current = song;
-    this.status.textContent = tr('Wird lokal gespeichert …');
+    this.status.textContent = tr('Saving locally…');
     try {
       await saveSong(song,score,audio,true);
       if (this.current===song && song.artist!==undefined) this.select(song);
-      if (this.current===song) this.status.textContent = tr('✓ Lokal gespeichert');
+      if (this.current===song) this.status.textContent = tr('✓ Saved locally');
       if (this.dialog.open) await this.refresh();
     } catch {
-      if (this.current===song) this.status.textContent = tr('Speichern fehlgeschlagen. Bitte Speicher und Verbindung prüfen.');
+      if (this.current===song) this.status.textContent = tr('Save failed. Check storage and connection.');
     }
   }
 
@@ -69,7 +69,7 @@ export class SongLibrary {
     try {
       const songs = await listSongs();
       list.replaceChildren();
-      if (!songs.length) list.textContent = tr('Noch keine Songs gespeichert. Füge deine erste Notendatei hinzu.');
+      if (!songs.length) list.textContent = tr('No saved songs yet. Add your first score.');
       for (const song of songs) {
         const row = document.createElement('div');
         const open = document.createElement('button');
@@ -77,7 +77,7 @@ export class SongLibrary {
         title.textContent = displaySong(song);
         const info = document.createElement('span');
         const source = song.backing;
-        const label = !source ? tr('Ohne Aufnahme') : source.kind==='youtube' ? 'YouTube · '+source.id : source.name;
+        const label = !source ? tr('No recording') : source.kind==='youtube' ? 'YouTube · '+source.id : source.name;
         info.textContent = [song.name, song.trackName, label].join(' · ');
         open.append(title,info);
         open.onclick = async () => {
@@ -87,26 +87,26 @@ export class SongLibrary {
             this.dialog.close();
             await this.load(file,song,audio);
           } catch {
-            $('message').textContent = tr('Song konnte nicht geöffnet werden. Bitte Originaldateien erneut auswählen.');
+            $('message').textContent = tr('Could not open song. Select the original files again.');
             this.dialog.close();
           } finally { open.disabled = false; }
         };
         const remove = document.createElement('button');
-        remove.textContent = tr('Entfernen');
+        remove.textContent = tr('Remove');
         remove.onclick = async () => {
-          if (!confirm('„'+song.title+tr('“ aus „Meine Songs“ entfernen? Originaldateien und Taktmarken bleiben erhalten.'))) return;
+          if (!confirm('„'+song.title+tr('” from “My songs”? Original files and markers will be kept.'))) return;
           try {
             await removeSong(song);
             if (this.current?.key===song.key) this.clear();
             await this.refresh();
-          } catch { list.textContent = tr('Entfernen fehlgeschlagen.'); }
+          } catch { list.textContent = tr('Removal failed.'); }
         };
         const edit=document.createElement('button');
-        edit.textContent=tr('Bearbeiten');
+        edit.textContent=tr('Edit');
         edit.onclick=()=>this.edit(song);
         row.append(open,edit,remove);
         list.append(row);
       }
-    } catch { list.textContent = tr('Bibliothek nicht verfügbar. Bitte Speicher und Verbindung prüfen.'); }
+    } catch { list.textContent = tr('Library unavailable. Check storage and connection.'); }
   }
 }

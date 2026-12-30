@@ -13,7 +13,7 @@ export function makeDeck(open:readonly number[], low:number, high:number, pool:s
       }
     }
   });
-  if(!spots.length) throw new RangeError(tr('Keine spielbaren Positionen'));
+  if(!spots.length) throw new RangeError(tr('No playable positions'));
   const deck:Spot[]=[];
   let bag:Spot[]=[];
   while(deck.length<ROUND_SIZE){

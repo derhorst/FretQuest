@@ -1,7 +1,7 @@
 import {tr} from './i18n.ts';
 const decoder=new TextDecoder();
 const MAX=32*1024*1024;
-const invalid=()=>new Error(tr('PSARC: Ungültiges oder zu großes Archiv.'));
+const invalid=()=>new Error(tr('PSARC: Invalid or too large an archive.'));
 
 async function inflate(bytes:Uint8Array,limit:number){
   const reader=new Blob([bytes.slice()]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
@@ -24,8 +24,8 @@ export async function arrangements(bytes:Uint8Array){
   const u32=(i:number)=>view.getUint32(i);
   const u40=(i:number)=>view.getUint8(i)*2**32+u32(i+1);
   if(bytes.length<32 || u32(0)!==0x50534152) throw invalid();
-  if(u32(28)&4) throw Error(tr('PSARC: Verschlüsseltes Inhaltsverzeichnis. Unterstützt werden offene Archive mit Arrangement-XML.'));
-  if(u32(8)!==0x7a6c6962) throw Error(tr('PSARC: Nur zlib-Archive werden unterstützt.'));
+  if(u32(28)&4) throw Error(tr('PSARC: Encrypted table of contents. Open archives with Arrangement XML are supported.'));
+  if(u32(8)!==0x7a6c6962) throw Error(tr('PSARC: Only zlib archives are supported.'));
   const end=u32(12),size=u32(16),count=u32(20),block=u32(24);
   const table=32+count*size;
   if(size!==30 || !count || count>100000 || table>end || end>bytes.length || block<256 || block>1048576) throw invalid();
@@ -61,6 +61,6 @@ export async function arrangements(bytes:Uint8Array){
     if(/<song[\s>]/i.test(text) && /<levels[\s>]/i.test(text)) files.push(text);
     if(files.length>24) throw invalid();
   }
-  if(!files.length) throw Error(tr('PSARC: Keine Arrangement-XML gefunden. Reine SNG-Pakete werden nicht unterstützt.'));
+  if(!files.length) throw Error(tr('PSARC: No Arrangement XML found. Pure SNG packages are not supported.'));
   return files;
 }

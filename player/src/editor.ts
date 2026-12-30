@@ -105,7 +105,7 @@ export class Editor {
       this.save();
     };
     el('syncReset').onclick = () => {
-      if (!this.map || !confirm(tr('Alle gesetzten Marken für diese Aufnahme zurücksetzen?'))) return;
+      if (!this.map || !confirm(tr('Reset all markers for this recording?'))) return;
       this.map.anchors = [];
       this.active=undefined;
       this.save();
@@ -154,7 +154,7 @@ export class Editor {
 
   private rememberVersion(plan?:PracticeVersion){
     try { storeRecord(this.key+'.repeat',plan ? repeatChoice(plan) : 'original'); }
-    catch { el('syncStatus').textContent=tr('Auswahl konnte nicht gespeichert werden.'); }
+    catch { el('syncStatus').textContent=tr('Selection could not be saved.'); }
   }
 
   private restoreVersion(){
@@ -169,12 +169,12 @@ export class Editor {
     const generation=this.generation;
     this.audio.pause();
     this.preparing=true;
-    this.repeats.state('busy',tr('Übungsfassung wird vorbereitet …'));
+    this.repeats.state('busy',tr('Preparing practice version…'));
     try {
       let url='';
       const samples=extendedSamples(this.samples,this.map.duration,plan.replays);
       if(!this.video){
-        if(!this.file) throw Error(tr('Bitte die Aufnahme erneut öffnen.'));
+        if(!this.file) throw Error(tr('Please reopen the recording.'));
         const bytes=await this.file.arrayBuffer();
         if(generation!==this.generation) return;
         const buffer=await new OfflineAudioContext(2,1,44100).decodeAudioData(bytes);
@@ -188,14 +188,14 @@ export class Editor {
       if(this.video) this.video.setReplays(plan.replays);
       else this.local.src=url;
       const extra=(plan.map.duration-this.original.map.duration).toFixed(2).replace('.',',');
-      this.repeats.state('active',tr('Übungsfassung aktiv · +')+extra+' s · '+stamp(plan.map.duration)+
-        (this.video?tr(' · YouTube kann beim Zurückspringen kurz puffern.'):tr(' · Originaldatei unverändert.')));
+      this.repeats.state('active',tr('Practice version active · +')+extra+' s · '+stamp(plan.map.duration)+
+        (this.video?tr(' · YouTube may buffer briefly when jumping back.'):tr(' · Original file unchanged.')));
       this.refreshPlayback();
       this.rememberVersion(plan);
     } catch(e) {
       if(generation===this.generation){
         if(this.original) this.disableRepeats();
-        this.repeats.state('idle',tr('Wiederholung nicht verfügbar. ')+(e as Error).message);
+        this.repeats.state('idle',tr('Repeat unavailable. ')+(e as Error).message);
       }
     } finally {if(generation===this.generation) this.preparing=false;}
   }
@@ -227,8 +227,8 @@ export class Editor {
     this.worker.terminate();
     this.worker = undefined;
     el('repeatPanel').hidden=false;
-    el('analyze').textContent = tr('Automatisch synchronisieren');
-    if (this.map) this.status(tr('Analyse abgebrochen'));
+    el('analyze').textContent = tr('Sync automatically');
+    if (this.map) this.status(tr('Analysis canceled'));
   }
 
   private analyze() {
@@ -245,22 +245,22 @@ export class Editor {
     try {
       const worker = this.worker = new Worker(new URL('./sync-worker.js',import.meta.url),{type:'module'});
       el('repeatPanel').hidden=true;
-      el('analyze').textContent = tr('Analyse abbrechen');
-      this.status(tr('Analyse starten …'));
-      worker.onerror = ()=>{if(worker===this.worker) fail(tr('Analyse konnte nicht gestartet werden.'));};
+      el('analyze').textContent = tr('Cancel analysis');
+      this.status(tr('Starting analysis…'));
+      worker.onerror = ()=>{if(worker===this.worker) fail(tr('Could not start analysis.'));};
       worker.onmessage = ({data})=>{
         if (worker !== this.worker) return;
         if (data.status) return this.status(tr(data.status));
         if (data.error) return fail(tr(data.error));
         this.cancelAnalysis();
         try { map.restore(data.anchors); }
-        catch { return fail(tr('Keine eindeutige Taktfolge gefunden.')); }
+        catch { return fail(tr('No clear bar sequence found.')); }
         this.save(data.adjusted===undefined ? undefined :
-          tr('Akkordabgleich · ')+data.adjusted+tr(' Marken nachjustiert'));
+          tr('Chord matching · ')+data.adjusted+tr(' markers adjusted'));
         this.restoreVersion();
       };
       worker.postMessage({...this.source, bars:map.bars, duration:map.duration, fixed});
-    } catch { fail(tr('Analyse nicht verfügbar.')); }
+    } catch { fail(tr('Analysis unavailable.')); }
   }
 
   async load(file: File, scoreId: string, bars: Bar[], events: EventNote[], estimated=false) {
@@ -269,7 +269,7 @@ export class Editor {
     const generation = ++this.generation;
     this.preparing=false;
     if(!this.original) this.repeats.state('idle');
-    el('audioInfo').textContent = tr('Wellenform wird berechnet …');
+    el('audioInfo').textContent = tr('Calculating waveform…');
     const audio = new Audio();
     const url = URL.createObjectURL(file);
     try {
@@ -302,7 +302,7 @@ export class Editor {
       this.attach(scoreId,id,bars,duration,file.name,events,fingerprint(mono));
       return id;
     } catch {
-      if (generation === this.generation) el('audioInfo').textContent = tr('Datei nicht lesbar. Bitte ein vom Browser unterstütztes Audioformat wählen.');
+      if (generation === this.generation) el('audioInfo').textContent = tr('File not readable. Please select a browser supported audio format.');
     } finally {
       if (url !== this.local.src) URL.revokeObjectURL(url);
     }
@@ -318,7 +318,7 @@ export class Editor {
       try {lead.value=localStorage.getItem(key)??'40';} catch {lead.value='40';}
       const showLead=()=>{
         el('cursorValue').textContent=(lead.valueAsNumber>0?'+':'')+lead.value+' ms';
-        lead.setAttribute('aria-valuetext',Math.abs(lead.valueAsNumber)+tr(' Millisekunden ')+(lead.valueAsNumber<0?tr('später'):tr('früher')));
+        lead.setAttribute('aria-valuetext',Math.abs(lead.valueAsNumber)+tr(' Milliseconds ')+(lead.valueAsNumber<0?tr('later'):tr('earlier')));
       };
       showLead();
       lead.oninput=showLead;
@@ -338,15 +338,15 @@ export class Editor {
         first = !this.map.hasSync;
         if(legacy){
           first=true;
-          this.status(tr('Alle Takte wiederhergestellt. Bitte Synchronisation prüfen.'));
+          this.status(tr('All bars restored. Check the sync.'));
         } else {
           if(videoData && data.template && typeof data.template.name==='string' && !data.template.skipped?.length){
             project(data.template,this.map,[]);
             this.active=data.template;
           }
-          this.status(this.map.anchors.length ? tr('Marken geladen') : tr('Noch keine festen Marken'));
+          this.status(this.map.anchors.length ? tr('Markers loaded') : tr('No pinned markers yet'));
         }
-      } catch { this.status(tr('Gespeicherte Marken konnten nicht geladen werden')); }
+      } catch { this.status(tr('Could not load saved markers')); }
       if(this.video) this.guide.open(this.map,scoreId,this.active);
       else {
         try { storeRecord(this.key+'.label',name+' · '+stamp(duration)); }
@@ -371,7 +371,7 @@ export class Editor {
   private indexCurrent(){
     if(!this.profile || !this.map || this.original) return;
     void indexMatch(this.profile,this.map.anchors).catch(()=>{
-      el('matchInfo').textContent=tr('Lokaler Suchindex nicht verfügbar.');
+      el('matchInfo').textContent=tr('Local search index unavailable.');
     });
   }
 
@@ -381,37 +381,37 @@ export class Editor {
     const select=el('matchChoice') as HTMLSelectElement;
     panel.hidden=false;
     button.hidden=select.hidden=true;
-    info.textContent=tr('Bibliothek wird verglichen …');
+    info.textContent=tr('Searching library…');
     const matches=await bestMatches(profile,map.bars,this.matchProviders);
     if(revision!==this.matchRevision || (this.map!==map && this.original?.map!==map)) return;
     const apply=(proposal:Match)=>{
       if(this.map!==map || this.original || this.preparing || document.body.dataset.mode==='rank') return;
       if(map.anchors.some(a=>a.confidence===undefined) &&
-         !confirm(tr('Eigene feste Taktmarken durch den Vorschlag ersetzen?'))) return;
+         !confirm(tr('Replace your pinned bar markers with the suggestion?'))) return;
       map.restore(proposal.anchors);
       this.active=undefined;
       this.save();
-      info.textContent=tr('Übernommen · ')+proposal.reason+' · '+map.anchors.length+tr(' Marken');
+      info.textContent=tr('Applied · ')+proposal.reason+' · '+map.anchors.length+tr(' markers');
     };
     if(matches.length){
       select.replaceChildren(...matches.map((m,i)=>{
         const id=m.candidate.recordingId;
         const label=records.getItem('guitar-detect.sync.v1.'+m.candidate.id+'.label') || id.slice(0,19);
-        return new Option((i===0?'★ ':'')+label+' · '+m.reason+tr(' · Qualität ')+Math.round(m.quality*100)+' %'+
-          (m.offset?tr(' · Versatz ')+m.offset.toFixed(1)+' s':''),String(i));
+        return new Option((i===0?'★ ':'')+label+' · '+m.reason+tr(' · Quality ')+Math.round(m.quality*100)+' %'+
+          (m.offset?tr(' · Offset ')+m.offset.toFixed(1)+' s':''),String(i));
       }));
       button.hidden=select.hidden=false;
       button.onclick=()=>apply(matches[select.selectedIndex]);
     }
     if(!first){
-      info.textContent=tr('Eigene Synchronisation hat Vorrang · ')+map.anchors.length+tr(' Marken');
+      info.textContent=tr('Your own sync takes priority · ')+map.anchors.length+tr(' markers');
       return;
     }
     if(this.video && matches[0]?.automatic && document.body.dataset.mode!=='rank'){
       apply(matches[0]);
       return;
     }
-    info.textContent=matches.length?tr('Vorschlag bitte prüfen'):tr('Keine passende Vorlage gefunden');
+    info.textContent=matches.length?tr('Review suggestion'):tr('No matching reference found');
 
   }
 
@@ -462,23 +462,23 @@ export class Editor {
         if(a.bar!==end+1) break;
         end=a.bar;
       }
-      range=map.bars[start].label+tr(' bis ')+map.bars[end].label;
+      range=map.bars[start].label+tr(' to ')+map.bars[end].label;
     }
     el('structureInfo').textContent=conflict.length
-      ? range+tr(' · Die Wiederholungen passen zeitlich nicht sicher zur Aufnahme. Alle Takte sind enthalten. Die roten Marken sind Näherungen.')
+      ? range+tr(' · The repeats may not fit the recording. All bars are included. Red markers are estimates.')
       : (difference<.75 || difference>1.3)
-      ? tr('Starker Längenunterschied. Bitte prüfen, ob Tabulatur und Aufnahme dieselbe Fassung sind.')
-      : anomaly ? tr('Auffälliger Tempoverlauf ab ')+anomaly.label+tr('. Bitte Marken prüfen. Alle Takte bleiben erhalten.') : '';
+      ? tr('Large duration difference. Check that the tab and recording are the same version.')
+      : anomaly ? tr('Unusual tempo change ')+anomaly.label+tr('. Check the markers. All bars are retained.') : '';
     const beyond=map.bars.slice(0,-1).find(b=>map.media(b.time)>=map.duration);
     const lead=map.media(map.bars[0].time);
     const notices=[el('structureInfo').textContent];
-    if(lead<-.05) notices.push(tr('Aufnahme beginnt ')+(-lead).toFixed(2)+tr(' s nach dem ersten Taktanfang.'));
-    if(beyond) notices.push(tr('Verkürztes Ende · ')+beyond.label+tr(' und folgende beginnen nach dem Aufnahmeende.'));
+    if(lead<-.05) notices.push(tr('Recording starts ')+(-lead).toFixed(2)+tr(' s after the first bar begins.'));
+    if(beyond) notices.push(tr('Shortened ending · ')+beyond.label+tr(' and subsequent bars start after the recording ends.'));
     el('structureInfo').textContent=notices.filter(Boolean).join(' ');
     const uncertain = auto.filter(a=>a.confidence! < .68).length;
     el('review').hidden = !uncertain;
-    el('review').textContent = tr('Prüfen (') + uncertain + ')';
-    el('syncStatus').textContent = text + ' · ' + auto.length + tr(' automatisch · ') + (anchors.length-auto.length) + tr(' fixiert');
+    el('review').textContent = tr('Review (') + uncertain + ')';
+    el('syncStatus').textContent = text + ' · ' + auto.length + tr(' automatic · ') + (anchors.length-auto.length) + tr(' pinned');
   }
   private selectedTime() {
     return this.map!.media(this.map!.bars[barSelect.selectedIndex].time);
@@ -502,7 +502,7 @@ export class Editor {
       if (recalculate && !this.video) this.analyze();
     }
     else {
-      this.status(tr('Marke muss innerhalb der Aufnahme und zwischen benachbarten festen Marken liegen'));
+      this.status(tr('Marker must be within the recording and between neighboring pinned markers'));
       this.showSelected();
       this.draw();
     }
@@ -512,15 +512,15 @@ export class Editor {
     this.cancelAnalysis();
     this.audio.pause();
     this.repeats.update(this.map!,this.events);
-    if(this.map!.hasSync) el('matchInfo').textContent=tr('Eigene Synchronisation aktiv · ')+this.map!.anchors.length+tr(' Marken');
+    if(this.map!.hasSync) el('matchInfo').textContent=tr('Custom sync active · ')+this.map!.anchors.length+tr(' markers');
     if(this.video) this.guide.reset();
     try {
       const anchors=this.map!.anchors;
       const data=this.video && this.active ? {version:2,template:this.active,anchors} : anchors;
       storeRecord(this.key,JSON.stringify(data));
       this.indexCurrent();
-      this.status(detail ? detail+tr(' · gespeichert') : tr('Automatisch gespeichert'));
-    } catch { this.status(tr('Nur für diese Sitzung aktiv. Speichern fehlgeschlagen')); }
+      this.status(detail ? detail+tr(' · Saved') : tr('Saved automatically'));
+    } catch { this.status(tr('Active for this session only. Save failed.')); }
     this.showSelected();
     this.draw();
     this.changed();
@@ -589,7 +589,7 @@ export class Editor {
       ctx.fillStyle = manual ? '#68baff' : quality === undefined ? '#a1b3c5'
         : quality >= .68 ? '#58e1a0' : quality >= .45 ? '#ffe07c' : '#ff8585';
       ctx.fillRect(Math.min(w-2,x),24,selected ? 2:1,98);
-      const label = b.label.replace(tr('Takt '),'');
+      const label = b.label.replace(tr('Bar '),'');
       const width = ctx.measureText(label).width+10;
       const start = Math.max(0,Math.min(w-width,x-4));
       this.handles.push({bar:i, x:left+x, left:left+start, right:left+start+width});

@@ -4,30 +4,30 @@ export type Question=Option & {choices:string[];start:number;prompt:string};
 type Drill={title:string;tip:string;prompt:string;options:Option[]};
 const chord=(name:string,answer=name)=>({answer,steps:[name]});
 const intervals=(descending:boolean):Option[]=>[
-  [tr('Kleine Terz'),'53'],[tr('Große Terz'),'54'],[tr('Quarte'),'40'],[tr('Quinte'),'42'],[tr('Oktave'),'32']
+  [tr('Minor third'),'53'],[tr('Major third'),'54'],[tr('Perfect fourth'),'40'],[tr('Perfect fifth'),'42'],[tr('Octave'),'32']
 ].map(([answer,step])=>{
   // A2 up to C3, C♯3, D3, E3 or A3.
   const steps=['50',step];
   return {answer,steps:descending?steps.reverse():steps};
 });
 const scale=['53','40','42','43','30','32','20','21'];
-const names=['C','D','E','F','G','A',tr('H'),'C⁺'];
+const names=['C','D','E','F','G','A',tr('B'),'C⁺'];
 function phrases(patterns:string[]){
   return patterns.map(p=>({steps:[...p].map(i=>scale[+i]),answer:[...p].map(i=>names[+i]).join(' · ')}));
 }
 export const drills:Drill[]=[
-  {title:tr('Intervalle aufwärts'),tip:tr('Der erste Ton ist A. Singe den zweiten Ton nach und schätze den Abstand. Kleine und große Terz liegen drei und vier Halbtöne höher, Quarte fünf, Quinte sieben und Oktave zwölf.'),
-    prompt:tr('Welches Intervall steigt an?'),options:intervals(false)},
-  {title:tr('Dur oder Moll?'),tip:tr('Achte auf die Terz im zusammen klingenden Griff. Wähle das Tongeschlecht und spiele anschließend den angezeigten Akkord.'),
-    prompt:tr('Wie klingt der Akkord?'),options:['A','D','E'].flatMap(n=>[chord(n,tr('Dur')),chord(n+'m',tr('Moll'))])},
-  {title:tr('Drei Töne im Ohr'),tip:tr('Die Folge beginnt auf C. Höre auf die Richtung und wähle die passende Folge. Spiele alle drei Töne in der gehörten Reihenfolge.'),
-    prompt:tr('Welche drei Töne hörst du?'),options:phrases(['012','021','010','024','020','042'])},
-  {title:tr('Intervalle abwärts'),tip:tr('Jetzt ist A der Zielton. Bestimme den Abstand von oben nach unten. Spiele anschließend den höheren Ton zuerst.'),
-    prompt:tr('Welches Intervall fällt ab?'),options:intervals(true)},
-  {title:tr('Offene Akkorde erkennen'),tip:tr('Höre auf Basston und Terz. Wähle den gesamten Akkordnamen und spiele den Griff in einem Anschlag nach.'),
-    prompt:tr('Welcher Akkord erklingt?'),options:['C','G','D','Am','Em','Dm'].map(n=>chord(n))},
-  {title:tr('Fünf Töne behalten'),tip:tr('Präge dir die ersten drei und die letzten zwei Töne ein. H steht für das internationale B. C⁺ bezeichnet das höhere C. Du kannst die Folge beliebig oft wiederholen.'),
-    prompt:tr('Welche Tonfolge passt?'),options:phrases(['02431','02420','01242','04210','04567','04542','02342','02120'])}
+  {title:tr('Ascending intervals'),tip:tr('The first note is A. Sing the second note and estimate the distance. Minor and major thirds span 3 and 4 semitones, a fourth 5, a fifth 7 and an octave 12.'),
+    prompt:tr('Which ascending interval do you hear?'),options:intervals(false)},
+  {title:tr('Major or minor?'),tip:tr('Listen to the third in the chord. Choose major or minor and then play the chord.'),
+    prompt:tr('What type of chord do you hear?'),options:['A','D','E'].flatMap(n=>[chord(n,tr('Major')),chord(n+'m',tr('Minor'))])},
+  {title:tr('Three-note phrases'),tip:tr('The phrase starts on C. Listen for the direction, select the matching phrase and play it back.'),
+    prompt:tr('Which three notes do you hear?'),options:phrases(['012','021','010','024','020','042'])},
+  {title:tr('Descending intervals'),tip:tr('This time the phrase ends on A. Identify the interval from top to bottom and play it back.'),
+    prompt:tr('Which descending interval do you hear?'),options:intervals(true)},
+  {title:tr('Recognize open chords'),tip:tr('Listen for the bass note and the third. Choose the chord name and play the chord.'),
+    prompt:tr('Which chord do you hear?'),options:['C','G','D','Am','Em','Dm'].map(n=>chord(n))},
+  {title:tr('Remember five notes'),tip:tr('Memorize the first three notes and then the last two. Choose the matching phrase and play it back.'),
+    prompt:tr('Which phrase matches?'),options:phrases(['02431','02420','01242','04210','04567','04542','02342','02120'])}
 ];
 function shuffled<T>(items:T[]){
   const copy=items.slice();

@@ -33,7 +33,7 @@ export function listTracks(score: Score): TrackInfo[] {
   return score.tracks.map((track, index) => {
     const staff = track.staves[0];
     const playable = Boolean(staff) && staff.isStringed && !staff.isPercussion;
-    return { index, name: track.name || `${tr("Spur ")}${index + 1}`, playable, strings: playable ? staff.tuning.length : 0 };
+    return { index, name: track.name || `${tr("Track ")}${index + 1}`, playable, strings: playable ? staff.tuning.length : 0 };
   });
 }
 

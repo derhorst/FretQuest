@@ -69,7 +69,7 @@ export function strumNext(frame:Frame,button:HTMLElement,enabled:boolean){
     button.click();
     return true;
   }
-  const text=gesture.ready?tr('Bereit · Jetzt kräftig über mehrere Saiten streichen für „Weiter“'):tr('Für „Weiter“ die Saiten kurz abdämpfen');
+  const text=gesture.ready?tr('Ready · Strum several strings firmly to continue'):tr('Mute the strings briefly to continue');
   if(hint.textContent!==text){
     hint.textContent=text;
     hint.classList.toggle('ready',gesture.ready);

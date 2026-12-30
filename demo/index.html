@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -232,21 +232,21 @@
   <body>
     <main>
       <h1>FretQuest</h1>
-      <p class="lead">Live-Erkennung von Gitarrentönen und Akkorden über das Mikrofon – mit Stimmung und Kapodaster.</p>
+      <p class="lead">Detect notes and chords live with your microphone, tuning and capo.</p>
 
       <div class="controls">
-        <button id="start" class="primary">Mikrofon starten</button>
-        <button id="synth">Testsignal statt Mikrofon</button>
-        <label>Eingang<select id="device" disabled><option value="">Standard</option></select></label>
-        <label>Stimmung<select id="tuning"></select></label>
-        <label>Kapodaster<select id="capo"></select></label>
-        <label>Kammerton A4 (Hz)<input id="a4" type="number" min="415" max="466" step="1" value="440" /></label>
+        <button id="start" class="primary">Start microphone</button>
+        <button id="synth">Use test signal</button>
+        <label>Input<select id="device" disabled><option value="">Standard</option></select></label>
+        <label>Tuning<select id="tuning"></select></label>
+        <label>Capo<select id="capo"></select></label>
+        <label>Reference pitch A4 (Hz)<input id="a4" type="number" min="415" max="466" step="1" value="440" /></label>
       </div>
       <div id="message"></div>
 
       <div class="grid">
         <section>
-          <h2>Einzelton <span id="onset" class="onset" title="Anschlag"></span></h2>
+          <h2>Single note <span id="onset" class="onset" title="Attack"></span></h2>
           <div id="note" class="big idle">–</div>
           <div id="noteInfo" class="sub"></div>
           <div class="meter"><div id="needle" class="needle"></div></div>
@@ -255,31 +255,31 @@
         </section>
 
         <section>
-          <h2>Akkord</h2>
+          <h2>Chord</h2>
           <div id="chord" class="big idle">–</div>
           <div id="chordInfo" class="sub"></div>
-          <h2 style="margin-top: 14px">Erkannte Töne</h2>
+          <h2 style="margin-top: 14px">Detected notes</h2>
           <div id="notes" class="chips"></div>
         </section>
 
         <section>
-          <h2>Übungsziel</h2>
+          <h2>Practice target</h2>
           <div class="target">
-            <label>Spiele<select id="target"></select></label>
-            <div id="verdict" class="verdict">wartet</div>
+            <label>Play<select id="target"></select></label>
+            <div id="verdict" class="verdict">waiting</div>
           </div>
           <div id="targetInfo" class="sub" style="margin-top: 10px"></div>
-          <div class="sub">Treffer: <span id="hits">0</span></div>
+          <div class="sub">Hits: <span id="hits">0</span></div>
         </section>
 
         <section class="wide">
-          <h2>Griffbrett <span id="boardInfo" style="text-transform: none; letter-spacing: 0"></span></h2>
-          <svg id="board" viewBox="0 0 1000 190" role="img" aria-label="Griffbrett mit erkannten Tönen"></svg>
+          <h2>Fretboard <span id="boardInfo" style="text-transform: none; letter-spacing: 0"></span></h2>
+          <svg id="board" viewBox="0 0 1000 190" role="img" aria-label="Fretboard with detected notes"></svg>
         </section>
 
         <section class="wide" id="testPanel" hidden>
-          <h2>Testsignal</h2>
-          <p class="sub" style="margin-top: 0">Synthetische Saiten, gegriffen in der gewählten Stimmung und mit dem gewählten Kapodaster.</p>
+          <h2>Test signal</h2>
+          <p class="sub" style="margin-top: 0">Simulated strings use your selected tuning and capo.</p>
           <div id="tests" class="tests"></div>
         </section>
       </div>
@@ -294,34 +294,34 @@
         dropD: 'Drop D',
         doubleDropD: 'Double Drop D',
         dropC: 'Drop C',
-        halfStepDown: 'Halbton tiefer (Eb)',
-        fullStepDown: 'Ganzton tiefer (D)',
+        halfStepDown: 'Half step down (Eb)',
+        fullStepDown: 'Whole step down (D)',
         dadgad: 'DADGAD',
         openD: 'Open D',
         openE: 'Open E',
         openG: 'Open G',
         openA: 'Open A',
         openC: 'Open C',
-        sevenString: '7-Saiter',
-        baritone: 'Bariton',
-        bass: 'Bass (4 Saiten)',
-        bass5: 'Bass (5 Saiten)',
+        sevenString: '7-string',
+        baritone: 'Baritone',
+        bass: 'Bass (4 strings)',
+        bass5: 'Bass (5 strings)',
         ukulele: 'Ukulele',
       };
       const SHAPES = [
-        ['E-Griff', '022100'],
-        ['Em-Griff', '022000'],
-        ['A-Griff', 'x02220'],
-        ['Am-Griff', 'x02210'],
-        ['C-Griff', 'x32010'],
-        ['G-Griff', '320003'],
-        ['D-Griff', 'xx0232'],
-        ['Powerchord', '022xxx'],
+        ['E shape', '022100'],
+        ['Em shape', '022000'],
+        ['A shape', 'x02220'],
+        ['Am shape', 'x02210'],
+        ['C shape', 'x32010'],
+        ['G shape', '320003'],
+        ['D shape', 'xx0232'],
+        ['Power chord', '022xxx'],
       ];
       const TARGETS = ['E', 'Em', 'A', 'Am', 'C', 'G', 'D', 'Dm', 'F', 'E5', 'A7', 'Am7'];
 
       for (const name of Object.keys(TUNINGS)) $('tuning').add(new Option(TUNING_LABELS[name] ?? name, name));
-      for (let fret = 0; fret <= 9; fret++) $('capo').add(new Option(fret === 0 ? 'ohne' : `${fret}. Bund`, String(fret)));
+      for (let fret = 0; fret <= 9; fret++) $('capo').add(new Option(fret === 0 ? 'none' : `Fret ${fret}`, String(fret)));
       for (const chord of TARGETS) $('target').add(new Option(chord, chord));
 
       let fretboard = new Fretboard();
@@ -344,7 +344,7 @@
         fretboard = new Fretboard({ tuning, capo });
         listener?.setFretboard(fretboard);
         const open = fretboard.openNotes().map((midi) => noteName(midi)).join(' ');
-        $('boardInfo').textContent = `· klingende Leersaiten: ${open}`;
+        $('boardInfo').textContent = `· open strings: ${open}`;
         renderTests();
         drawBoard();
       }
@@ -370,14 +370,14 @@
           });
           listener.on('error', (error) => ($('message').textContent = error.message));
           await listener.start();
-          $('start').textContent = useSynth ? 'Mikrofon starten' : 'Stopp';
-          $('synth').textContent = useSynth ? 'Testsignal beenden' : 'Testsignal statt Mikrofon';
+          $('start').textContent = useSynth ? 'Start microphone' : 'Stop';
+          $('synth').textContent = useSynth ? 'Stop test signal' : 'Use test signal';
           $('testPanel').hidden = !useSynth;
           if (!useSynth) await listDevices();
         } catch (error) {
           stop();
           $('message').textContent =
-            error.name === 'NotAllowedError' ? 'Kein Zugriff auf das Mikrofon – bitte im Browser erlauben.' : `Start fehlgeschlagen: ${error.message}`;
+            error.name === 'NotAllowedError' ? 'Allow microphone access in your browser.' : `Could not start: ${error.message}`;
         }
       }
 
@@ -388,8 +388,8 @@
         context = null;
         bus = null;
         latest = null;
-        $('start').textContent = 'Mikrofon starten';
-        $('synth').textContent = 'Testsignal statt Mikrofon';
+        $('start').textContent = 'Start microphone';
+        $('synth').textContent = 'Use test signal';
         $('testPanel').hidden = true;
       }
 
@@ -398,7 +398,7 @@
         const select = $('device');
         const current = select.value;
         select.length = 1;
-        for (const device of devices) select.add(new Option(device.label || 'Mikrofon', device.deviceId));
+        for (const device of devices) select.add(new Option(device.label || 'Microphone', device.deviceId));
         select.value = current;
         select.disabled = devices.length === 0;
       }
@@ -454,8 +454,8 @@
             });
           }
         }
-        add('Leersaiten nacheinander', (when) => fretboard.openNotes().forEach((midi, index) => pluck(midi, when + index * 0.6)));
-        fretboard.openNotes().forEach((midi, string) => add(`Saite ${fretboard.strings - string}, 5. Bund`, (when) => pluck(fretboard.midiAt(string, 5), when)));
+        add('Open strings in sequence', (when) => fretboard.openNotes().forEach((midi, index) => pluck(midi, when + index * 0.6)));
+        fretboard.openNotes().forEach((midi, string) => add(`String ${fretboard.strings - string}, fret 5`, (when) => pluck(fretboard.midiAt(string, 5), when)));
       }
 
       const FRETS = 15;
@@ -502,7 +502,7 @@
         $('note').classList.toggle('idle', !pitch);
         $('noteInfo').textContent = pitch
           ? `${pitch.frequency.toFixed(1)} Hz · ${pitch.cents >= 0 ? '+' : ''}${pitch.cents.toFixed(0)} ct · ` +
-            pitch.positions.map((position) => `Saite ${fretboard.strings - position.string}/Bund ${position.fret}`).join(', ')
+            pitch.positions.map((position) => `String ${fretboard.strings - position.string}/fret ${position.fret}`).join(', ')
           : '';
         const needle = $('needle');
         needle.style.opacity = pitch ? 1 : 0;
@@ -515,7 +515,7 @@
         const chord = frame.activeChord;
         $('chord').textContent = chord ? chord.symbol : '–';
         $('chord').classList.toggle('idle', !chord);
-        $('chordInfo').textContent = chord ? (chord.shape ? `gegriffen wie ${chord.shape} · ` : '') + `Sicherheit ${Math.round(chord.confidence * 100)} %` : '';
+        $('chordInfo').textContent = chord ? (chord.shape ? `shape ${chord.shape} · ` : '') + `Confidence ${Math.round(chord.confidence * 100)} %` : '';
         $('notes').replaceChildren(
           ...frame.notes.map((note) => {
             const chip = document.createElement('span');
@@ -533,13 +533,13 @@
           hitUntil = now + 600;
         }
         const hit = now < hitUntil;
-        $('verdict').textContent = hit ? 'getroffen' : 'wartet';
+        $('verdict').textContent = hit ? 'correct' : 'waiting';
         $('verdict').classList.toggle('hit', hit);
         $('hits').textContent = String(hits);
         $('targetInfo').textContent = frame.silent
           ? ''
           : result.notes.map((note) => `${pitchClassName(note.midi % 12)} ${note.present ? '✓' : '–'}`).join('  ') +
-            (result.extra.length ? `  · zusätzlich: ${[...new Set(result.extra.map((note) => pitchClassName(note.midi % 12)))].join(' ')}` : '');
+            (result.extra.length ? `  · extra: ${[...new Set(result.extra.map((note) => pitchClassName(note.midi % 12)))].join(' ')}` : '');
 
         drawBoard(frame);
       }

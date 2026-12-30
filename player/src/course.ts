@@ -11,27 +11,27 @@ function path(name:string,id:string,requires:string[],rows:[string,string,string
     requires=[key];
   });
 }
-path(tr('Einstieg'),'start',[],[
-  [tr('Deine sechs Saiten'),tr('Stimme ohne Capo auf E A D G B e. B heißt auf Deutsch H. Zupfe von der dicksten Saite zur dünnsten. ○ bedeutet leer, also ohne Greifhand.'),'60 50 40 30 20 10'],
-  [tr('Der erste Bund'),tr('Setze den Zeigefinger knapp vor das erste Bundstäbchen der dünnsten Saite. Wechsle zwischen leer und gegriffen. Wenn es schnarrt, rücke näher ans Stäbchen.'),'10 11 10 11 10']
+path(tr('Beginner'),'start',[],[
+  [tr('Your six strings'),tr('Tune to E A D G B e without a capo. Pluck each string from thickest to thinnest. ○ means play the string open.'),'60 50 40 30 20 10'],
+  [tr('Your first fret'),tr('Place your index finger just behind the first fret on the thinnest string. Alternate between open and fretted notes. If it buzzes, move closer to the fret.'),'10 11 10 11 10']
 ]);
-path(tr('Griffbrett'),'neck',['start2'],[
-  [tr('Die Basssaiten'),tr('Suche die drei dicken Saiten. Die tiefe E-Saite ist Nummer 6, A ist 5 und D ist 4. Lass immer nur eine klingen.'),'60 40 50 40 60 50',true],
-  [tr('Drei Töne auf A'),tr('Jeder Bund erhöht den Ton um einen Halbton. Spiele A leer, H im zweiten und C im dritten Bund. Nutze Mittel- und Ringfinger.'),'50 52 53 52 50 53'],
-  [tr('Orientierung'),tr('Auf der tiefen E-Saite findest du F in Bund 1 und G in Bund 3. Merke dir G an der ersten großen Bundmarkierung.'),'60 61 63 61 63 60'],
-  [tr('Saitenprofi'),tr('Finde die Töne auf den angegebenen Saiten aus dem Gedächtnis. Falls du festhängst, nutze den Tipp.'),'63 53 50 61 52 60 40 53',true]
+path(tr('Fretboard'),'neck',['start2'],[
+  [tr('The bass strings'),tr('Find the three thickest strings. Low E is string 6, A is 5 and D is 4. Let only one string ring at a time.'),'60 40 50 40 60 50',true],
+  [tr('Three notes on A'),tr('Each fret raises the pitch by a semitone. Play open A, B at fret 2 and C at fret 3. Use your middle and ring fingers.'),'50 52 53 52 50 53'],
+  [tr('Finding your way'),tr('On the low E string, F is at fret 1 and G at fret 3. Remember G by the first large fret marker.'),'60 61 63 61 63 60'],
+  [tr('String master'),tr('Find the notes on the strings from memory. If you\'re stuck, use the tip.'),'63 53 50 61 52 60 40 53',true]
 ]);
-path(tr('Melodie'),'solo',['start2'],[
-  [tr('Finger unabhängig bewegen'),tr('Auf der hohen E-Saite hat jeder Finger einen Bund. Beginne mit dem Zeigefinger im ersten Bund und ende mit dem kleinen Finger im vierten.'),'11 12 13 14 13 12 11'],
-  [tr('Saitenwechsel'),tr('Wechsle langsam zwischen den beiden dünnsten Saiten. Stoppe den vorherigen Ton mit der Anschlaghand.'),'20 21 23 10 11 13 11 10 23 21 20'],
-  [tr('C-Dur aufwärts'),tr('Spiele C bis zum hohen C. Nimm für Bund 1 den Zeige-, für 2 den Mittel- und für 3 den Ringfinger.'),'53 40 42 43 30 32 20 21'],
-  [tr('Berg und Tal'),tr('Spiele die Tonleiter hinauf und zurück. Zähle gleichmäßig mit und wechsle beim Zupfen zwischen Zeige- und Mittelfinger.'),'53 40 42 43 30 32 20 21 20 32 30 43 42 40 53']
+path(tr('Melody'),'solo',['start2'],[
+  [tr('Moving fingers independently'),tr('On the high E-string, each finger has a fret. Start with the index finger in the first fret and end with the little finger in the fourth.'),'11 12 13 14 13 12 11'],
+  [tr('Changing strings'),tr('Alternate slowly between the two thinnest strings. Mute the previous note with your picking hand.'),'20 21 23 10 11 13 11 10 23 21 20'],
+  [tr('C major ascending'),tr('Play from C to high C. Use your index finger for fret 1, middle finger for fret 2 and ring finger for fret 3.'),'53 40 42 43 30 32 20 21'],
+  [tr('Up the scale and back'),tr('Play the scale up and back down. Count evenly and alternate your index and middle fingers as you pick.'),'53 40 42 43 30 32 20 21 20 32 30 43 42 40 53']
 ]);
-path(tr('Akkorde'),'chord',['start2'],[
-  [tr('E-Moll'),tr('Greife A- und D-Saite im zweiten Bund mit Mittel- und Ringfinger. Schlage alle sechs Saiten dreimal locker an. Dämpfe sie zwischen den Anschlägen kurz ab.'),'Em Em Em'],
-  [tr('A-Moll'),tr('Schiebe beide Finger eine Saite Richtung Boden. Setze den Zeigefinger auf die zweite Saite im ersten Bund. Beginne den Anschlag auf der A-Saite.'),'Am Am Am'],
-  [tr('Der erste Wechsel'),tr('Wechsle zwischen den beiden Mollgriffen. Halte die Finger dicht über den Saiten und bewege Mittel- und Ringfinger als Paar.'),'Em Am Em Am Em Am'],
-  [tr('C-Dur im Wechsel'),tr('Lass beim Wechsel von Am zu C Zeige- und Mittelfinger liegen. Nur der Ringfinger wandert zur A-Saite in den dritten Bund.'),'Am C Am C Am C']
+path(tr('Chords'),'chord',['start2'],[
+  [tr('E minor'),tr('Fret the A and D strings at fret 2 with your middle and ring fingers. Strum all six strings gently three times. Mute briefly between strums.'),'Em Em Em'],
+  [tr('A minor'),tr('Move both fingers one string toward the floor. Put your index finger on the B string at fret 1. Strum from the A string.'),'Am Am Am'],
+  [tr('The First Change'),tr('Switch between the two minor chords. Keep your fingers close to the strings and move them together.'),'Em Am Em Am Em Am'],
+  [tr('Switching to C major'),tr('Keep your index and middle fingers in place as you switch from Am to C. Only your ring finger moves.'),'Am C Am C Am C']
 ]);
 // Shapes are named for their open form. Every voicing here sounds C major.
 export const caged=new Map<string,[string,string]>([
@@ -42,75 +42,75 @@ export const caged=new Map<string,[string,string]>([
   ['C:D',['x x 10 12 13 12','--1243']]
 ]);
 path('CAGED','caged',['start2'],[
-  [tr('C-Form · offene Lage'),tr('CAGED verbindet fünf Dur-Griffe auf dem Hals. Der Buchstabe benennt die Griffform. Hier klingt immer C-Dur mit den Tönen C, E und G. Spiele die beiden Grundtöne C einzeln, dann den Griff.'),'53 21 C:C 53 C:C'],
-  [tr('A-Form · Bund 3'),tr('Das C auf der A-Saite bleibt liegen. Der Zeigefinger ersetzt den Sattel des offenen A-Griffs als Barré im 3. Bund. Die drei anderen Finger greifen Bund 5. Wechsle zwischen den beiden C-Dur-Griffen.'),'53 35 C:A C:C C:A'],
-  [tr('G-Form · Bund 5'),tr('Die drei Töne im 5. Bund kennst du aus der A-Form. Greife sie nun mit dem Zeigefinger zusammen. Setze den kleinen Finger auf das tiefe C in Bund 8. Lass bei dieser verkürzten G-Form die hohe E-Saite aus.'),'35 68 C:G C:A C:G'],
-  [tr('E-Form · Bund 8'),tr('Das tiefe C im 8. Bund wird zum Barré. Setze darüber einen E-Dur-Griff. Prüfe die Grundtöne auf beiden E-Saiten und auf der D-Saite.'),'68 410 18 C:E C:G C:E'],
-  [tr('D-Form · Bund 10'),tr('Der Grundton auf der D-Saite in Bund 10 verbindet E- und D-Form. Greife darüber das Dreieck aus dem offenen D-Griff. Schlage nur die vier dünnen Saiten an.'),'410 213 C:D C:E C:D'],
-  [tr('Fünf Formen verbinden'),tr('Spiele C-Dur den Hals hinauf und zurück. Hör auf die wechselnde Klangfarbe. Im 12. Bund beginnt der Kreislauf eine Oktave höher.'),'C:C C:A C:G C:E C:D C:E C:G C:A C:C']
+  [tr('C shape · open position'),tr('CAGED connects five major chord shapes along the neck. Each letter names a shape. Here every shape produces C major.'),'53 21 C:C 53 C:C'],
+  [tr('A shape · fret 3'),tr('Keep C on the A string. Your index finger takes the place of the nut in the open A shape.'),'53 35 C:A C:C C:A'],
+  [tr('G shape · fret 5'),tr('You know the three notes at fret 5 from the A shape. Now play them with your index finger.'),'35 68 C:G C:A C:G'],
+  [tr('E shape · fret 8'),tr('Barre fret 8 starting at low C. Add an E major shape and check each string.'),'68 410 18 C:E C:G C:E'],
+  [tr('D shape · fret 10'),tr('The root on the D string at fret 10 connects the E and D shapes. Build a D shape above it.'),'410 213 C:D C:E C:D'],
+  [tr('Connect all five shapes'),tr('Play C major up and down the neck. Listen to the change in tone. The pattern repeats at fret 12.'),'C:C C:A C:G C:E C:D C:E C:G C:A C:C']
 ]);
 const bothWays=(up:string)=>[up,...up.split(' ').slice(0,-1).reverse()].join(' ');
-path(tr('Tonleitern'),'scale',['start2'],[
-  [tr('A-Moll-Pentatonik'),tr('Fünf verschiedene Töne bilden die Moll-Pentatonik. Spiele A, C, D, E, G bis zum nächsten A und zurück. Bleib mit dem Zeigefinger im 5. Bund.'),'65 68 55 57 45 47 45 57 55 68 65'],
-  [tr('Die ganze Box'),tr('Erweitere die Pentatonik über alle sechs Saiten. Auf jeder Saite liegen zwei Töne. Nutze Finger 1 und 3 für zwei Bünde Abstand, 1 und 4 für drei.'),bothWays('65 68 55 57 45 47 35 37 25 28 15 18')],
-  [tr('Natürliches A-Moll'),tr('Ergänze H und F zur Pentatonik. Höre auf die Halbtonschritte H–C und E–F. Spiele erst langsam aufwärts und dann zurück.'),bothWays('65 67 68 55 57 58 45 47')],
-  [tr('G-Dur · bewegliche Form'),tr('Beginne mit dem Mittelfinger auf G in Bund 3. Die Halbtonschritte liegen zwischen Stufe 3 und 4 sowie 7 und 8. Lass den Zeigefinger über Bund 2.'),bothWays('63 65 52 53 55 42 44 45')],
-  [tr('C-Dur · Lage wechseln'),tr('Verschiebe das G-Dur-Muster fünf Bünde nach oben. Beginne mit Finger 2 auf C in Bund 8. Die Abstände bleiben gleich.'),bothWays('68 610 57 58 510 47 49 410')],
-  [tr('C-Dur in Dreiergruppen'),tr('Spiele immer drei benachbarte Töne. Beginne jede neue Gruppe einen Ton höher und kehre anschließend in Dreiergruppen zurück.'),bothWays('68 610 57 610 57 58 57 58 510 58 510 47 510 47 49 47 49 410')]
+path(tr('Scales'),'scale',['start2'],[
+  [tr('A minor pentatonic'),tr('The minor pentatonic scale has five distinct notes. Play A, C, D, E and G up to the next A.'),'65 68 55 57 45 47 45 57 55 68 65'],
+  [tr('The full box'),tr('Extend the pentatonic scale across all six strings. Play two notes on each string.'),bothWays('65 68 55 57 45 47 35 37 25 28 15 18')],
+  [tr('A natural minor'),tr('Add B and F to the pentatonic scale. Listen for the half steps B–C and E–F.'),bothWays('65 67 68 55 57 58 45 47')],
+  [tr('G major · movable shape'),tr('Start with your middle finger on G at fret 3. Listen for the half steps B–C and F♯–G.'),bothWays('63 65 52 53 55 42 44 45')],
+  [tr('C major · shifting positions'),tr('Move the G major pattern up five frets. Start with your middle finger on C at fret 8.'),bothWays('68 610 57 58 510 47 49 410')],
+  [tr('C major in groups of three'),tr('Play three adjacent notes. Start each new group one note higher and keep a steady pulse.'),bothWays('68 610 57 610 57 58 57 58 510 58 510 47 510 47 49 47 49 410')]
 ]);
-path(tr('Dur · fünf Lagen'),'major',['scale4'],majorLessons);
-path(tr('Offene Akkorde'),'open',['chord1'],[
-  [tr('A und D wechseln'),tr('Lege drei Finger nebeneinander für A. Forme dann ein Dreieck für D. Beginne beim Wechsel jeweils auf der tiefsten erlaubten Saite.'),'A D A D A D'],
-  [tr('E-Dur und E-Moll'),tr('Hebe bei E-Dur nur den Zeigefinger ab. Hör auf den Unterschied zwischen der großen und der kleinen Terz.'),'E Em E Em E Em'],
-  [tr('G, C und D verbinden'),tr('Greife jeden Akkord vor dem Anschlag vollständig. Lass bei D die beiden tiefen Saiten aus.'),'G C G D G C D G'],
-  [tr('D-Moll und A-Moll'),tr('Setze für D-Moll den Zeigefinger auf die hohe E-Saite, Bund 1. Wechsle dann zu A-Moll und vergleiche die Klangfarbe.'),'D Dm Am Dm D Am']
+path(tr('Major scales · five positions'),'major',['scale4'],majorLessons);
+path(tr('Open chords'),'open',['chord1'],[
+  [tr('Switching between A and D'),tr('Line up three fingers for A. Form a triangle for D and strum from the D string.'),'A D A D A D'],
+  [tr('E major and E minor'),tr('Lift just your index finger from E major. Listen for the difference between the major and minor third.'),'E Em E Em E Em'],
+  [tr('Connecting G, C and D'),tr('Form the whole chord before you strum. Skip the two lowest strings for D.'),'G C G D G C D G'],
+  [tr('D minor and A minor'),tr('For D minor, place your index finger on the high e string at fret 1. Then switch to A minor.'),'D Dm Am Dm D Am']
 ]);
-path(tr('Rhythmus'),'beat',['chord3'],[
-  [tr('Viertel im Puls'),tr('Zähle laut bis vier. Spiele auf jede Zahl einen Abschlag und wechsle nach vier Schlägen. Hier zählt die Akkordfolge. Nutze das freie Akkordtraining für den Metronomtest.'),'Em Em Em Em Am Am Am Am'],
-  [tr('Achtel im Wechselschlag'),tr('Zähle eins und zwei und drei und vier und. Spiele auf den Zahlen abwärts und dazwischen aufwärts. Die Erkennung prüft die Töne, die Richtung kontrollierst du selbst.'),'40 42 43 42 40 42 43 42'],
-  [tr('Sechs Achtel spüren'),tr('Betone den ersten und vierten Ton jeder Gruppe. Zähle zwei Gruppen zu je drei Schlägen. Spiele erst auf Am, dann auf C.'),'50 32 21 42 32 21 53 30 21 42 30 21']
+path(tr('Rhythm'),'beat',['chord3'],[
+  [tr('Steady quarter notes'),tr('Count to four out loud. Play a downstroke on each count and switch chords after four beats.'),'Em Em Em Em Am Am Am Am'],
+  [tr('Alternate picking in eighth notes'),tr('Count one and two and three and four and. Play down on the numbers and up on each “and”.'),'40 42 43 42 40 42 43 42'],
+  [tr('Feeling 6/8'),tr('Accent the first and fourth notes. Count two groups of three beats.'),'50 32 21 42 32 21 53 30 21 42 30 21']
 ]);
 path('Fingerpicking','pick',['solo2'],[
-  [tr('Daumen und Finger'),tr('Greife C. Spiele mit dem Daumen den Basston, dann mit Zeige-, Mittel- und Ringfinger die drei dünnen Saiten nacheinander.'),'53 30 21 10 53 30 21 10'],
-  [tr('Wechselbass'),tr('Halte Em. Lass den Daumen zwischen tiefer E- und D-Saite pendeln. Zupfe dazwischen mit Zeige- und Mittelfinger.'),'60 30 42 20 60 30 42 20'],
-  [tr('Bass über zwei Griffe'),tr('Behalte die Bewegung der Anschlaghand bei. Wechsle nach acht Tönen von C zu Am. Höre auf den neuen Basston.'),'53 30 21 10 42 30 21 10 50 32 21 10 42 32 21 10']
+  [tr('Thumb and finger'),tr('Hold C. Play the bass note with your thumb, then pick the higher strings with your index, middle and ring fingers.'),'53 30 21 10 53 30 21 10'],
+  [tr('Alternating bass'),tr('Hold Em. Alternate your thumb between the low E and D strings. Pick the higher strings in between.'),'60 30 42 20 60 30 42 20'],
+  [tr('Bass across two chords'),tr('Keep your picking hand moving the same way. Switch from C to Am after eight notes.'),'53 30 21 10 42 30 21 10 50 32 21 10 42 32 21 10']
 ]);
-path(tr('Barré und Rock'),'rock',['chord4'],[
-  [tr('Kleine und große F-Form'),tr('Beginne mit den vier dünnen Saiten. Rolle den Zeigefinger leicht auf die Seite und erweitere den Barré für das volle F. Löse den Druck zwischen den Versuchen.'),'Fsmall Fsmall F Fsmall F'],
-  [tr('Powerchords verschieben'),tr('Spiele Grundton, Quinte und Oktave. Verschiebe die Form als Einheit und dämpfe die drei dünnen Saiten.'),'G5 A5 G5 A5 G5'],
-  [tr('Barré auf der A-Saite'),tr('Wechsle vom offenen Am zum H-Moll-Griff zwei Bünde höher. Bm ist die internationale Bezeichnung für H-Moll.'),'Am Bm Am Bm Am Bm']
+path(tr('Barre chords and rock'),'rock',['chord4'],[
+  [tr('Small and full F shapes'),tr('Start with the four thinnest strings. Roll your index finger slightly onto its side to form the barre.'),'Fsmall Fsmall F Fsmall F'],
+  [tr('Moving power chords'),tr('Play the root, fifth and octave. Move the shape as a unit and mute the unused strings.'),'G5 A5 G5 A5 G5'],
+  [tr('A-string barre chords'),tr('Move the open Am shape up two frets to B minor. Use your index finger for the barre.'),'Am Bm Am Bm Am Bm']
 ]);
 path('Blues','blues',['scale1'],[
-  [tr('Die Blue Note'),tr('Ergänze die A-Moll-Pentatonik zwischen D und E um Es. Das Griffbrett zeigt dafür D♯. Spiele den Übergang in beiden Richtungen.'),bothWays('65 68 55 56 57 45 47')],
-  [tr('Drei Septakkorde'),tr('Spiele in A die erste, vierte und fünfte Stufe als Dominantseptakkorde. Lass vor jedem Wechsel alle Saiten kurz verstummen.'),'A7 D7 A7 E7 D7 A7'],
-  [tr('Zwölf Takte in A'),tr('Ein Anschlag steht für einen Takt. Zähle vier Schläge pro Griff. Höre auf die Rückkehr zur ersten Stufe und die Spannung im letzten Takt.'),'A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7']
+  [tr('The blue note'),tr('Add the flat fifth to the A minor pentatonic scale. Listen for the tension of the blue note.'),bothWays('65 68 55 56 57 45 47')],
+  [tr('Three seventh chords'),tr('Play the I, IV and V chords in A as dominant sevenths. Briefly mute all strings before each change.'),'A7 D7 A7 E7 D7 A7'],
+  [tr('Twelve bars in A'),tr('Each strum lasts one bar. Count four beats per chord. Listen for the return to the tonic and the tension in the final bar.'),'A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7']
 ]);
-path(tr('Jazz und Harmonie'),'jazz',['blues2'],[
-  [tr('Dur mit großer Septime'),tr('Wechsle zwischen C und Cmaj7. Nimm beim zweiten Griff den Zeigefinger von der H-Saite. Vergleiche anschließend Cmaj7 mit C7.'),'C Cmaj7 C Cmaj7 C7 Cmaj7'],
-  ['II–V–I in C',tr('Spiele Dm7, G7 und Cmaj7. Achte auf die Spannung des G7 und darauf, wie sie sich mit dem Wechsel zum Cmaj7 löst.'),'Dm7 G7 Cmaj7 Dm7 G7 Cmaj7'],
-  [tr('II–V–I in zwei Tonarten'),tr('Wechsle von C-Dur nach G-Dur. Die Funktionen bleiben gleich. Spiele zuerst den jeweiligen Grundton, dann den vollständigen Griff.'),'40 Dm7 63 G7 53 Cmaj7 50 Am7 40 D7 63 Gmaj7']
+path(tr('Jazz and Harmony'),'jazz',['blues2'],[
+  [tr('Major seventh chords'),tr('Compare the sound of the major seventh with a plain major chord.'),'C Cmaj7 C Cmaj7 C7 Cmaj7'],
+  ['II–V–I in C',tr('Play Dm7, G7 and Cmaj7. Pay attention to the tension of the G7 and how it comes off with the switch to the Cmaj7.'),'Dm7 G7 Cmaj7 Dm7 G7 Cmaj7'],
+  [tr('II–V–I in two keys'),tr('Switch from C major to G major. The chord functions stay the same. Play each root first, then the whole chord.'),'40 Dm7 63 G7 53 Cmaj7 50 Am7 40 D7 63 Gmaj7']
 ]);
-path(tr('Klangkontrolle'),'sound',['chord1'],[
-  [tr('E-Moll Saite für Saite'),tr('Schlage Em an. Behalte den Griff bei und zupfe jede Saite einzeln von dick nach dünn. Wenn eine Saite dumpf klingt, stelle die Finger steiler. Schließe mit dem ganzen Griff.'),'Em 60 52 42 30 20 10 Em'],
-  [tr('D-Dur sauber greifen'),tr('Beginne auf der leeren D-Saite. Halte den Griff während der Einzelkontrolle. Prüfe besonders, ob der Ringfinger die dünne E-Saite berührt.'),'D 40 32 23 12 D'],
-  [tr('C-Dur ohne Schnarren'),tr('Schlage ab Saite 5 an. Lass den Ringfinger knapp vor dem dritten Bundstäbchen stehen und prüfe jede Saite, bevor du den Griff erneut anschlägst.'),'C 53 42 30 21 10 C'],
-  [tr('Ankerfinger bei A, D und E'),tr('Greife A mit dem Zeigefinger auf der G-Saite. Beim Wechsel zu D bleibt er liegen. Für E gleitet er auf derselben Saite einen Bund zurück. Übe erst langsam.'),'AnchorA D AnchorA E AnchorA D E AnchorA']
+path(tr('Sound control'),'sound',['chord1'],[
+  [tr('E minor one string at a time'),tr('Hold Em and pick one string at a time. Listen for muted or buzzing strings, then strum the full chord.'),'Em 60 52 42 30 20 10 Em'],
+  [tr('Clean D major'),tr('Strum from the D string. Check each note and keep your fingers arched.'),'D 40 32 23 12 D'],
+  [tr('C major without buzzing'),tr('Play C from the A string. Keep your fingers clear of neighboring strings and check each note.'),'C 53 42 30 21 10 C'],
+  [tr('Anchor fingers for A, D and E'),tr('Keep your index finger on the G string as you change chords. Slide it to the correct fret for E.'),'AnchorA D AnchorA E AnchorA D E AnchorA']
 ]);
-path(tr('Greifhand'),'gym',['solo1'],[
-  [tr('Hammer-ons mit drei Fingern'),tr('Bleib mit Finger 1 im ersten Bund der H-Saite. Zupfe den Startton jedes Paars und setze den nächsten Finger zügig auf. Die App akzeptiert den zweiten Ton ohne erneuten Anschlag.'),'21 22 21 23 21 24'],
-  [tr('Pull-offs zum Zeigefinger'),tr('Greife beide Töne eines Paars vorab. Zupfe den höheren Ton und ziehe den Finger leicht quer ab. Der Zeigefinger bleibt in Bund 1. Lass beide Töne gleich lang klingen.'),'24 21 23 21 22 21']
+path(tr('Fretting hand'),'gym',['solo1'],[
+  [tr('Hammer-ons with three fingers'),tr('Keep your index finger on fret 1 of the B string. Pick the first note of each pair and hammer the next finger down quickly. No second pick stroke is needed.'),'21 22 21 23 21 24'],
+  [tr('Pull-offs to the index finger'),tr('Fret both notes in advance. Pick the higher note and pull your finger slightly sideways. Keep your index finger at fret 1. Let both notes ring for the same length of time.'),'24 21 23 21 22 21']
 ]);
-path(tr('Gehörbildung'),'ear',['neck1'],[
-  [tr('Leere Saiten hören'),tr('Höre den Referenzton, summe ihn nach und finde die passende leere Saite. Tippe auf ○ oder spiele die Saite. Kopfhörer helfen beim Üben mit Mikrofon.'),'60 50 40 30 20 10',true],
-  [tr('Ton auf einer Saite finden'),tr('Spiele den gehörten Ton auf der hohen E-Saite nach. Zur Wahl stehen die leere Saite und die Bünde 1 bis 4. Wiederholtes Anhören kostet keinen Stern.'),'10 11 12 13 14',true],
+path(tr('Ear training'),'ear',['neck1'],[
+  [tr('Recognize open strings'),tr('Listen to the note and try to match it to an open string. Then play that string.'),'60 50 40 30 20 10',true],
+  [tr('Find a note on one string'),tr('Compare the pitch with the open high e string. Move up one fret at a time until the notes match.'),'10 11 12 13 14',true],
   ...drills.map((d):[string,string,string]=>[d.title,d.tip,d.options.slice(0,3).flatMap(o=>o.steps).join(' ')])
 ]);
-path(tr('Grundkurs-Finale'),'final',['neck4','solo4','chord4'],[
-  [tr('Dein erstes Zusammenspiel'),tr('Spiele erst den Basston, dann den ganzen Griff. Trenne beide Anschläge deutlich und dämpfe vor dem nächsten Basston ab.'),'60 Em 50 Am 53 C 50 Am 60 Em']
+path(tr('Beginner finale'),'final',['neck4','solo4','chord4'],[
+  [tr('Your first play-along'),tr('Play the single note and then the whole chord. Keep the two attacks distinct.'),'60 Em 50 Am 53 C 50 Am 60 Em']
 ]);
 
-path(tr('CAGED & Tonleitern'),'bridge',['caged6','scale6'],[
-  [tr('Vom Ton zum Akkord'),tr('Spiele C-Dur bis zur Oktave. Greife am Ziel die D-Form, spiele abwärts und schließe auf der E-Form. Beide Griffe enthalten die Stufen 1, 3 und 5.'),'68 610 57 58 510 47 49 410 C:D 410 49 47 510 58 57 610 68 C:E']
+path(tr('CAGED & scales'),'bridge',['caged6','scale6'],[
+  [tr('From note to chord'),tr('Play C major up to the octave. Play the D shape at the top, descend and finish on C.'),'68 610 57 58 510 47 49 410 C:D 410 49 47 510 58 57 610 68 C:E']
 ]);
 
 export type Progress=Record<string,number>;

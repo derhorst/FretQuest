@@ -13,9 +13,9 @@ export function reading(frequency:number,notes:number[],manual=-1){
 
 const presets:Partial<Record<TuningName,string>>={
   standard:'Standard',dropD:'Drop D',doubleDropD:'Double Drop D',dropC:'Drop C',
-  halfStepDown:tr('Halbton tiefer'),fullStepDown:tr('Ganzton tiefer'),dadgad:'DADGAD',
+  halfStepDown:tr('Half step down'),fullStepDown:tr('Whole step down'),dadgad:'DADGAD',
   openD:'Open D',openE:'Open E',openG:'Open G',openA:'Open A',openC:'Open C',
-  sevenString:tr('7 Saiten'),baritone:tr('Bariton')
+  sevenString:tr('7 strings'),baritone:tr('baritone')
 };
 let consume:((frame:Frame)=>void)|undefined;
 export function tuningFrame(frame:Frame){
@@ -30,24 +30,24 @@ export function offerTuning(){
   dialog.className='tuneOffer';
   dialog.setAttribute('aria-labelledby','tuneTitle');
   dialog.innerHTML=`
-    <small>Vor dem Üben</small>
-    <h2 id="tuneTitle">Gitarre stimmen?</h2>
-    <p id="tuneIntro">Prüfe deine Saiten mit dem Mikrofon. Du kannst auch direkt loslegen.</p>
+    <small>Before you practice</small>
+    <h2 id="tuneTitle">Tune your guitar?</h2>
+    <p id="tuneIntro">Check your strings with the microphone or jump straight in.</p>
     <div id="tuneBody" hidden>
-      <label>Stimmung <select id="tunePreset"></select></label>
-      <p>Kapo abnehmen und jeweils eine leere Saite zupfen. Wähle bei Bedarf die Saite von Hand.</p>
+      <label>Tuning <select id="tunePreset"></select></label>
+      <p>Remove your capo and pluck one open string at a time. Select a string manually if needed.</p>
       <div id="tuneStrings"></div>
       <div class="tuneMeter">
         <strong id="tuneName">–</strong>
         <div class="tuneRail"><i></i></div>
-        <div class="tuneSides"><span>Zu tief</span><span>Zu hoch</span></div>
-        <div id="tunePitch">Warte auf einen Ton …</div>
+        <div class="tuneSides"><span>Flat</span><span>Sharp</span></div>
+        <div id="tunePitch">Waiting for a note…</div>
       </div>
       <p id="tuneStatus" role="status"></p>
-      <button id="tuneRetry" hidden>Mikrofon erneut starten</button>
+      <button id="tuneRetry" hidden>Restart microphone</button>
     </div>
-    <div class="tuneActions"><button id="tuneGo" autofocus>Jetzt stimmen</button>
-    <button id="tuneSkip">Überspringen</button></div>`;
+    <div class="tuneActions"><button id="tuneGo" autofocus>Tune now</button>
+    <button id="tuneSkip">Skip</button></div>`;
   translateMarkup(dialog);
   document.body.append(dialog);
   const el=(id:string)=>dialog.querySelector<HTMLElement>('#'+id)!;
@@ -62,15 +62,15 @@ export function offerTuning(){
     stable=0;last=-1;
     dial.style.left='50%';
     el('tuneName').textContent=manual<0?'–':labels[manual];
-    el('tunePitch').textContent=tr('Warte auf einen Ton …');
+    el('tunePitch').textContent=tr('Waiting for a note…');
     dialog.classList.remove('inTune');
   }
   function status(){
     const ready=mic.getAttribute('aria-pressed')==='true'||received;
-    const pending=mic.textContent===tr('Mikrofon wird gestartet …')||mic.textContent===tr('Mikrofon aktivieren');
+    const pending=mic.textContent===tr('Starting microphone…')||mic.textContent===tr('Enable microphone');
     el('tuneRetry').hidden=!!(ready||pending);
-    el('tuneStatus').textContent=!ready?(pending?tr('Mikrofon wird vorbereitet …'):tr('Bitte erlaube den Mikrofonzugriff im Browser.')):
-      checked.size===notes.length?tr('Alle Saiten gestimmt!'):checked.size+tr(' von ')+notes.length+tr(' Saiten gestimmt · A = 440 Hz');
+    el('tuneStatus').textContent=!ready?(pending?tr('Preparing microphone…'):tr('Allow microphone access in your browser.')):
+      checked.size===notes.length?tr('All strings in tune!'):checked.size+tr(' of ')+notes.length+tr(' strings tuned · A = 440 Hz');
   }
   function strings(){
     const group=el('tuneStrings');group.replaceChildren();
@@ -103,17 +103,17 @@ export function offerTuning(){
     if(string!==last||!good)stable=0;
     last=string;
     if(good&&++stable>=6&&!checked.has(string)){checked.add(string);strings();}
-    el('tuneName').textContent=tr('Saite ')+(notes.length-string)+' · '+labels[string];
+    el('tuneName').textContent=tr('string ')+(notes.length-string)+' · '+labels[string];
     dial.style.left=(50+Math.max(-49,Math.min(49,cents)))+'%';
     dialog.classList.toggle('inTune',good);
-    const hint=good?tr('Stimmt'):Math.abs(cents)>150?tr('Saite prüfen'):cents<0?tr('Höher stimmen'):tr('Tiefer stimmen');
+    const hint=good?tr('In tune'):Math.abs(cents)>150?tr('Check string'):cents<0?tr('Tune up'):tr('Tune down');
     el('tunePitch').textContent=hint+' · '+hz.toFixed(1)+' Hz · '+(cents>0?'+':'')+cents+' ct';
   };
   go.onclick=()=>{
     if(tuning){dialog.close();return;}
     tuning=true;
     el('tuneIntro').hidden=true;el('tuneBody').hidden=false;
-    go.textContent=tr('Fertig · weiter zur Übung');skip.hidden=true;
+    go.textContent=tr('Done · Continue to exercise');skip.hidden=true;
     configure();
   };
   skip.onclick=()=>dialog.close();

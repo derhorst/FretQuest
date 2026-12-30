@@ -6,7 +6,7 @@ export interface GripNote extends FretPosition {
   finger?: number;
 }
 
-export const fingerNames = [tr('Daumen'), tr('Zeigefinger'), tr('Mittelfinger'), tr('Ringfinger'), tr('kleiner Finger')];
+export const fingerNames = [tr('Thumb'), tr('Index finger'), tr('Middle finger'), tr('Ring finger'), tr('Little finger')];
 export const fingerSymbol = (finger:number) => finger === 0 ? 'D' : String(finger);
 
 /** Look at the neighbouring notes to estimate the hand position for a melody. */

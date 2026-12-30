@@ -101,23 +101,23 @@ export async function playExample(groups:number[][],slow=false,signal?:AbortSign
     source.stop(when+duration);
   })));
   signal?.removeEventListener('abort',stop);
-  return samples?tr('Akustikgitarre · Stahlsaiten'):tr('Ersatzklang · Gitarrensamples nicht verfügbar');
+  return samples?tr('Acoustic guitar · steel strings'):tr('Replacement sound · Guitar samples not available');
 }
 
 // Both hints retain at least two possible answers, including at the edges.
 export function listeningHints(id:string,string:number,fret:number){
   if(id==='ear1'){
-    const pairs=[tr('E und A'),tr('D und G'),tr('B und e')];
+    const pairs=[tr('E and A'),tr('D and G'),tr('B and e')];
     return [
-      tr('Summe den Ton nach. Vergleiche ihn mit den tiefen und den hohen Saiten.'),
-      tr('Vergleiche die beiden leeren Saiten ')+pairs[Math.floor(string/2)]+tr('. Welche klingt wie der gehörte Ton?')
+      tr('Hum the note. Compare it with the lower and higher strings.'),
+      tr('Compare the two open strings ')+pairs[Math.floor(string/2)]+tr('. Which one matches the note?')
     ];
   }
   if(id==='ear2'){
-    const range=fret<2?tr('die leere Saite und den 1. Bund'):tr('die Bünde 2 bis 4');
+    const range=fret<2?tr('the open string and fret 1'):tr('frets 2 to 4');
     return [
-      tr('Spiele die dünne e-Saite leer. Gehe dann Bund für Bund höher und vergleiche die Tonhöhe.'),
-      tr('Vergleiche ')+range+tr('. Welcher Ton passt?')
+      tr('Play the high e string open, then move up one fret at a time and compare the pitch.'),
+      tr('Compare ')+range+tr('. Which note matches?')
     ];
   }
   return [];

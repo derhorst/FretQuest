@@ -40,6 +40,6 @@ test('PSARC supports both raw and compressed blocks and paired file drops',async
 test('PSARC refuses encrypted directories and invalid offsets',async()=>{
   const data=archive();
   data.writeUInt32BE(4,28);
-  await assert.rejects(arrangements(data),/Verschlüsseltes/);
-  await assert.rejects(arrangements(archive().subarray(0,151)),/Ungültige/);
+  await assert.rejects(arrangements(data),/Encrypted/);
+  await assert.rejects(arrangements(archive().subarray(0,151)),/Invalid/);
 });

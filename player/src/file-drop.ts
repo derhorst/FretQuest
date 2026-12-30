@@ -6,14 +6,14 @@ export function splitFiles(files: FileList | File[]) {
   let score: File | undefined, audio: File | undefined;
   for (const file of Array.from(files)) {
     if (scoreExtensions.split(',').some(ext=>file.name.toLowerCase().endsWith(ext))) {
-      if (score) throw Error(tr('Bitte nur eine Notendatei auf einmal ablegen.'));
+      if (score) throw Error(tr('Drop only one score at a time.'));
       score=file;
     } else if (/\.(mp3|ogg|oga|flac|wav|opus|m4a|aac|webm)$/i.test(file.name) || file.type.startsWith('audio/')) {
-      if (audio) throw Error(tr('Bitte nur eine Aufnahme auf einmal ablegen.'));
+      if (audio) throw Error(tr('Drop only one recording at a time.'));
       audio=file;
-    } else throw Error(tr('Unbekanntes Dateiformat · ')+file.name);
+    } else throw Error(tr('Unknown file format · ')+file.name);
   }
-  if (!score && !audio) throw Error(tr('Bitte eine Datei statt eines Ordners ablegen.'));
+  if (!score && !audio) throw Error(tr('Please place a file instead of a folder.'));
   return {score,audio};
 }
 
@@ -35,6 +35,7 @@ export function mountDrop(open:(score?:File,audio?:File)=>Promise<void>){
     event.preventDefault();
     event.dataTransfer.dropEffect='copy';
     highlight=form.open?form:library.open?library:document.body;
+    highlight.dataset.dropLabel=tr('Drop your score and recording here, together or separately');
     highlight.classList.add('fileHover');
   });
   window.addEventListener('dragleave',event=>{if(!event.relatedTarget) reset();});
@@ -50,7 +51,7 @@ export function mountDrop(open:(score?:File,audio?:File)=>Promise<void>){
       status.textContent='';
       if(!library.open && !form.open) return await open(score,audio);
       if(!form.open) $('addSong').click();
-      if($('songFiles').hidden) throw Error(tr('Zum Importieren bitte „Song hinzufügen“ wählen.'));
+      if($('songFiles').hidden) throw Error(tr('To import, please select “Add song”.'));
       if(score) assignFile('newGP',score);
       if(audio) {
         assignFile('newAudio',audio);
@@ -58,7 +59,7 @@ export function mountDrop(open:(score?:File,audio?:File)=>Promise<void>){
       }
       $(score?'newGP':'newAudio').dispatchEvent(new Event('change',{bubbles:true}));
     } catch(error) {
-      status.textContent=error instanceof Error?error.message:tr('Dateien konnten nicht geöffnet werden.');
+      status.textContent=error instanceof Error?error.message:tr('Files could not be opened.');
     }
   });
 }

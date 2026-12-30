@@ -144,7 +144,7 @@ async function openScore(file: File, song?: Song, audio?: File) {
   if (request !== version) return;
   const parsed=await importSong(new Uint8Array(bytes),api.settings,file.name);
   if(request!==version) return;
-  if(!listTracks(parsed).some(t=>t.playable)) throw Error(tr('Keine spielbare Gitarrenspur gefunden.'));
+  if(!listTracks(parsed).some(t=>t.playable)) throw Error(tr('No playable guitar track found.'));
   setMessage('');
   clearSong();
   stopPlayback();
@@ -171,7 +171,7 @@ function beginCount(){
     void ctx.close();
     cancelCount=undefined;
     setPlaying(false);
-    $('listen').textContent=tr('Anhören');
+    $('listen').textContent=tr('Listen');
   };
   const cancel=()=>{
     clear();
@@ -180,7 +180,7 @@ function beginCount(){
   };
   cancelCount=cancel;
   const display=(beat:number)=>{
-    $('play').textContent=$('listen').textContent=tr('Stopp · ')+beat+' / '+pattern.beats;
+    $('play').textContent=$('listen').textContent=tr('Stop · ')+beat+' / '+pattern.beats;
   };
   display(0);
   void ctx.resume().then(()=>{
@@ -207,7 +207,7 @@ const editor = new Editor(() => {
   recordingBeat = null;
   api.settings.player.enableSeekToClick=!editor.map;
   api.settings.player.enablePlaybackRangeSelection=!editor.map;
-  $('listen').textContent = tr('Anhören');
+  $('listen').textContent = tr('Listen');
   $<HTMLButtonElement>('play').disabled=!editor.map && !api.isReadyForPlayback;
   buildTempo();
   setVerdict('', '');
@@ -248,7 +248,7 @@ function togglePlayback() {
 function playRecording(){
   editor.audio.playbackRate = clock.speed;
   void editor.audio.play().catch(error => {
-    if (error.name !== 'AbortError') setMessage(tr('Wiedergabe fehlgeschlagen: ') + error.message);
+    if (error.name !== 'AbortError') setMessage(tr('Playback failed: ') + error.message);
   });
 }
 
@@ -256,7 +256,7 @@ function setPlaying(active: boolean) {
   if(active) $('exerciseEnd').hidden=true;
   playing = active;
   document.body.classList.toggle('playing', active);
-  $('play').textContent = active ? 'Pause' : tr('Abspielen');
+  $('play').textContent = active ? 'Pause' : tr('Play');
 }
 
 function recordingState(active: boolean) {
@@ -266,7 +266,7 @@ function recordingState(active: boolean) {
   clock.reset();
   waiting = [];
 
-  $('listen').textContent = active ? 'Pause' : tr('Anhören');
+  $('listen').textContent = active ? 'Pause' : tr('Listen');
 }
 
 function seekRecording(time: number) {
@@ -330,13 +330,13 @@ function prepareRecording() {
       if(!currentTimeline()) fallbackTimeline=recordingTimeline(score,api.settings);
       buildTempo();
     }catch{
-      setMessage(tr('Taktfolge konnte nicht berechnet werden. Bitte eine andere Notenspur wählen.'));
+      setMessage(tr('Could not calculate playback timing. Select another track.'));
       return;
     }
   }
   const lookup = currentTimeline();
   if (!score || !lookup?.masterBars.length || !played.length) {
-    setMessage(tr('Bitte zuerst eine spielbare Tabulatur laden.'));
+    setMessage(tr('Load a playable tab first.'));
     return;
   }
   setMessage('');
@@ -349,9 +349,9 @@ function prepareRecording() {
     const n = bar.masterBar.index + 1;
     const pass = (occurrences.get(n) ?? 0) + 1;
     occurrences.set(n,pass);
-    return { label: tr('Takt ') + n + (pass > 1 ? ' · ' + pass : ''), time: lookup.tickToTime(bar.start,false)/1000 };
+    return { label: tr('Bar ') + n + (pass > 1 ? ' · ' + pass : ''), time: lookup.tickToTime(bar.start,false)/1000 };
   });
-  bars.push({ label:tr('Ende'), time: lookup.tickToTime(lookup.masterBars[lookup.masterBars.length-1].end,false)/1000 });
+  bars.push({ label:tr('End'), time: lookup.tickToTime(lookup.masterBars[lookup.masterBars.length-1].end,false)/1000 });
   return {bars,lookup,part:score};
 }
 
@@ -369,7 +369,7 @@ $('closeVideo').onclick=()=>editor.close();
 
 function compactVideo(enabled:boolean) {
   document.body.classList.toggle('compactVideo',enabled);
-  $('compactVideo').textContent=enabled ? tr('Zeitleiste anzeigen') : tr('Zeitleiste ausblenden');
+  $('compactVideo').textContent=enabled ? tr('Show timeline') : tr('Hide timeline');
   $('compactVideo').setAttribute('aria-pressed',String(enabled));
 }
 $('compactVideo').onclick=()=>{
@@ -398,7 +398,7 @@ editor.onVideoClosed=()=>{
 videoForm.onsubmit=event=>{
   event.preventDefault();
   const id=videoId($<HTMLInputElement>('youtubeUrl').value);
-  if(!id) return setMessage(tr('Bitte einen gültigen YouTube-Videolink einfügen.'));
+  if(!id) return setMessage(tr('Please include a valid YouTube video link.'));
   openVideo(id);
 };
 
@@ -412,7 +412,7 @@ function openVideo(id:string) {
   speedSelect.disabled=true;
   showVideoForm(false);
   $('videoBox').hidden=false;
-  $('audioInfo').textContent=tr('YouTube wird geladen …');
+  $('audioInfo').textContent=tr('YouTube is loaded...');
   const frame=document.createElement('div');
   $('videoFrame').replaceChildren(frame);
   const video:Youtube=new Youtube({
@@ -455,12 +455,12 @@ async function selectAudio(file:File){
   const pending=reading??loadingScore;
   if(pending){
     pending.audio=file;
-    setMessage(file.name+tr(' vorgemerkt · Noten werden geladen …'));
+    setMessage(file.name+tr(' Score · Loading notes…'));
     return;
   }
   if(!score){
     restore={audio:file};
-    setMessage(file.name+tr(' vorgemerkt · Noten werden geladen …'));
+    setMessage(file.name+tr(' Score · Loading notes…'));
     return;
   }
   await openAudio(file);
@@ -501,12 +501,12 @@ api.scoreLoaded.on((loaded) => {
   annotateChords(loaded);
   const tracks = listTracks(loaded);
   const select = $<HTMLSelectElement>('track');
-  select.replaceChildren(...tracks.map((track) => new Option(track.playable ? track.name : `${track.name}${tr(" (keine Tabulatur)")}`, String(track.index))));
+  select.replaceChildren(...tracks.map((track) => new Option(track.playable ? track.name : `${track.name}${tr(" (no tab)")}`, String(track.index))));
   for (const option of select.options) option.disabled = !tracks[Number(option.value)].playable;
   const pending = loadingScore;
   loadingScore = undefined;
   const first = tracks.find(t => t.playable && t.index === pending?.song?.track) ?? tracks.find(t => t.playable);
-  scoreTitle = [loaded.title, loaded.artist].filter(Boolean).join(' – ') || tr('Ohne Titel');
+  scoreTitle = [loaded.title, loaded.artist].filter(Boolean).join(' – ') || tr('Untitled');
   $('title').textContent = scoreTitle;
   if (pending?.song) library?.select(pending.song);
   if (!first) {
@@ -515,7 +515,7 @@ api.scoreLoaded.on((loaded) => {
     practice = null;
     tempo = null;
     selectRanking();
-    setMessage(tr('Diese Datei enthält keine Spur mit Tabulatur.'));
+    setMessage(tr('This file has no track with tablature.'));
     renderStatus();
     return;
   }
@@ -529,7 +529,7 @@ api.scoreLoaded.on((loaded) => {
   if (restore) queueMicrotask(restoreRecording);
 });
 
-api.error.on((error) => setMessage(`${tr("Die Datei konnte nicht gelesen werden: ")}${error.message}`));
+api.error.on((error) => setMessage(`${tr("Could not read the file: ")}${error.message}`));
 api.postRenderFinished.on(() => {
   placeCursor(false);
   drawMarks();
@@ -551,11 +551,11 @@ let startFromGrid=false;
 let demoRound=false;
 api.playerReady.on(() => {
   $<HTMLButtonElement>('play').disabled = false;
-  $('play').textContent = tr('Abspielen');
+  $('play').textContent = tr('Play');
   if(startFromGrid){
     startFromGrid=false;
     if((mode==='tempo' || (mode==='rank' && listener)) && !measuring) $('play').click();
-    else if(!listener) setMessage(tr('Übung geladen. Zum Spielen muss das Mikrofon oder das Testsignal aktiv sein.'));
+    else if(!listener) setMessage(tr('Enable the microphone or test signal to play along.'));
   }
 });
 let pressedBeat:Beat|null=null;
@@ -564,7 +564,7 @@ api.beatMouseUp.on(beat=>{
   const point=nearestOccurrence(recordingPoints,beat,editor.audio.currentTime);
   if(!point) return;
   if(point.seconds<0 || point.seconds>editor.map.duration){
-    setMessage(tr('Diese Note liegt außerhalb der Aufnahme. Bitte die Taktmarken prüfen.'));
+    setMessage(tr('This note is outside the recording. Check the markers.'));
     return;
   }
   setMessage('');
@@ -596,7 +596,7 @@ function selectTrack(index: number, render: boolean): void {
   if(editor.map) updateRecording();
   setVerdict('', '');
   const capo = fretboard.uniformCapo;
-  $('tuning').textContent = `${tr("Stimmung: ")}${fretboard.tuning.map((midi,i) => stringLabel(midi,i,fretboard.strings)).join(' ')}${capo ? `${tr(" · Kapodaster im ")}${capo}${tr(". Bund")}` : ''}`;
+  $('tuning').textContent = `${tr("Tuning: ")}${fretboard.tuning.map((midi,i) => stringLabel(midi,i,fretboard.strings)).join(' ')}${capo ? tr(' · Capo at fret {fret}').replace('{fret}',String(capo)) : ''}`;
   if (render) api.renderTracks([track]);
   applyMute();
   renderStatus();
@@ -624,7 +624,7 @@ function buildTempo(): void {
       target.duration = map.media(time + target.duration!) - target.time;
     }
     const outside = played.filter(t=>t.notes.length && (t.time! < 0 || t.time! >= map.duration)).length;
-    $('syncWarning').textContent = outside ? outside+tr(' Anschläge außerhalb der Aufnahme. Für die vollständige Spur zu MIDI wechseln.') : '';
+    $('syncWarning').textContent = outside ? outside+tr(' Switch to MIDI for the full track.') : '';
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
   }
   tempo = new TempoModePractice<Beat>(matcher, played);
@@ -682,9 +682,9 @@ function drawMarks(changed?:number): void {
     const dot = document.createElement('button');
     dot.type='button';
     const ms=offset===undefined?null:Math.round(offset*1000);
-    const timing=ms===null?tr('Ausgelassen'):ms===0?tr('0 ms · genau im Takt'):
-      Math.abs(ms)+' ms '+(ms<0?tr('zu früh'):tr('zu spät'));
-    dot.dataset.hint=(result==='wrong'?tr('Falsch · '):'')+timing;
+    const timing=ms===null?tr('Skipped'):ms===0?tr('0 ms · exactly on time'):
+      Math.abs(ms)+' ms '+(ms<0?tr('early'):tr('late'));
+    dot.dataset.hint=(result==='wrong'?tr('Wrong · '):'')+timing;
     dot.setAttribute('aria-label',dot.dataset.hint);
     dot.className = `mark ${result}`;
     const x=bounds.visualBounds.x+bounds.visualBounds.w/2;
@@ -730,18 +730,18 @@ function selectRanking() {
 function renderRanking() {
   if (mode !== 'rank') return;
   const total = played.filter(t => t.notes.length).length;
-  $('points').textContent = (tempo ? points(tempo.stats) : 0) + ' / ' + total * 100 + tr(' Punkte');
-  $('best').textContent = tr('Highscore ') + (ranking.entries[0]?.points ?? '–');
-  const source = bus ? tr('Testsignal') : tr('Mikrofon');
+  $('points').textContent = (tempo ? points(tempo.stats) : 0) + ' / ' + total * 100 + tr(' Points');
+  $('best').textContent = tr('High score ') + (ranking.entries[0]?.points ?? '–');
+  const source = bus ? tr('Test signal') : tr('Microphone');
   $('rankStatus').textContent = source + ' · ' + Math.round(clock.speed * 100) + ' % · ' +
-    (ranking.message || (listener ? tr('Bereit') : tr('Eingang starten')));
+    (ranking.message || (listener ? tr('Ready') : tr('Start input')));
   $('leaders').replaceChildren(...ranking.entries.map(entry => {
     const row = document.createElement('li');
-    row.textContent = entry.points + tr(' Punkte · ') + new Date(entry.date).toLocaleDateString(document.documentElement.lang);
+    row.textContent = entry.points + tr(' Points · ') + new Date(entry.date).toLocaleDateString(document.documentElement.lang);
     if (entry === ranking.latest) row.className = 'latest';
     return row;
   }));
-  if (!ranking.entries.length) $('leaders').textContent = tr('Noch kein Ergebnis');
+  if (!ranking.entries.length) $('leaders').textContent = tr('No result yet');
 }
 
 function resetRanking() {
@@ -763,11 +763,11 @@ function renderStatus(): void {
     const stats = tempo?.stats;
     const judged = stats ? stats.onTime + stats.early + stats.late + stats.wrong + stats.missed : 0;
     $('progress').style.width = playable ? `${(judged / playable) * 100}%` : '0';
-    $('progressText').textContent = `${judged}${tr(" von ")}${playable}`;
+    $('progressText').textContent = `${judged}${tr(" of ")}${playable}`;
     $('stats').textContent = stats
-      ? `${tr("Im Takt ")}${stats.onTime}${tr(" · zu früh ")}${stats.early}${tr(" · zu spät ")}${stats.late}${tr(" · falsch ")}${stats.wrong}${tr(" · ausgelassen ")}${stats.missed}${tr(" · zusätzlich ")}${stats.extra}` +
+      ? `${tr("On time ")}${stats.onTime}${tr(" · early ")}${stats.early}${tr(" · late ")}${stats.late}${tr(" · wrong ")}${stats.wrong}${tr(" · skipped ")}${stats.missed}${tr(" · extra ")}${stats.extra}` +
         (stats.onTime + stats.early + stats.late ? ` · Ø ${stats.meanOffset >= 0 ? '+' : '−'}${Math.abs(Math.round(stats.meanOffset * 1000))} ms` : '')
-      : tr('Die Wiedergabe wird vorbereitet …');
+      : tr('Preparing playback…');
     return;
   }
   const playable = targets.filter((target) => target.notes.length > 0).length;
@@ -777,8 +777,8 @@ function renderStatus(): void {
   const misses = practice?.misses ?? 0;
   const done = practice ? targets.slice(0, practice.index).filter((target) => target.notes.length > 0).length : 0;
   $('progress').style.width = playable ? `${(done / playable) * 100}%` : '0';
-  $('progressText').textContent = `${done}${tr(" von ")}${playable}`;
-  $('stats').textContent = `${tr("Treffer ")}${hits}${tr(" · Fehlversuche ")}${misses}${tr(" · Trefferquote ")}${hits + misses ? `${Math.round((hits / (hits + misses)) * 100)} %` : '–'}`;
+  $('progressText').textContent = `${done}${tr(" of ")}${playable}`;
+  $('stats').textContent = `${tr("Hits ")}${hits}${tr(" · mistakes ")}${misses}${tr(" · accuracy ")}${hits + misses ? `${Math.round((hits / (hits + misses)) * 100)} %` : '–'}`;
 }
 
 const gripButton = $<HTMLButtonElement>('gripButton');
@@ -796,13 +796,13 @@ gripButton.onclick = () => {
 };
 
 function showNext(target: ScoreTarget | null | undefined, finished = false): void {
-  const next = target ? short(target) : finished ? tr('Geschafft') : '–';
+  const next = target ? short(target) : finished ? tr('Complete') : '–';
   if ($('next').textContent !== next) $('next').textContent = next;
   if (shownTarget === target) return;
   shownTarget = target ?? undefined;
   const pos=target?.positions?.length===1 ? target.positions[0] : undefined;
   $('nextString').textContent=pos
-    ? tr('Saite ')+(fretboard.strings-pos.string)+' · '+(pos.fret?tr('Bund ')+pos.fret:tr('leer')) : '';
+    ? tr('string ')+(fretboard.strings-pos.string)+' · '+(pos.fret?tr('Fret ')+pos.fret:tr('open')) : '';
   if(scalePage){
     const sequence=mode==='wait'?targets:played;
     const i=target?sequence.indexOf(target):-1;
@@ -810,18 +810,18 @@ function showNext(target: ScoreTarget | null | undefined, finished = false): voi
   }
   $('next').classList.toggle('idle', !target);
   gripButton.disabled = scalePage || !target?.positions?.length;
-  gripButton.setAttribute('aria-label', tr('Griffdiagramm anzeigen · ') + next);
+  gripButton.setAttribute('aria-label', tr('Show chord diagram · ') + next);
 }
 
 function handleWait(event: PracticeEvent<Beat>): void {
   if (event.type === 'hit') {
-    setVerdict(`${tr("Richtig: ")}${short(event.target as ScoreTarget)}${event.attempts > 1 ? ` (${event.attempts}${tr(". Versuch)")}` : ''}`, 'hit');
+    setVerdict(`${tr("Correct: ")}${short(event.target as ScoreTarget)}${event.attempts > 1 ? tr(' (attempt {number})').replace('{number}',String(event.attempts)) : ''}`, 'hit');
     flash('hit');
   } else if (event.type === 'miss') {
     setVerdict(wrongText(event.target as ScoreTarget, event.heard, event.missing), 'miss');
     flash('miss');
   } else {
-    setVerdict(`${tr("Geschafft: ")}${event.hits}${tr(" Treffer, ")}${event.misses} ${event.misses===1?tr('Fehlversuch'):tr('Fehlversuche')}.`, 'hit');
+    setVerdict(`${tr("Well done: ")}${event.hits}${tr(" hits, ")}${event.misses} ${event.misses===1?tr('mistake'):tr('mistakes')}.`, 'hit');
     stopAuto();
     showExerciseEnd();
   }
@@ -830,9 +830,9 @@ function handleWait(event: PracticeEvent<Beat>): void {
 }
 
 function wrongText(target: ScoreTarget, heard: number[], missing: number[]): string {
-  const sounded = heard.length ? names(heard) : tr('nichts Eindeutiges');
-  const lacking = target.notes.length > 1 && missing.length ? `${tr(" Es fehlt: ")}${names(missing)}.` : '';
-  return `${tr("Falsch: gehört ")}${sounded}${tr(", erwartet ")}${short(target)}.${lacking}`;
+  const sounded = heard.length ? names(heard) : tr('no clear notes');
+  const lacking = target.notes.length > 1 && missing.length ? `${tr(" Missing: ")}${names(missing)}.` : '';
+  return `${tr("Wrong: heard ")}${sounded}${tr(", expected ")}${short(target)}.${lacking}`;
 }
 
 function handleTempo(event: TempoEvent<Beat>): void {
@@ -840,21 +840,21 @@ function handleTempo(event: TempoEvent<Beat>): void {
   if (event.type === 'hit') {
     marks.set(event.index,{result:event.timing,offset:event.offset});
     const target = event.target as ScoreTarget;
-    if (event.timing === 'onTime') setVerdict(`${tr("Im Takt: ")}${short(target)} (${ms(event.offset)})`, 'hit');
-    else setVerdict(`${event.timing === 'early' ? tr('Zu früh') : tr('Zu spät')}: ${short(target)} (${ms(event.offset)})`, event.timing);
+    if (event.timing === 'onTime') setVerdict(`${tr("On time: ")}${short(target)} (${ms(event.offset)})`, 'hit');
+    else setVerdict(`${event.timing === 'early' ? tr('Early') : tr('Late')}: ${short(target)} (${ms(event.offset)})`, event.timing);
   } else if (event.type === 'wrong') {
     marks.set(event.index,{result:'wrong',offset:event.offset});
     setVerdict(wrongText(event.target as ScoreTarget, event.heard, event.missing), 'miss');
   } else if (event.type === 'missed') {
     marks.set(event.index,{result:'missed'});
-    setVerdict(`${tr("Ausgelassen: ")}${short(event.target as ScoreTarget)}`, 'miss');
+    setVerdict(`${tr("Skipped: ")}${short(event.target as ScoreTarget)}`, 'miss');
   } else if (event.type === 'extra') {
-    setVerdict(`${tr("Zusätzlicher Anschlag")}${event.heard.length ? `: ${names(event.heard)}` : ''}`, 'warn');
+    setVerdict(`${tr("Extra note")}${event.heard.length ? `: ${names(event.heard)}` : ''}`, 'warn');
   } else {
     const { onTime, early, late, wrong, missed } = event.stats;
     const total = onTime + early + late + wrong + missed;
     if (mode === 'rank') ranking.finish(event.stats, played.filter(t => t.notes.length).length);
-    setVerdict(`${tr("Fertig: ")}${onTime + early + late}${tr(" von ")}${total}${tr(" richtig, davon ")}${onTime}${tr(" im Takt.")}`, 'hit');
+    setVerdict(`${tr("Finished: ")}${onTime + early + late}${tr(" of ")}${total}${tr(" correct, including ")}${onTime}${tr(" on time.")}`, 'hit');
   }
   renderStatus();
   if ('index' in event) drawMarks(event.index);
@@ -911,9 +911,9 @@ let attemptBpm = 0;
 function showBest(bpm=0) {
   try {
     const best = scaleBest(records, exercise, bpm);
-    $('scaleBest').textContent = tr('Besttempo · ') + (best ? best.toLocaleString(document.documentElement.lang) + ' BPM' : '–');
+    $('scaleBest').textContent = tr('Best tempo · ') + (best ? best.toLocaleString(document.documentElement.lang) + ' BPM' : '–');
   } catch {
-    $('scaleBest').textContent = tr('Besttempo · Speicher nicht verfügbar');
+    $('scaleBest').textContent = tr('Best tempo · Storage unavailable');
   }
 }
 let round = { bpm: startBpm(), clean: 0, done: false };
@@ -928,7 +928,7 @@ function cancelRound() {
 
 function showRound() {
   $('roundStatus').textContent = training()
-    ? round.bpm + ' BPM · ' + (round.done ? tr('Ziel erreicht!') : round.clean + tr('/2 fehlerfrei · bis ') + goalBpm() + ' BPM')
+    ? round.bpm + ' BPM · ' + (round.done ? tr('Goal reached!') : round.clean + tr('/2 perfect rounds · target ') + goalBpm() + ' BPM')
     : '';
 }
 
@@ -965,7 +965,7 @@ function finishRound() {
 
 function showExerciseEnd(){
   if(measuring || !score || !targets.length) return;
-  $('advance').title=scalePage?tr('Nächster Grundton'):tr('Meine Songs');
+  $('advance').title=scalePage?tr('Next root note'):tr('My songs');
   $('exerciseEnd').hidden=false;
 }
 
@@ -990,7 +990,7 @@ api.playerStateChanged.on((event) => {
   if (editor.map) return;
   setPlaying(event.state === alphaTab.synth.PlayerState.Playing);
   clock.reset();
-  if (playing && !listener) setMessage(tr('Für die Bewertung bitte Mikrofon oder Testsignal starten.'));
+  if (playing && !listener) setMessage(tr('Start the microphone or test signal for scoring.'));
   if (!playing) stopAuto();
 });
 
@@ -1054,7 +1054,7 @@ function setMode(next: Mode): void {
   stopAuto();
   if (next === 'wait' && playing) pausePlayback();
   setVerdict('', '');
-  $('auto').textContent = next !== 'wait' ? tr('Automatisch mitspielen (mit Fehlern)') : tr('Automatisch durchspielen');
+  $('auto').textContent = next !== 'wait' ? tr('Auto-play (with mistakes)') : tr('Auto-play');
   renderStatus();
   placeCursor(false);
   drawMarks();
@@ -1083,13 +1083,13 @@ async function start(useSynth: boolean): Promise<void> {
     listener = created;
     resetRanking();
     clock.reset();
-    $('mic').textContent = useSynth ? tr('Mikrofon starten') : tr('Mikrofon stoppen');
-    $('synth').textContent = useSynth ? tr('Testsignal beenden') : tr('Testsignal statt Mikrofon');
+    $('mic').textContent = useSynth ? tr('Start microphone') : tr('Stop microphone');
+    $('synth').textContent = useSynth ? tr('Stop test signal') : tr('Use test signal instead of microphone');
     $('testPanel').hidden = !useSynth;
   } catch (error) {
     if (useSynth) stop();
     const failure = error as Error;
-    setMessage(failure.name === 'NotAllowedError' ? tr('Kein Zugriff auf das Mikrofon – bitte im Browser erlauben.') : `${tr("Start fehlgeschlagen: ")}${failure.message}`);
+    setMessage(failure.name === 'NotAllowedError' ? tr('No access to the microphone – please allow in the browser.') : `${tr("Start Failed: ")}${failure.message}`);
   }
 }
 
@@ -1151,8 +1151,8 @@ function stop(): void {
   latest = null;
   clearVoices();
   clock.reset();
-  $('mic').textContent = tr('Mikrofon starten');
-  $('synth').textContent = tr('Testsignal statt Mikrofon');
+  $('mic').textContent = tr('Start microphone');
+  $('synth').textContent = tr('Use test signal instead of microphone');
   $('testPanel').hidden = true;
 }
 
@@ -1194,14 +1194,14 @@ async function startMeasuring(): Promise<void> {
   cancelRound();
   if (measuring) return;
   if (!listener) {
-    setMessage(tr('Zum Messen bitte zuerst Mikrofon oder Testsignal starten.'));
+    setMessage(tr('To measure, please start microphone or test signal first.'));
     return;
   }
   setMessage('');
   stopAuto();
   if (playing) pausePlayback();
   $('calibration').hidden = false;
-  $('calibrationText').textContent = tr('Die Klickspur wird vorbereitet …');
+  $('calibrationText').textContent = tr('The click track is being prepared...');
   $('calibrationClicks').replaceChildren(
     ...Array.from({ length: CALIBRATION_BEATS }, (_, index) => {
       const dot = document.createElement('i');
@@ -1213,7 +1213,7 @@ async function startMeasuring(): Promise<void> {
   taps.clear();
   clickClock.reset();
   measuring = true;
-  $('calibrationText').textContent = `${tr("Du hörst ")}${CALIBRATION_BEATS}${tr(" Klicks. Die ersten ")}${CALIBRATION_LEAD_IN}${tr(" nur anhören, dann bei jedem Klick eine Saite anschlagen.")}`;
+  $('calibrationText').textContent = `${tr("You’ll hear ")}${CALIBRATION_BEATS}${tr(" clicks. Listen to the first ")}${CALIBRATION_LEAD_IN}${tr(" without playing, then pick a string on each click.")}`;
   player.stop();
   player.play();
 }
@@ -1233,16 +1233,16 @@ function finishMeasuring(): void {
   if (!measuring) return;
   measuring = false;
   const result = evaluateTaps(taps.offsets);
-  const spread = `${tr("Streuung ±")}${Math.round(result.spread * 1000)} ms`;
+  const spread = `${tr("Spread ±")}${Math.round(result.spread * 1000)} ms`;
   if (result.ok) {
     const value = String(Math.round(result.latency * 1000));
     $<HTMLInputElement>('latency').value = value;
     localStorage.setItem('guitar-detect.latency', value);
-    $('calibrationText').textContent = `${tr("Gemessen und übernommen: ")}${value} ms (${result.count}${tr(" Anschläge, ")}${spread}).`;
+    $('calibrationText').textContent = `${tr("Measured and applied: ")}${value} ms (${result.count}${tr(" notes, ")}${spread}).`;
   } else if (result.reason === 'tooFew') {
-    $('calibrationText').textContent = `${tr("Nur ")}${result.count}${tr(" Anschläge erkannt, das reicht nicht. Bitte noch einmal messen und lauter anschlagen.")}`;
+    $('calibrationText').textContent = `${tr("Only ")}${result.count}${tr(" notes detected. Try again and play louder.")}`;
   } else {
-    $('calibrationText').textContent = `${tr("Die Anschläge lagen zu weit auseinander (")}${spread}${tr("). Bitte noch einmal messen und gleichmäßig auf den Klick spielen.")}`;
+    $('calibrationText').textContent = `${tr("Your notes were too far apart (")}${spread}${tr("). Try again and play evenly with the click.")}`;
   }
 }
 
@@ -1286,7 +1286,7 @@ function stopAuto(): void {
   autoTimer = null;
   scripted = false;
   checkSignal.disabled = false;
-  $('auto').textContent = mode !== 'wait' ? tr('Automatisch mitspielen (mit Fehlern)') : tr('Automatisch durchspielen');
+  $('auto').textContent = mode !== 'wait' ? tr('Auto-play (with mistakes)') : tr('Auto-play');
 }
 
 /**
@@ -1343,7 +1343,7 @@ function toggleAuto(): void {
   }
   cancelCount?.();
   if (mode === 'rank' && editor.map && $('syncWarning').textContent) {
-    setMessage(tr('Bitte im Tempo-Modus das Taktraster anpassen.'));
+    setMessage(tr('Adjust the grid in tempo mode.'));
     return;
   }
   cancelRound();
@@ -1368,7 +1368,7 @@ function toggleAuto(): void {
     playCurrent(false);
     autoTimer = window.setInterval(() => (practice?.finished ? stopAuto() : playCurrent(false)), 700);
   }
-  $('auto').textContent = tr('Anhalten');
+  $('auto').textContent = tr('Stop');
 }
 
 // ---------------------------------------------------------------- wiring
@@ -1379,7 +1379,7 @@ $('file').addEventListener('change', async (event) => {
   input.value = '';
   if (!file) return;
   try { await openScore(file); }
-  catch(error) { setMessage(file.name+tr(' konnte nicht geöffnet werden. ')+(error instanceof Error?error.message:'')); }
+  catch(error) { setMessage(file.name+tr(' Could not open. ')+(error instanceof Error?error.message:'')); }
 });
 $('example').addEventListener('click', loadExample);
 $('track').addEventListener('change', (event) => {
@@ -1418,11 +1418,11 @@ $('play').addEventListener('click', () => {
   setMessage('');
   if (mode === 'rank' && !playing) {
     if (editor.map && $('syncWarning').textContent) {
-      setMessage(tr('Bitte im Tempo-Modus das Taktraster anpassen.'));
+      setMessage(tr('Adjust the grid in tempo mode.'));
       return;
     }
     if (!listener || measuring || !played.some(t => t.notes.length)) {
-      setMessage(tr('Bitte spielbare Spur und Eingang wählen und die Messung abschließen.'));
+      setMessage(tr('Select a playable track and input, then finish the measurement.'));
       return;
     }
     if (atStart()) {

@@ -49,9 +49,9 @@ export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretb
     }
     const name=stringLabel(open+pos.fret,i,board.strings,pos.fret);
     draw('text',{x:right+23,y,fill:'var(--good)'},name);
-    const detail=pos.fret===0?tr('leer'):tr('Bund ')+pos.fret+' · '+(finger===undefined?tr('Finger offen'):
-      fingerNames[finger]+(pos.finger===undefined?tr(' (Vorschlag)'):' (GP)'));
-    legend.push(tr('Saite ')+(board.strings-i)+' · '+name+' · '+detail);
+    const detail=pos.fret===0?tr('open'):tr('Fret ')+pos.fret+' · '+(finger===undefined?tr('Finger unspecified'):
+      fingerNames[finger]+(pos.finger===undefined?tr(' (suggested)'):' (GP)'));
+    legend.push(tr('string ')+(board.strings-i)+' · '+name+' · '+detail);
   });
   return {legend, pressed, barre:new Set(fingers.values()).size<fingers.size};
 }
@@ -65,9 +65,9 @@ export function showGrip(target:ScoreTarget, board:Fretboard, nearby:number[]) {
   $('gripNotes').textContent=legend.join('\n');
   $('fingerLegend').hidden=!pressed.length;
   $('gripInfo').textContent=[
-    barre ? tr('Gleicher Finger auf mehreren Saiten: Barré greifen.') : '',
-    board.uniformCapo ? tr('Kapo am ')+board.uniformCapo+tr('. Bund. Bünde ab Kapo zählen.') : '',
-    target.legato ? tr('Gebunden spielen, ohne neuen Anschlag.') : ''
+    barre ? tr('Same finger on several strings means a barre.') : '',
+    board.uniformCapo ? tr('Capo at fret ')+board.uniformCapo+tr('. Count frets from the capo.') : '',
+    target.legato ? tr('Tied note. Let it ring without picking again.') : ''
   ].filter(Boolean).join(' ');
   $<HTMLDialogElement>('grip').showModal();
 }

@@ -35,7 +35,7 @@ test('manual anchors survive recalculation, storage and corrections across propo
   assert.equal(map.pin(1,5.5),false);
 });
 test('silent recordings yield no fake alignment',()=>{
-  assert.throws(()=>features(new Float32Array(22050),wasm),/Anschläge/);
+  assert.throws(()=>features(new Float32Array(22050),wasm),/attacks/);
 });
 
 test('shorter recordings retain every repeated bar in score order',()=>{

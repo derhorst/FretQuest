@@ -46,7 +46,7 @@ export function features(pcm:Float32Array, wasm:WebAssembly.Exports) {
     }
     peak = Math.max(peak,data[i+12]);
   }
-  if (peak < .00001) throw Error(tr('Keine Anschläge gefunden.'));
+  if (peak < .00001) throw Error(tr('No note attacks found.'));
   for (let i=12;i<data.length;i+=stride) data[i] = Math.min(1,Math.sqrt(data[i]/peak)*1.6);
   return data;
 }
@@ -66,7 +66,7 @@ function reference(events:EventNote[], length:number) {
 export function align(req:RequestData, audio:Float32Array):Anchor[] {
   const {bars,fixed,duration,events} = req;
   const n = frame(bars[bars.length-1].time), m = audio.length/stride;
-  if (!events.length || !n || !m) throw Error(tr('Keine verwertbaren Daten.'));
+  if (!events.length || !n || !m) throw Error(tr('No usable data.'));
   const score = reference(events,n);
   const path = new Float64Array(n+1);
   function similarity(i:number,j:number) {
@@ -87,10 +87,10 @@ export function align(req:RequestData, audio:Float32Array):Anchor[] {
     const rows=end-x, cols=stop-y;
     if (!rows) return;
     if (cols<rows/2 || rows*2<cols && !freeStart && !freeEnd)
-      throw Error(tr('Zeitabstand der Marken prüfen.'));
+      throw Error(tr('Check the spacing between markers.'));
     const radius=Math.min(cols,Math.max(300,Math.min(1400,Math.ceil(cols*.15))));
     const width=radius*2+1;
-    if (rows*width>65000000) throw Error(tr('Abschnitt zu lang. Bitte zusätzliche Marken fixieren.'));
+    if (rows*width>65000000) throw Error(tr('Section too long. Pin more markers.'));
     const steps=new Uint8Array(rows*width);
     const center=(r:number)=>Math.round(r*cols/rows);
     let older=new Float64Array(cols+1).fill(Infinity);
@@ -120,7 +120,7 @@ export function align(req:RequestData, audio:Float32Array):Anchor[] {
     let j=cols;
     if(freeEnd) for(let k=cols-radius;k<cols;k++)
       if(prev[k]+(cols-k)*.016<prev[j]+(cols-j)*.016) j=k;
-    if(!Number.isFinite(prev[j])) throw Error(tr('Kein passender Verlauf. Bitte Anfang oder Ende fixieren.'));
+    if(!Number.isFinite(prev[j])) throw Error(tr('No matching path. Pin the start or end.'));
     path[end]=y+j;
     for(let r=rows;r>0;) {
       const step=steps[(r-1)*width+j-center(r)+radius];
@@ -203,7 +203,7 @@ export function estimateTimeline(req:RequestData):RequestData{
   const length=req.bars.at(-1)!.time;
   const ratio=req.duration/length;
   if(!Number.isFinite(ratio) || ratio<=0 || req.duration/req.bars.length<.05)
-    throw Error(tr('Aufnahme und Anzahl der Takte prüfen.'));
+    throw Error(tr('Check the recording and bar count.'));
   return {...req,bars:req.bars.map(b=>({...b,time:b.time*ratio})),
     events:req.events.map(e=>({...e,time:e.time*ratio,duration:e.duration*ratio}))};
 }

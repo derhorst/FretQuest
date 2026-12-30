@@ -32,4 +32,4 @@ createServer((request, response) => {
   }
   response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
   createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => console.log(`FretQuest demo: http://localhost:${port}/ · Nachspielen: http://localhost:${port}/player/`));
+}).listen(port, '127.0.0.1', () => console.log(`FretQuest demo: http://localhost:${port}/ · Play along: http://localhost:${port}/player/`));

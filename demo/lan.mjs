@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {isIPv4} from 'node:net';
 
 const host = process.argv[2];
-if (!isIPv4(host) || !/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) throw Error('Bitte private LAN-IP angeben');
+if (!isIPv4(host) || !/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) throw Error('Enter a private LAN IP address');
 const port = Number(process.env.PORT ?? 4173);
 const files = [
   /^player\/(?:(?:index|practice|chords|learn|frets)\.html|(?:theme|practice|chords|learn|frets)\.css|beispiel-kapo\.gp)$/,

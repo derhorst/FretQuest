@@ -9,7 +9,7 @@ const value=(node:Element,key:string,fallback=-1)=>{
 const pitch=(n:number)=>['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'][n%12]+(Math.floor(n/12)-1);
 type Hit={time:number;end:number;shape:Map<number,number>};
 function read(text:string){
-  if(/<!DOCTYPE/i.test(text)) throw Error(tr('Rocksmith: Unerwarteter XML-Dokumenttyp.'));
+  if(/<!DOCTYPE/i.test(text)) throw Error(tr('Rocksmith: Unexpected XML document type.'));
   const root=new DOMParser().parseFromString(text,'application/xml').documentElement;
   const field=(name:string)=>root.querySelector(name)?.textContent?.trim()??'';
   const name=field('arrangement');
@@ -17,7 +17,7 @@ function read(text:string){
   if(root.localName!=='song' || !tuning || /vocal/i.test(name)) return;
   const open=(/bass/i.test(name)?[28,33,38,43]:[40,45,50,55,59,64]).map((v,i)=>v+value(tuning,'string'+i,0));
   const capo=Math.max(0,Number(field('capo')));
-  if(!Number.isInteger(capo)||capo>24||open.some(n=>!Number.isInteger(n)||n<12||n>96)) throw Error(tr('Rocksmith: Ungültige Stimmung.'));
+  if(!Number.isInteger(capo)||capo>24||open.some(n=>!Number.isInteger(n)||n<12||n>96)) throw Error(tr('Rocksmith: Invalid tuning.'));
   const beats=Array.from(root.querySelectorAll('ebeats > ebeat'),e=>({time:value(e,'time'),measure:value(e,'measure')}));
   const chords=root.querySelectorAll('chordTemplates > chordTemplate');
   const phrases=root.querySelectorAll('phrases > phrase');
@@ -61,14 +61,14 @@ function read(text:string){
 export async function rocksmith(bytes:Uint8Array,settings:at.Settings,archive:boolean){
   const files=archive?await arrangements(bytes):[new TextDecoder().decode(bytes)];
   const tracks=files.map(read).filter(t=>t!==undefined);
-  if(!tracks.length) throw Error(tr('Rocksmith: Keine spielbare Gitarren- oder Bassspur gefunden.'));
+  if(!tracks.length) throw Error(tr('Rocksmith: No playable guitar or bass track found.'));
   const {beats,title,artist}=tracks[0];
   if(beats.length<2 || beats.length>20000 || beats.some((b,i)=>i && b.time<=beats[i-1].time))
-    throw Error(tr('Rocksmith: Ungültiges Taktraster.'));
+    throw Error(tr('Rocksmith: Invalid beat pattern.'));
   const step=beats.at(-1)!.time-beats.at(-2)!.time;
   const finish=Math.max(...tracks.map(t=>t.hits.reduce((m,h)=>Math.max(m,h.time),0)));
   while(beats.at(-1)!.time<=finish){
-    if(beats.length>=20000) throw Error(tr('Rocksmith: Aufnahme zu lang.'));
+    if(beats.length>=20000) throw Error(tr('Rocksmith: Recording too long.'));
     beats.push({time:beats.at(-1)!.time+step,measure:-1});
   }
   const unit=(time:number)=>{
@@ -102,7 +102,7 @@ export async function rocksmith(bytes:Uint8Array,settings:at.Settings,archive:bo
       if(start) tokens.push('|');
       tokens.push('\\ts '+length+' 4');
       const bpm=Math.round(60*length/(beats[stop].time-beats[start].time));
-      if(bpm<20 || bpm>400) throw Error(tr('Rocksmith: Tempo außerhalb des unterstützten Bereichs.'));
+      if(bpm<20 || bpm>400) throw Error(tr('Rocksmith: Tempo outside the supported area.'));
       if(!index && bpm!==tempo) tokens.push('\\tempo '+bpm);
       tempo=bpm;
       for(let j=start*8;j<stop*8;){

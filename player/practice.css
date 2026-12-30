@@ -469,7 +469,7 @@ summary {cursor:pointer}
 .dropHint {border:1px dashed var(--good);border-radius:10px;padding:12px;text-align:center;color:var(--good);font-size:14px}
 #dropError {color:var(--bad);display:block;margin:8px 0}
 .fileHover::after {
-  content:"Notendatei oder Aufnahme hier ablegen · auch zusammen";
+  content:attr(data-drop-label);
   position:fixed;inset:12px;z-index:10000;pointer-events:none;
   display:grid;place-items:center;text-align:center;padding:24px;
   background:#101328ee;border:3px dashed var(--good);border-radius:18px;

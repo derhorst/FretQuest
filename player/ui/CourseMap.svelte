@@ -31,12 +31,12 @@
   }
   export function lengthText(lesson:Lesson){
     const count=roundCount(lesson,length);
-    return (count>1?count+' × ':'')+lesson.steps.length+tr(' Anschläge');
+    return (count>1?count+' × ':'')+lesson.steps.length+tr(' notes');
   }
   const byTopic=[...new Set(course.map(l=>l.path))].map((title,i)=>({
-    title,level:tr('Thema'),tone:grades[i%grades.length].tone,goal:'',lessons:course.filter(l=>l.path===title)
+    title,level:tr('Topic'),tone:grades[i%grades.length].tone,goal:'',lessons:course.filter(l=>l.path===title)
   }));
-  const ranks=[tr('Einsteiger'),tr('Saitenstarter'),tr('Entdecker'),tr('Gitarrist'),tr('Bühnenreif')];
+  const ranks=[tr('Newcomer'),tr('String starter'),tr('Explorer'),tr('Guitarist'),tr('Stage ready')];
   let groups=$derived((topics?byTopic:grades).map((group,i)=>({
     ...group,number:i+1,
     done:group.lessons.filter(l=>progress[l.id]).length,
@@ -52,48 +52,48 @@
 
 <header>
   <small id="rank">{ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]} · {total*50} XP</small>
-  <h1>{tr('Dein Übungsplan')}</h1>
-  <p id="stats">{done} / {course.length}{tr(' Lektionen   ·   ★ ')}{total} / {course.length*3}</p>
+  <h1>{tr('Your practice plan')}</h1>
+  <p id="stats">{done} / {course.length}{tr(' lessons · ★ ')}{total} / {course.length*3}</p>
   <progress id="progress" max={course.length} value={done}></progress>
   <div class="lessonOptions">
     <button id="resume" class="primary" onclick={()=>start(next)}>
-      {done===course.length?tr('Wiederholen'):done?tr('Weiter'):tr('Los geht’s')} · {next.title} →
+      {done===course.length?tr('Repeat'):done?tr('Next'):tr('Get started')} · {next.title} →
     </button>
-    <label>{tr('Übungslänge')}
+    <label>{tr('Exercise length')}
       <select id="lessonLength" value={length} onchange={event=>setLength(event.currentTarget.value)}>
-        <option value="short">{tr('Kurz · 1 Durchgang')}</option>
+        <option value="short">{tr('Short · 1 pass')}</option>
         <option value="standard">Standard</option>
-        <option value="intensive">{tr('Intensiv · doppelt')}</option>
+        <option value="intensive">{tr('Intensive · double')}</option>
       </select>
     </label>
   </div>
 </header>
-<div role="navigation" class="practiceLinks" aria-label={tr('Frei üben')}>
-  <a href="chords.html">{tr('Akkordwechsel ↗')}</a>
-  <a href="frets.html">{tr('Noten finden ↗')}</a>
-  <a href="practice.html?scales">{tr('Tonleitertraining ↗')}</a>
-  <a href="practice.html#library">{tr('Meine Songs ↗')}</a>
+<div role="navigation" class="practiceLinks" aria-label={tr('Free practice')}>
+  <a href="chords.html">{tr('Chord changes ↗')}</a>
+  <a href="frets.html">{tr('Find notes ↗')}</a>
+  <a href="practice.html?scales">{tr('Practice scales ↗')}</a>
+  <a href="practice.html#library">{tr('My songs ↗')}</a>
 </div>
 <div class="filters">
   <div class="views">
-    <button id="grades" aria-pressed={!topics} onclick={()=>topics=false}>{tr('Nach Stufe')}</button>
-    <button id="topics" aria-pressed={topics} onclick={()=>topics=true}>{tr('Nach Thema')}</button>
+    <button id="grades" aria-pressed={!topics} onclick={()=>topics=false}>{tr('By level')}</button>
+    <button id="topics" aria-pressed={topics} onclick={()=>topics=true}>{tr('By topic')}</button>
   </div>
-  <input id="search" type="search" aria-label={tr('Lektionen suchen')} placeholder={tr('Suche nach CAGED, Blues …')} bind:value={query}>
-  <label><input id="unfinished" type="checkbox" bind:checked={unfinished}> {tr('Nur offene')}</label>
-  <button id="clearFilters" onclick={()=>{query='';unfinished=false}}>{tr('Zurücksetzen')}</button>
+  <input id="search" type="search" aria-label={tr('Search lessons')} placeholder={tr('Search for CAGED, blues…')} bind:value={query}>
+  <label><input id="unfinished" type="checkbox" bind:checked={unfinished}> {tr('Incomplete only')}</label>
+  <button id="clearFilters" onclick={()=>{query='';unfinished=false}}>{tr('Reset')}</button>
 </div>
-<p class="resultLine"><span id="matches" role="status">{matches?matches+tr(' von ')+course.length+tr(' Lektionen'):tr('Keine passenden Lektionen. Ändere die Suche oder den Filter.')}</span> {tr('· Alle frei wählbar')}</p>
+<p class="resultLine"><span id="matches" role="status">{matches?matches+tr(' of ')+course.length+tr(' lessons'):tr('No matching lessons. Change your search or filter.')}</span> {tr('· All lessons available')}</p>
 <details class="rules">
-  <summary>{tr('Wie sammle ich Sterne?')}</summary>
-  {tr('Je ein Stern fürs Abschließen, für alle Durchgänge ohne Fehler und ohne Tipp und für das vollständige Spielen mit Mikrofon. Jeder neue Stern zählt 50 XP.')}
+  <summary>{tr('How do I earn stars?')}</summary>
+  {tr('Earn one star for finishing, one for completing every round without mistakes or hints, and one for playing the entire exercise with the microphone. Each new star earns 50 XP.')}
 </details>
 <div id="paths">
   {#each groups as group (group.title)}
     <section class="lane" style:--tone={group.tone}>
       <h2>
         <strong>{topics?'#':group.number}</strong>
-        <span><small>{group.level}{topics?'':tr(' · Stufe ')+group.number}</small>{group.title}</span>
+        <span><small>{group.level}{topics?'':tr(' · Level ')+group.number}</small>{group.title}</span>
         <span class="count">{group.done} / {group.lessons.length}</span>
       </h2>
       {#if group.goal}<p>{group.goal}</p>{/if}
@@ -103,8 +103,8 @@
           <button onclick={()=>start(lesson)}>
             {group.lessons.indexOf(lesson)+1} · {lesson.title}
             <span>{topics?'':lesson.path+' · '}{lengthText(lesson)}</span>
-            <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Wiederholen'):
-              (topics?recommended(lesson,progress):lesson===first)?tr('Empfohlen →'):tr('Starten →')}</span>
+            <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Repeat'):
+              (topics?recommended(lesson,progress):lesson===first)?tr('Recommended →'):tr('Start →')}</span>
           </button>
         {/each}
       </div>

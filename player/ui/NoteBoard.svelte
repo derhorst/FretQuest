@@ -15,8 +15,8 @@
   }
 </script>
 
-<div id="neck" role="group" aria-label={tr('Griffbrett')} style:--frets={frets.length}>
-  <div class="fret">{tr('Bund')}</div>
+<div id="neck" role="group" aria-label={tr('Fretboard')} style:--frets={frets.length}>
+  <div class="fret">{tr('Fret')}</div>
   {#each frets as f}
     <div class={["fret",{mark:[3,5,7,9,12,15,17].includes(f)}]}>{f}</div>
   {/each}
@@ -29,7 +29,7 @@
       {let mark = $derived(marks[s+'-'+fret])}
       <button class={["cell",mark,{active:s===active}]} data-string={s}
         style:--weight={1+i*0.45+'px'}
-        aria-label={tr('Saite ')+(i+1)+' ('+name+')'+tr(', Bund ')+fret}
+        aria-label={tr('string ')+(i+1)+' ('+name+')'+tr(', fret ')+fret}
         {@attach mark==='hint'||mark==='correct'?reveal:undefined}
         onclick={()=>choose({string:s,fret,midi})}>
         <span>{mark?pitchClassName(midi%12).replace('#','♯'):''}</span>

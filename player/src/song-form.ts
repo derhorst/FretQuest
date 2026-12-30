@@ -36,10 +36,10 @@ export function mountSongForm(done:(song:Song, file:File, audio:File|undefined, 
     clearTimeout(timer);
     const request=++version;
     const recording=audio.files?.[0];
-    const file=paste.value.trim()?new File([paste.value],tr('Tabulatur.txt'),{type:'text/plain'}):gp.files?.[0];
+    const file=paste.value.trim()?new File([paste.value],tr('Tablature.txt'),{type:'text/plain'}):gp.files?.[0];
     parsed=undefined;
     save.disabled=true;
-    error.textContent=tr('Dateien werden gelesen …');
+    error.textContent=tr('Reading files…');
     try {
       let tags:Partial<Info>={};
       if(recording) {
@@ -55,18 +55,18 @@ export function mountSongForm(done:(song:Song, file:File, audio:File|undefined, 
       if(request!==version) return;
       if(file && scoreId && track) parsed={file,scoreId,track:track.index,trackName:track.name};
       const info=suggest(score??{},tags,paste.value.trim()?'':file?.name??'',recording?.name??'');
-      for(const key of ['title','artist'] as const) if(!dirty.has(key)) fields[key].value=info[key] || (key==='title' && track?tr('Tabulatur'):'');
-      error.textContent=file && !track?tr('Keine spielbare Gitarrenspur gefunden.'):score && paste.value.trim()?score.masterBars.length+tr(' Takte erkannt · Rhythmus geschätzt'):'';
+      for(const key of ['title','artist'] as const) if(!dirty.has(key)) fields[key].value=info[key] || (key==='title' && track?tr('Tablature'):'');
+      error.textContent=file && !track?tr('No playable guitar track found.'):score && paste.value.trim()?score.masterBars.length+tr(' Bars detected · Estimated rhythm'):'';
       save.disabled=!parsed;
-    } catch (e) { if(request===version) error.textContent=e instanceof Error ? e.message : tr('Notendatei konnte nicht gelesen werden.'); }
+    } catch (e) { if(request===version) error.textContent=e instanceof Error ? e.message : tr('Could not read score.'); }
   };
   $('cancelEntry').onclick=()=>dialog.close();
   form.onsubmit=async event=>{
     event.preventDefault();
     const info={title:fields.title.value.trim(),artist:fields.artist.value.trim(),updated:Date.now()};
-    if(!info.title) {error.textContent=tr('Bitte einen Titel eingeben.');return;}
+    if(!info.title) {error.textContent=tr('Please enter a title.');return;}
     const link=video.value.trim(), id=videoId(link), recording=audio.files?.[0];
-    if(link && (!id || recording)) {error.textContent=tr('Bitte eine Aufnahme oder einen gültigen YouTube-Link auswählen.');return;}
+    if(link && (!id || recording)) {error.textContent=tr('Please select a recording or a valid YouTube link.');return;}
     save.disabled=true;
     const edit=existing;
     const request=version;
@@ -89,7 +89,7 @@ export function mountSongForm(done:(song:Song, file:File, audio:File|undefined, 
       if(request!==version || !dialog.open) return;
       dialog.close();
       await done(entry,file,sound,!!edit);
-    } catch { error.textContent=tr('Speichern fehlgeschlagen. Bitte Browserspeicher prüfen.'); }
+    } catch { error.textContent=tr('Save failed. Please check browser memory.'); }
     finally { if(request===version) save.disabled=false; }
   };
   return (song?:Song)=>{
@@ -101,8 +101,8 @@ export function mountSongForm(done:(song:Song, file:File, audio:File|undefined, 
     dirty.clear();
     error.textContent='';
     $('songFiles').hidden=!!song;
-    $('songHeading').textContent=song?tr('Song bearbeiten'):tr('Song hinzufügen');
-    save.textContent=song?tr('Speichern'):tr('Speichern & öffnen');
+    $('songHeading').textContent=song?tr('Edit song'):tr('Add song');
+    save.textContent=song?tr('Save'):tr('Save & open');
     save.disabled=!song;
     if(song) {
       const info=songInfo(song);

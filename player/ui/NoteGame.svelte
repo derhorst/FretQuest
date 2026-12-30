@@ -31,7 +31,7 @@
   let marks=$state<Record<string,'wrong'|'correct'|'hint'>>({});
   let message=$state(''), kind=$state(''), audio=$state('');
   let errors=0,hinted=false,started:number|undefined,countdown:number|undefined,timer:number|undefined;
-  const stringName=(s:number)=>tr('Saite ')+(board.strings-s)+' ('+stringLabel(open[s],s,board.strings)+')';
+  const stringName=(s:number)=>tr('string ')+(board.strings-s)+' ('+stringLabel(open[s],s,board.strings)+')';
 
   function feedback(value:string,style=''){message=value;kind=style}
   function prepareJudge(){
@@ -41,7 +41,7 @@
     marks={};
     locked=hinted=false;
     errors=0;
-    feedback(timed && started===undefined?tr('Der erste Versuch startet die Minute. Spiele den Ton oder tippe den Bund an.'):listener?tr('Spiele den Ton oder tippe den Bund an.'):tr('Tippe den Bund an oder starte das Mikrofon.'));
+    feedback(timed && started===undefined?tr('The first attempt starts the minute. Play the note or tap the fret.'):listener?tr('Play the note or tap the fret.'):tr('Tap a fret or start the microphone.'));
     prepareJudge();
   }
   function clearTimers(){
@@ -67,7 +67,7 @@
     finished=locked=true;
     clearTimers();
     judge=undefined;
-    if(timed) feedback(tr('Zeit abgelaufen · ')+index+tr(' Aufgaben gelöst'),'success');
+    if(timed) feedback(tr('Time up · ')+index+tr(' challenges solved'),'success');
     newBest=points>best;
     if(newBest){
       best=points;
@@ -99,7 +99,7 @@
     const gain=reward(errors,hinted);
     points+=gain;
     mark(current,'correct');
-    feedback(tr('Richtig! ')+noteName(current.midi,{octave:false})+tr(' · Bund ')+current.fret+' · +'+gain,'success');
+    feedback(tr('Correct! ')+noteName(current.midi,{octave:false})+tr(' · Fret ')+current.fret+' · +'+gain,'success');
     if(!timed && index+1===ROUND_SIZE) return finish();
     timer=window.setTimeout(()=>{
       if(index+1===deck.length) deck=[...deck,...makeDeck(open,low,high,pool,current)];
@@ -116,13 +116,13 @@
     if(locked) return;
     if(spot.string===current.string && spot.fret===current.fret) return hit();
     mark(spot,'wrong');
-    miss(noteName(spot.midi,{octave:false})+(spot.string!==current.string?tr(' · Achte auf die markierte Saite.'):tr(' · Versuche einen anderen Bund.')));
+    miss(noteName(spot.midi,{octave:false})+(spot.string!==current.string?tr(' · Check the highlighted string.'):tr(' · Try a different fret.')));
   }
   function hint(){
     if(!acceptAttempt()) return;
     hinted=true;
     mark(current,'hint');
-    feedback(noteName(current.midi,{octave:false})+tr(' liegt auf Bund ')+current.fret+tr('. Spiele oder tippe die Lösung.'));
+    feedback(noteName(current.midi,{octave:false})+tr(' is at fret ')+current.fret+tr('. Play or tap the answer.'));
   }
   function nextRound(){
     if(single) pool=String((Number(pool)+1)%12);
@@ -134,10 +134,10 @@
     cancelMicStart();
     listener?.stop();
     listener=judge=undefined;
-    mic.textContent=tr('Mikrofon starten');
+    mic.textContent=tr('Start microphone');
     mic.setAttribute('aria-pressed','false');
     audio='';
-    if(!locked && !hinted) feedback(tr('Tippe den Bund an oder starte das Mikrofon.'));
+    if(!locked && !hinted) feedback(tr('Tap a fret or start the microphone.'));
   }
   async function toggleMic(){
     if(listener) return stopMic();
@@ -149,7 +149,7 @@
       if(listener!==input || !judge || locked) return;
       for(const event of judge.process(frame)){
         if(event.type==='hit') hit();
-        if(event.type==='miss') miss(event.heard.length?tr('Gehört: ')+event.heard.map(n=>noteName(n)).join(' ')+tr('. Versuche es nochmal.'):tr('Kein klarer Ton. Schlage eine Saite einzeln an.'));
+        if(event.type==='miss') miss(event.heard.length?tr('Heard: ')+event.heard.map(n=>noteName(n)).join(' ')+tr('. Try again.'):tr('No clear note. Play one string at a time.'));
       }
     });
     input.on('error',error=>{ audio=error.message; });
@@ -158,13 +158,13 @@
       listener=input;
       input.setFretboard(board);
       prepareJudge();
-      mic.textContent=tr('Mikrofon stoppen');
+      mic.textContent=tr('Stop microphone');
       mic.setAttribute('aria-pressed','true');
-      audio=tr('Mikrofon aktiv · Geprüft werden Ton und Oktave. Die Saite ist akustisch nicht eindeutig.');
-      if(!locked && !hinted) feedback(tr('Spiele den Ton oder tippe den Bund an.'));
+      audio=tr('Microphone active · Checking pitch and octave. The microphone cannot identify the exact string.');
+      if(!locked && !hinted) feedback(tr('Play the note or tap the fret.'));
     } catch {
       input.stop();
-      audio=tr('Mikrofon nicht verfügbar. Prüfe die Browserfreigabe oder spiele per Klick weiter.');
+      audio=tr('Microphone unavailable. Check your browser permissions or tap to play.');
     } finally { mic.disabled=false; }
   }
   reset();
@@ -175,66 +175,66 @@
 </script>
 
 <nav>
-  <a href="./">{tr('← Hauptmenü')}</a>
-  <strong>{tr('Noten finden')}</strong>
-  <button id="mic" bind:this={mic} onclick={toggleMic}>{tr('Mikrofon starten')}</button>
+  <a href="./">{tr('← Main menu')}</a>
+  <strong>{tr('Find notes')}</strong>
+  <button id="mic" bind:this={mic} onclick={toggleMic}>{tr('Start microphone')}</button>
 </nav>
 <main>
   <div class="options">
-    <label>{tr('Runde')}
+    <label>{tr('Round')}
       <select id="duration" value={duration} onchange={e=>{duration=e.currentTarget.value;reset()}}>
-        <option value="minute">{tr('1 Minute')}</option>
-        <option value="ten">{tr('10 Aufgaben · ohne Zeitlimit')}</option>
+        <option value="minute">{tr('1 minute')}</option>
+        <option value="ten">{tr('10 challenges · no time limit')}</option>
       </select>
     </label>
-    <label>{tr('Töne')}
+    <label>{tr('Notes')}
       <select id="pool" value={pool} onchange={e=>{pool=e.currentTarget.value;reset()}}>
-        <option value="natural">{tr('Stammtöne')}</option>
-        <option value="all">{tr('Alle Töne')}</option>
-        {#each Array(12) as _,i}<option value={String(i)}>{tr('Nur ')}{label(i)}</option>{/each}
+        <option value="natural">{tr('Natural notes')}</option>
+        <option value="all">{tr('All notes')}</option>
+        {#each Array(12) as _,i}<option value={String(i)}>{tr('Only ')}{label(i)}</option>{/each}
       </select>
     </label>
-    <label>{tr('Bundbereich')}
+    <label>{tr('Fret range')}
       <select id="range" disabled={single} value={range} onchange={e=>{selectedRange=e.currentTarget.value;reset()}}>
         {#each ranges as r}<option value={r}>{r.replace('-','–')}</option>{/each}
       </select>
     </label>
-    <label>{tr('Stimmung')}
+    <label>{tr('Tuning')}
       <select id="tuning" value={tuning} onchange={e=>{tuning=e.currentTarget.value as TuningName;reset()}}>
         <option value="standard">Standard</option><option value="dropD">Drop D</option>
-        <option value="halfStepDown">{tr('Halbton tiefer')}</option>
+        <option value="halfStepDown">{tr('Half step down')}</option>
         <option value="dadgad">DADGAD</option><option value="openG">Open G</option>
       </select>
     </label>
-    <button id="reset" onclick={reset}>{tr('Neue Runde')}</button>
+    <button id="reset" onclick={reset}>{tr('New round')}</button>
   </div>
   <section class="quest">
     <div aria-live="polite">
-      <div id="number">{timed?solved+tr(' gelöst'):finished?tr('10 / 10 gelöst'):tr('Aufgabe ')+(index+1)+' / '+ROUND_SIZE}{saveFailed?tr(' · Speichern nicht möglich'):''}</div>
-      <h1 id="question">{finished?(newBest?tr('Neuer Rekord!'):tr('Runde geschafft!')):label(current.midi)}</h1>
-      <div id="position">{finished?points+(timed?tr(' Punkte in 60 Sekunden'):tr(' von 1.000 Punkten')):stringName(current.string)+tr(' · Bund ')+range.replace('-','–')}</div>
-      <div id="upcoming">{finished?'':next?tr('Danach ')+label(next.midi)+' · '+stringName(next.string):timed?'':tr('Letzte Aufgabe')}</div>
+      <div id="number">{timed?solved+tr(' solved'):finished?tr('10 / 10 solved'):tr('Challenge ')+(index+1)+' / '+ROUND_SIZE}{saveFailed?tr(' · Could not save'):''}</div>
+      <h1 id="question">{finished?(newBest?tr('New record!'):tr('Round complete!')):label(current.midi)}</h1>
+      <div id="position">{finished?points+(timed?tr(' points in 60 seconds'):tr(' of 1,000 points')):stringName(current.string)+tr(' · Fret ')+range.replace('-','–')}</div>
+      <div id="upcoming">{finished?'':next?tr('Up next ')+label(next.midi)+' · '+stringName(next.string):timed?'':tr('Last challenge')}</div>
     </div>
-    <strong id="clock" hidden={!timed} class={{urgent:left<=10}} role="timer" aria-label={tr('Restzeit')}>{left===60?'1:00':'0:'+String(left).padStart(2,'0')}</strong>
-    <div class="points"><strong id="points">{points}{tr(' Punkte')}</strong><div id="best">{tr('Rekord · ')}{best||'–'}</div></div>
+    <strong id="clock" hidden={!timed} class={{urgent:left<=10}} role="timer" aria-label={tr('Time left')}>{left===60?'1:00':'0:'+String(left).padStart(2,'0')}</strong>
+    <div class="points"><strong id="points">{points}{tr(' Points')}</strong><div id="best">{tr('Record · ')}{best||'–'}</div></div>
   </section>
-  <progress max={timed?60:ROUND_SIZE} value={timed?left:solved} aria-label={timed?tr('Verbleibende Sekunden'):tr('Gelöste Aufgaben')}></progress>
+  <progress max={timed?60:ROUND_SIZE} value={timed?left:solved} aria-label={timed?tr('Seconds remaining'):tr('Solved')}></progress>
   <div id="scroll" bind:this={scroll}>
     <NoteBoard {open} {low} {high} active={finished?-1:current.string} {marks} {choose}/>
   </div>
   <div class="actions">
     <span id="feedback" role="status" class={kind}>{message}</span>
-    <button id="hint" hidden={locked} onclick={hint}>{tr('Lösung zeigen')}</button>
+    <button id="hint" hidden={locked} onclick={hint}>{tr('Show answer')}</button>
     <div class="finishButtons" id="roundActions" hidden={!finished}>
-      <button id="again" onclick={reset}>{tr('Wiederholen')}</button>
-      <button id="advance" bind:this={advance} onclick={nextRound}>{tr('Weiter')}</button>
+      <button id="again" onclick={reset}>{tr('Repeat')}</button>
+      <button id="advance" bind:this={advance} onclick={nextRound}>{tr('Next')}</button>
     </div>
   </div>
   <p id="audio" role="status">{audio}</p>
-    <details><summary>{tr('So geht’s')}</summary>
-      <p>{tr('Die dünnste Saite liegt oben. Finde den gesuchten Ton auf der markierten Saite. B entspricht dem deutschen H. Für Übungen mit einem einzelnen Ton stehen alle zwölf Bünde zur Verfügung.')}</p>
-      <p>{tr('Spiele nach dem Einschalten des Mikrofons einen einzelnen Ton oder tippe die Position an. Das Mikrofon prüft die Tonhöhe inklusive Oktave. Gleich klingende Griffe auf anderen Saiten kann es nicht unterscheiden.')}</p>
-      <p>{tr('In der Minutenrunde startet die Uhr beim ersten Versuch oder beim Anzeigen der Lösung. Löse möglichst viele Aufgaben in 60 Sekunden. Die Runde mit zehn Aufgaben hat kein Zeitlimit und einen eigenen Rekord.')}</p>
-      <p>{tr('Ein Treffer bringt 100 Punkte. Jeder Fehlversuch kostet 25 Punkte dieser Aufgabe. Mit eingeblendeter Lösung gibt es dafür keine Punkte. Änderungen der Auswahl starten eine neue Runde.')}</p>
+    <details><summary>{tr('How to play')}</summary>
+      <p>{tr('The thinnest string is at the top. Find the requested note on the highlighted string. Single-note exercises use all twelve frets.')}</p>
+      <p>{tr('Play a single note with the microphone on, or tap a fret. The microphone checks pitch and octave. It cannot tell which string produced the same pitch.')}</p>
+      <p>{tr('The timer starts when you try a note or reveal the answer. Solve as many challenges as you can in 60 seconds. The ten-note round has no time limit and a separate high score.')}</p>
+      <p>{tr('Each correct note earns 100 points. Each mistake costs 25 points for that note. Revealing the answer earns zero. Changing the settings starts a new round.')}</p>
     </details>
 </main>

@@ -25,7 +25,7 @@ export async function watchBuild(allowed){
     const before=inputs();
     if(before===last) return;
     last=before;
-    console.log('LAN-Build startet …');
+    console.log('Starting LAN build…');
     // Never snapshot dist/ while a test or Pages build is rewriting its files.
     const cwd=mkdtempSync(join(tmpdir(),'guitar-lan-build-'));
     const next=new Map();
@@ -38,23 +38,23 @@ export async function watchBuild(allowed){
           const path=dir+'/'+entry;
           if(!allowed.some(re=>re.test(path))) continue;
           const bytes=readFileSync(join(cwd,path));
-          if(!bytes.length) throw Error('Leere Datei: '+path);
+          if(!bytes.length) throw Error('Empty file: '+path);
           next.set(path,bytes);
         }
       }
       for(const path of ['player/practice.html','player/dist/home.js','player/dist/language.js','player/dist/learn.js','player/dist/main.js','player/dist/scales.js','dist/index.js']){
-        if(!next.has(path)) throw Error('Fehlende Datei: '+path);
+        if(!next.has(path)) throw Error('Missing file: '+path);
       }
     } finally {
       rmSync(cwd,{recursive:true,force:true});
     }
     if(before!==inputs()) return;
     active=next;
-    console.log('LAN aktualisiert',new Date().toISOString(),active.size,'Dateien');
+    console.log('LAN updated',new Date().toISOString(),active.size,'files');
   }
   async function poll(){
     try { await update(); }
-    catch(error){ console.error('Letzter erfolgreicher LAN-Build bleibt aktiv.',error.stdout||error.message); }
+    catch(error){ console.error('Keeping the last successful LAN build.',error.stdout||error.message); }
     setTimeout(poll,1000).unref();
   }
   while(!active) await update();

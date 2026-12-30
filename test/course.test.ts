@@ -96,7 +96,7 @@ test('all lessons appear exactly once in the seven grades and retain their topic
   assert.equal(grades.length,7);
   assert.equal(ordered.length,course.length);
   assert.deepEqual(new Set(ordered),new Set(course));
-  assert.deepEqual(findLessons(ordered,'jazz tonarten').map(l=>l.id),['jazz3']);
+  assert.deepEqual(findLessons(ordered,'jazz keys').map(l=>l.id),['jazz3']);
   assert.ok(findLessons(ordered,'caged').some(l=>l.id==='caged3'));
 });
 test('new grips have the expected pitch classes',()=>{
@@ -147,14 +147,14 @@ test('recognition exercises keep examples aligned with playable steps and offer 
   }
 });
 test('interval direction and size match the audio pitches',()=>{
-  const sizes:Record<string,number>={'Kleine Terz':3,'Große Terz':4,Quarte:5,Quinte:7,Oktave:12};
+  const sizes:Record<string,number>={'Minor third':3,'Major third':4,'Perfect fourth':5,'Perfect fifth':7,Octave:12};
   for(const i of [0,3])for(const q of drills[i].options){
     const [a,b]=q.steps.map(s=>courseTarget(s,board).notes[0]);
     assert.equal(b-a,(i===0?1:-1)*sizes[q.answer]);
   }
 });
 
-test('Weiter follows the current lesson order and filters after awarding progress',()=>{
+test('Next follows the current lesson order and filters after awarding progress',()=>{
   const [a,b,c]=ordered;
   assert.equal(nextLesson({...a},false,'',false,{}),b);
   assert.equal(nextLesson(a,false,'',true,{[a.id]:3,[b.id]:1}),c);

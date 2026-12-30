@@ -26,7 +26,7 @@ async function analyze(id:string, file:Blob) {
       }).catch(()=>null);
       if(cached?.audio instanceof Float32Array && cached.flux instanceof Float32Array) return cached;
     }
-    self.postMessage({status:tr('Tonhöhen und Anschläge analysieren …')});
+    self.postMessage({status:tr('Analyzing pitches and attacks…')});
     const response=await fetch(new URL('./spectrum.wasm',import.meta.url));
     const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());
     const pcm=new Float32Array(await file.arrayBuffer());
@@ -48,15 +48,15 @@ async function analyze(id:string, file:Blob) {
 self.onmessage=async({data}:MessageEvent<RequestData & {pcm:Blob}>)=>{
   try {
     const {audio,flux}=await analyze(data.id,data.pcm);
-    self.postMessage({status:tr('Takte abgleichen …')});
+    self.postMessage({status:tr('Matching bars…')});
     const timeline=estimateTimeline(data);
     const anchors=align(timeline,audio);
     refineAttacks(timeline,anchors,flux);
-    self.postMessage({status:tr('Akkordfolge und Anschläge abgleichen …')});
+    self.postMessage({status:tr('Matching chords and strums…')});
     const adjusted=(refineChords(timeline,anchors,audio,flux)??0)+refineSheetPulse(timeline,anchors,flux);
     refineEdges(timeline,anchors,audio,flux);
     self.postMessage({anchors,adjusted});
   } catch(e) {
-    self.postMessage({error:e instanceof Error ? e.message : tr('Analyse fehlgeschlagen.')});
+    self.postMessage({error:e instanceof Error ? e.message : tr('Analysis failed.')});
   }
 };

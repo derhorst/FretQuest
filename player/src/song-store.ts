@@ -40,7 +40,7 @@ async function localListSongs() {
 
 // Metadata and files commit together. Reusing the content ID avoids duplicating large recordings.
 async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo = false) {
-  if (song.backing?.kind === 'local' && !audio) throw new Error(tr('Aufnahme fehlt'));
+  if (song.backing?.kind === 'local' && !audio) throw new Error(tr('Missing recording'));
   const tx = (await database()).transaction(['songs','files'], 'readwrite');
   const files = tx.objectStore('files');
   const songs = tx.objectStore('songs');
@@ -72,7 +72,7 @@ async function localReadSong(song: Song) {
   const requests = fileKeys(song).map(id => tx.objectStore('files').get(id));
   await complete(tx);
   const files = requests.map(request => request.result as File);
-  if (files.some(file => !file)) throw new Error(tr('Datei fehlt'));
+  if (files.some(file => !file)) throw new Error(tr('File missing'));
   return files;
 }
 

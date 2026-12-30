@@ -59,7 +59,7 @@ function addTab(score:alphaTab.model.Score){
     staff.capo=0;
     staff.showTablature=true;
     for(const [note,pos] of assignments) Object.assign(note,pos);
-    track.name=(track.name||tr('Melodie'))+tr(' · Auto-Tab');
+    track.name=(track.name||tr('Melody'))+tr(' · Auto tab');
   }
 }
 
@@ -68,7 +68,7 @@ type Part={name:string;hits:Map<number,Hit[]>};
 function midiTex(bytes:Uint8Array){
   const {header,tracks}=parseMidi(bytes);
   const ppq=header.ticksPerBeat;
-  if(!ppq || header.format>1) throw Error(tr('MIDI benötigt Format 0 oder 1 mit musikalischer Zeitbasis.'));
+  if(!ppq || header.format>1) throw Error(tr('MIDI requires format 0 or 1 with a musical time basis.'));
   const parts:Part[]=[];
   const meters=new Map<number,[number,number]>([[0,[4,4]]]);
   const tempos=new Map<number,number>([[0,120]]);
@@ -80,7 +80,7 @@ function midiTex(bytes:Uint8Array){
     for(const event of track){
       tick+=event.deltaTime;
       const at=Math.round(tick*4/ppq);
-      if(at<0 || at>100000) throw Error(tr('MIDI-Datei zu lang.'));
+      if(at<0 || at>100000) throw Error(tr('MIDI file too long.'));
       if(event.type==='trackName') name=event.text.replace(/[^\p{L}\p{N} _.-]/gu,'').trim();
       if(event.type==='timeSignature') meters.set(at,[event.numerator,event.denominator]);
       if(event.type==='setTempo' && event.microsecondsPerBeat>0) tempos.set(at,Math.round(60000000/event.microsecondsPerBeat));
@@ -91,7 +91,7 @@ function midiTex(bytes:Uint8Array){
       if(event.type!=='noteOn' || !event.velocity) continue;
       let part=channels.get(event.channel);
       if(!part){
-        part={name:(name||'MIDI')+tr(' · Kanal ')+(event.channel+1),hits:new Map()};
+        part={name:(name||'MIDI')+tr(' · Channel ')+(event.channel+1),hits:new Map()};
         channels.set(event.channel,part);
         parts.push(part);
       }
@@ -103,7 +103,7 @@ function midiTex(bytes:Uint8Array){
       end=Math.max(end,at+1);
     }
   }
-  if(end*parts.length>1000000) throw Error(tr('MIDI-Datei zu umfangreich.'));
+  if(end*parts.length>1000000) throw Error(tr('MIDI file too large.'));
   const output:string[]=[];
   for(const part of parts){
     const notes=new Map<number,{text:string;end:number}>();
@@ -122,7 +122,7 @@ function midiTex(bytes:Uint8Array){
       const meter=meters.get(start);
       if(meter){
         length=meter[0]*16/meter[1];
-        if(!Number.isInteger(length)||length<1||length>128) throw Error(tr('MIDI-Taktart nicht unterstützt.'));
+        if(!Number.isInteger(length)||length<1||length>128) throw Error(tr('Unsupported MIDI time signature.'));
         tokens.push('\\ts '+meter.join(' '));
       }
       if(start && tempos.has(start) && !output.length) tokens.push('\\tempo '+tempos.get(start));
@@ -139,7 +139,7 @@ function midiTex(bytes:Uint8Array){
     }
     output.push(tokens.join(' '));
   }
-  if(!output.length) throw Error(tr('Keine vollständige MIDI-Spur im Gitarrenumfang gefunden.'));
+  if(!output.length) throw Error(tr('No complete MIDI track found in the guitar range.'));
   return '\\tempo '+tempos.get(0)+'\n'+output.join('\n');
 }
 
@@ -154,7 +154,7 @@ export function importScore(bytes:Uint8Array,settings=new alphaTab.Settings()){
 
 export async function importSong(bytes:Uint8Array,settings=new alphaTab.Settings(),name=''){
   if(textFiles.test(name)){
-    if(bytes.length>2000000) throw Error(tr('Textdatei zu groß.'));
+    if(bytes.length>2000000) throw Error(tr('Text file too large.'));
     const decoded=new TextDecoder().decode(bytes);
     return textScore(decoded.includes('\uFFFD')?new TextDecoder('windows-1252').decode(bytes):decoded,settings);
   }

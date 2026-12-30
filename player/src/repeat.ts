@@ -60,13 +60,13 @@ export function makePracticeVersion(original:TimeMap,sections:Section[]):Practic
     const available=end-first-missing;
     if(![first,end,missing].every(Number.isInteger) || first<previousEnd || end>=bars.length ||
        available<1 || missing<1 || times[first]<0 || times[end]>original.duration)
-      throw Error(tr('Bitte einen gültigen Abschnitt mit mindestens einem vorhandenen Takt wählen.'));
+      throw Error(tr('Please select a valid section with at least one existing bar.'));
     if(original.anchors.some(a=>a.bar>first && a.bar<end && a.confidence===undefined))
-      throw Error(tr('Der Abschnitt enthält feste Marken. Bitte die Grenzen anpassen.'));
+      throw Error(tr('The section contains fixed marks. Please adjust the boundaries.'));
     // Use the longest complete block that can be copied an integral number of times.
     let block=Math.min(available,missing);
     while(block>0 && (missing%block || block%period)) block--;
-    if(!block) throw Error(tr('Keine vollständige Wiederholung gefunden.'));
+    if(!block) throw Error(tr('No complete repetition was found.'));
     const from=times[first];
     const scale=(times[end]-from)/(bars[first+available].time-bars[first].time);
     const sourceTimes=Array.from({length:available+1},(_,i)=>{
@@ -82,7 +82,7 @@ export function makePracticeVersion(original:TimeMap,sections:Section[]):Practic
     });
     const to=sourceTimes[block];
     const span=to-from;
-    if(!(span>.25) || !Number.isFinite(span)) throw Error(tr('Der Wiederholungsabschnitt ist zu kurz.'));
+    if(!(span>.25) || !Number.isFinite(span)) throw Error(tr('The repetition section is too short.'));
     const copies=missing/block;
     for(let k=0;k<copies;k++) replays.push({from,to});
     for(let i=0;i<end-first;i++){

@@ -17,8 +17,8 @@ test('two octaves in all keys and patterns return to the root without duplicatin
   }
 });
 test('single octave directions and final rests',()=>{
-  assert.deepEqual(notes(0,'Dur',1,'up'),[48,50,52,53,55,57,59,60]);
-  assert.deepEqual(notes(9,'Moll-Pentatonik',1,'down'),[57,55,52,50,48,45]);
+  assert.deepEqual(notes(0,'Major',1,'up'),[48,50,52,53,55,57,59,60]);
+  assert.deepEqual(notes(9,'Minor pentatonic',1,'down'),[57,55,52,50,48,45]);
 });
 test('two consecutive perfect rounds increase tempo, mistakes break the streak',()=>{
   const perfect={onTime:15,extra:0};
@@ -55,7 +55,7 @@ test('best BPM survives slower runs and stays separate for each exercise',()=>{
 
 test('repeated scale fragments share both turning points and exclude unused degrees',()=>{
   const read=(direction:string)=>{
-    const tex=scaleTex(0,'Dur',1,direction,60,{first:2,last:4,passes:2});
+    const tex=scaleTex(0,'Major',1,direction,60,{first:2,last:4,passes:2});
     const score=importer.ScoreLoader.loadAlphaTex(tex,new Settings());
     return targetsFor(score,0).map(t=>t.notes[0]);
   };
@@ -69,10 +69,10 @@ test('record matrix recovers the fastest full variant and keeps fragment records
   const storage={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value);}};
   scaleBest(storage,'0-Dur-1-up',72);
   scaleBest(storage,'0-Dur-2-down',85);
-  const part=scaleId(0,'Dur',2,'down',{first:1,last:3,passes:2});
+  const part=scaleId(0,'Major',2,'down',{first:1,last:3,passes:2});
   scaleBest(storage,part,160);
   assert.equal(scaleBest(storage,part),160);
-  assert.deepEqual(bestVariant(storage,0,'Dur'),{bpm:85,octaves:2,direction:'down'});
-  assert.equal(bestVariant(storage,1,'Dur').bpm,0);
+  assert.deepEqual(bestVariant(storage,0,'Major'),{bpm:85,octaves:2,direction:'down'});
+  assert.equal(bestVariant(storage,1,'Major').bpm,0);
   assert.equal(bestVariant(storage,0,'Dorisch').bpm,0);
 });

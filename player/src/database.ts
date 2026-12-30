@@ -17,7 +17,7 @@ export function database() {
         db.onversionchange = () => { db.close(); connection = undefined; };
         resolve(db);
       };
-      request.onblocked = () => reject(Error(tr('Andere Player-Tabs schließen und neu laden.')));
+      request.onblocked = () => reject(Error(tr('Close other player tabs and reload.')));
       request.onerror = () => reject(request.error);
     }).catch(error => { connection = undefined; throw error; });
   }

@@ -4,25 +4,25 @@ import {course,type Lesson} from './course.ts';
 function grade(level:string,title:string,tone:string,goal:string,ids:string){
   const lessons=ids.split(' ').map(id=>{
     const lesson=course.find(l=>l.id===id);
-    if(!lesson)throw Error(tr('Fehlende Lektion ')+id);
+    if(!lesson)throw Error(tr('Missing lesson ')+id);
     return lesson;
   });
   return {level,title,tone,goal,lessons};
 }
 export const grades=[
-  grade(tr('Einstieg'),tr('Erste Klänge'),'#f3f5ff',tr('Orientiere dich auf den Saiten, greife deine ersten Akkorde und wechsle im Puls.'),
+  grade(tr('Beginner'),tr('First sounds'),'#f3f5ff',tr('Learn the strings, play your first chords and change in time.'),
     'start1 start2 neck1 ear1 chord1 sound1 chord2 chord3 open1 sound2 open2 sound4 beat1'),
-  grade(tr('Einstieg'),tr('Begleiten und zupfen'),'#ffdb62',tr('Kombiniere offene Griffe mit Melodien, Wechselschlag und Fingerpicking.'),
+  grade(tr('Beginner'),tr('Strumming and picking'),'#ffdb62',tr('Combine open chords with melodies, alternate picking and fingerpicking.'),
     'neck2 neck3 solo1 ear2 solo2 chord4 sound3 open3 open4 beat2 pick1 scale1 ear3 ear4'),
-  grade(tr('Einstieg'),tr('Selbstständig spielen'),'#ffab65',tr('Verbinde Bass und Melodie und erkunde verschiedene Spielweisen.'),
+  grade(tr('Beginner'),tr('Playing independently'),'#ffab65',tr('Connect bass and melody and explore different ways of playing.'),
     'neck4 gym1 gym2 solo3 solo4 beat3 pick2 rock2 scale2 blues1 ear5 final1'),
-  grade(tr('Aufbau'),tr('Barré und Tonarten'),'#63e9ac',tr('Verschiebe Griffbilder und lerne, wie Dur und Moll aufgebaut sind.'),
+  grade(tr('Intermediate'),tr('Barre chords and keys'),'#63e9ac',tr('Move chord shapes and learn how major and minor chords work.'),
     'rock1 scale3 scale4 scale5 major1 major2 caged1 caged4 ear6'),
-  grade(tr('Aufbau'),tr('Akkorde über den Hals'),'#72bcff',tr('Übe bewegliche Formen und finde zu einem Akkord passende Zieltöne.'),
+  grade(tr('Intermediate'),tr('Chords over the neck'),'#72bcff',tr('Practice movable shapes and find target notes for each chord.'),
     'rock3 caged2 caged3 caged5 caged6 major3 major4 pick3 ear7'),
-  grade(tr('Aufbau'),tr('Improvisation und Blues'),'#c29cff',tr('Erweitere den Tonumfang und verbinde die Dur-Lagen mit Blues-Begleitung.'),
+  grade(tr('Intermediate'),tr('Improvisation and Blues'),'#c29cff',tr('Extend your range and combine major scale positions with blues accompaniment.'),
     'major5 major6 major7 major8 blues2 blues3 ear8'),
-  grade(tr('Fortgeschritten'),tr('Melodie und Harmonie'),'#ff8393',tr('Spiele in Intervallen und Dreiergruppen. Übertrage Akkordfunktionen in eine zweite Tonart.'),
+  grade(tr('Advanced'),tr('Melody and harmony'),'#ff8393',tr('Play at intervals and groups of three. Transfer chord functions to a second key.'),
     'major9 scale6 bridge1 jazz1 jazz2 jazz3')
 ];
 export const ordered=grades.flatMap(g=>g.lessons);

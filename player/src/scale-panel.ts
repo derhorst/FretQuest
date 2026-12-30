@@ -15,7 +15,7 @@ interface Selection {
 }
 
 export function mountScales(load:(selection:Selection)=>void, pause:()=>void) {
-  document.title=tr('FretQuest – Tonleitern');
+  document.title=tr('FretQuest – Scales');
   document.body.classList.add('scales');
   const controls=$('scaleOptions');
   controls.hidden=false;
@@ -57,7 +57,7 @@ export function mountScales(load:(selection:Selection)=>void, pause:()=>void) {
     const exercise=scaleId(Number(root),name,Number(octaves),direction,segment);
     const tex=scaleTex(Number(root),name,Number(octaves),direction,Number(bpm),segment);
     const degrees=segment ? ' · '+segment.first+'–'+segment.last+' × '+segment.passes : '';
-    $('exerciseName').textContent=roots[Number(root)]+' · '+tr(name)+' · '+octaves+tr(' Okt. ')+select('direction').selectedOptions[0].text+degrees;
+    $('exerciseName').textContent=roots[Number(root)]+' · '+tr(name)+' · '+octaves+tr(' oct. ')+select('direction').selectedOptions[0].text+degrees;
     load({exercise,tex,fromGrid});
   };
   function drawGrid(){
@@ -72,7 +72,7 @@ export function mountScales(load:(selection:Selection)=>void, pause:()=>void) {
         refresh(true);
       });
     } catch {
-      $('matrix').textContent=tr('Bestwerte sind in diesem Browser nicht verfügbar.');
+      $('matrix').textContent=tr('Personal bests unavailable in this browser.');
     }
   }
   $('openRecords').onclick=()=>{

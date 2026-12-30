@@ -8,8 +8,8 @@ test('English browser loads the course and can still use the stored major scale 
     const {scales,scaleTex}=await import('../player/src/scales.ts');
     assert.equal(course[0].title,'Your six strings');
     assert.ok(course.find(l=>l.id==='major1')?.steps.length);
-    assert.ok(scales.has('Dur'));
-    assert.match(scaleTex(0,'Dur',1,'both',60),/C · Major/);
+    assert.ok(scales.has('Major'));
+    assert.match(scaleTex(0,'Major',1,'both',60),/C · Major/);
   } finally {
     Reflect.deleteProperty(globalThis,'document');
   }

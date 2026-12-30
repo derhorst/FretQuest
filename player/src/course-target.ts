@@ -16,7 +16,7 @@ export function courseTarget(step:string,board:Fretboard){
     const positions=board.positionsFromShape(form[0]).map(p=>({
       ...p,finger:p.fret?Number(form[1][p.string]):undefined
     }));
-    return {data:caged.has(step)?tr('C-Dur · ')+step.slice(2)+tr('-Form'):step==='Fsmall'?tr('F (klein)'):step,positions,notes:board.notesAt(positions)};
+    return {data:caged.has(step)?tr('C major · ')+tr('{letter} shape').replace('{letter}',step.slice(2)):step==='Fsmall'?tr('F (small)'):step,positions,notes:board.notesAt(positions)};
   }
   if(!/^[1-6]\d{1,2}$/.test(step)) return chordTarget(step,board);
   const positions=[{string:6-Number(step[0]),fret:Number(step.slice(1))}];

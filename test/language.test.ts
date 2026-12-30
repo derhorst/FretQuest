@@ -9,16 +9,16 @@ test('language defaults to English unless German is explicitly saved',()=>{
     assert.equal(readLanguage({getItem:()=>value}), value==='de'?'de':'en');
   }
 });
-test('translations preserve whitespace, names and German source text',()=>{
-  assert.equal(tr(' Einstellungen ','en'),' Settings ');
-  assert.equal(tr('Einstellungen','de'),'Einstellungen');
+test('translations preserve whitespace, names and German translations',()=>{
+  assert.equal(tr(' Settings ','de'),' Einstellungen ');
+  assert.equal(tr('Settings','de'),'Einstellungen');
   assert.equal(tr('Song 123','en'),'Song 123');
-  assert.equal(tr('H','en'),'B');
+  assert.equal(tr('B','de'),'H');
 });
-test('every scale and lesson has an English label without changing record keys',()=>{
-  for(const name of scales.keys()) assert.notEqual(tr(name,'en'),name);
-  assert.equal(scaleId(0,'Dur',1,'both'),'0-Dur-1-both');
+test('every scale and lesson has a German translation without changing record keys',()=>{
+  for(const name of scales.keys()) assert.notEqual(tr(name,'de'),name);
+  assert.equal(scaleId(0,'Major',1,'both'),'0-Dur-1-both');
   for(const lesson of course){
-    assert.notEqual(tr(lesson.tip,'en'),lesson.tip,lesson.id);
+    assert.notEqual(tr(lesson.tip,'de'),lesson.tip,lesson.id);
   }
 });

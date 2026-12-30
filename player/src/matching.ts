@@ -63,8 +63,8 @@ export function match(query:Profile,bars:Bar[],candidate:Candidate):Match|undefi
   map.restore(source.anchors.map(a=>({...a,seconds:a.seconds+offset})));
   const quality=qualityOf(map);
   const exact=sameScore && sameMedia;
-  const reason=exact?tr('Identisches Dateipaar'):similarity<.82?tr('Titel und Dauer ähnlich'):
-    !sameScore?tr('Ähnliche Takt- und Akkordfolge'): tr('Akustischer Fingerabdruck');
+  const reason=exact?tr('Identical file pair'):similarity<.82?tr('Title and duration similar'):
+    !sameScore?tr('Similar rhythm and chord sequence'): tr('Acoustic fingerprint');
   const up=candidate.votes?.up??0,down=candidate.votes?.down??0;
   if(![up,down].every(n=>Number.isSafeInteger(n) && n>=0)) return;
   const trust=(up+2)/(up+down+4);

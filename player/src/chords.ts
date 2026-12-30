@@ -45,7 +45,7 @@ try{
 function updateHistory(){
   const previous=review.value;
   review.replaceChildren(...hardest(history).map(c=>new Option(
-    c.from+' → '+c.to+' · '+c.errors+tr(' Fehler · ')+c.hits+tr(' richtig'),c.from+'/'+c.to)));
+    c.from+' → '+c.to+' · '+c.errors+tr(' Mistakes · ')+c.hits+tr(' correct'),c.from+'/'+c.to)));
   if([...review.options].some(o=>o.value===previous)) review.value=previous;
 }
 function remember(errors:number,hit:boolean){
@@ -55,7 +55,7 @@ function remember(errors:number,hit:boolean){
   if(!entry){entry={from,to,errors:0,hits:0};history.push(entry);}
   entry.errors+=errors;
   if(hit) entry.hits++;
-  try{storeRecord(historyKey,JSON.stringify(history));}catch{$('boost').textContent=tr('Statistik nicht gespeichert');}
+  try{storeRecord(historyKey,JSON.stringify(history));}catch{$('boost').textContent=tr('Statistics not saved');}
 }
 
 let targets:ReturnType<typeof chordTarget>[]=[];
@@ -107,13 +107,13 @@ function tick(){
 function render(){
   const count=Math.max(0,round.hits-1);
   const repeat=mode.value==='single' && round.hits>0;
-  $('chordCue').textContent=repeat?tr('Im Takt erneut anschlagen · ')+(round.hits+1):tr('Jetzt greifen');
+  $('chordCue').textContent=repeat?tr('Strum again on the beat · ')+(round.hits+1):tr('Form this chord');
   $('chordCue').classList.toggle('repeatCue',repeat);
-  $('progress').textContent=(bus?'Test · ':'')+count+(mode.value==='single'?tr(' Treffer'):tr(' Wechsel'));
-  $('points').textContent=(round.timed?round.score+tr(' Punkte'):tr('Endlos'))+tr(' · Serie ')+round.streak;
-  $('best').textContent=round.timed?tr('Rekord · ')+(best || '–'):'';
+  $('progress').textContent=(bus?'Test · ':'')+count+(mode.value==='single'?tr(' Hits'):tr(' Changes'));
+  $('points').textContent=(round.timed?round.score+tr(' Points'):tr('Endless'))+tr(' · Streak ')+round.streak;
+  $('best').textContent=round.timed?tr('Record · ')+(best || '–'):'';
   $('bpm').textContent=round.bpm+' BPM';
-  $('boost').textContent=round.bpm===150?tr('Höchsttempo'):(4-round.streak%4)+tr(' fehlerfrei bis +5 BPM');
+  $('boost').textContent=round.bpm===150?tr('Top tempo'):(4-round.streak%4)+tr(' perfect changes until +5 BPM');
   $('bar').hidden=!round.timed;
   $('roundActions').hidden=!ended;
   $('stage').hidden=ended||!targets.length;
@@ -124,7 +124,7 @@ function render(){
     svg.replaceChildren();
     const {legend,barre}=drawGrip(svg,target.positions,board);
     svg.setAttribute('aria-label',target.data+' · '+legend.join(', '));
-    if(id==='diagram') $('gripText').textContent=(barre?tr('Barré · '):'')+target.data+'\n'+legend.join('\n');
+    if(id==='diagram') $('gripText').textContent=(barre?tr('Barre · '):'')+target.data+'\n'+legend.join('\n');
   }
 }
 function next(previous:string){
@@ -154,7 +154,7 @@ function reset(){
   key=['guitar-detect.chords.v1.minute',mode.value,a,['pair','review'].includes(mode.value)?b:''].join('.');
   try{best=Number(records.getItem(key))||0;}catch{best=0;}
   judge=listener && a?new WaitModePractice(strictMatcher(listener),targets):undefined;
-  feedback(!a?'':listener?tr('Spiele ')+a+tr(' zum Start.'):tr('Starte das Mikrofon. Der erste richtige Griff startet die Runde.'));
+  feedback(!a?'':listener?tr('Play the chord ')+a+tr(' to start.'):tr('Start the microphone. Your first correct chord starts the round.'));
   render();
   tick();
 }
@@ -163,14 +163,14 @@ function finish(){
   silence();
   ended=true;
   judge=undefined;
-  let result=tr('Zeit abgelaufen · ')+round.score+tr(' Punkte · ')+round.errors+tr(' Fehler');
-  if(round.hits>1 && mode.value!=="single") result+=" · Ø "+((lastChange-round.start!)/1000/(round.hits-1)).toFixed(2).replace(".",",")+tr(" s pro Wechsel");
+  let result=tr('Time up · ')+round.score+tr(' Points · ')+round.errors+tr(' Mistakes');
+  if(round.hits>1 && mode.value!=="single") result+=" · Ø "+((lastChange-round.start!)/1000/(round.hits-1)).toFixed(2).replace(".",",")+tr(" s per change");
   if(!bus && round.timed && round.score>best){
     try{
       storeRecord(key,String(round.score));
       best=round.score;
-      result+=tr(' · Neuer Rekord!');
-    }catch{result+=tr(' · Speichern nicht möglich');}
+      result+=tr(' · New record!');
+    }catch{result+=tr(' · Could not save');}
   }
   feedback(result,'hit');
   render();
@@ -186,8 +186,8 @@ function processFrame(frame:Frame){
       remember(1,false);
       const task=targets[0];
       const missing=task.positions.filter((_,i)=>event.missing.includes(task.notes[i]));
-      const help=missing.map(p=>tr('Saite ')+(board.strings-p.string)+' ('+stringLabel(board.midiAt(p.string,p.fret),p.string,board.strings,p.fret)+')');
-      feedback(task.data+tr(' nochmal · ')+(help.length?tr('Prüfe ')+help.join(', '):tr('Dämpfe die übrigen Saiten ab.')),'miss');
+      const help=missing.map(p=>tr('string ')+(board.strings-p.string)+' ('+stringLabel(board.midiAt(p.string,p.fret),p.string,board.strings,p.fret)+')');
+      feedback(task.data+tr(' again · ')+(help.length?tr('Check ')+help.join(', '):tr('Mute the other strings.')),'miss');
     }else if(event.type==='hit'){
       const hit=round.hit(performance.now(),event.attempts);
       if(!hit){tick();return;}
@@ -202,7 +202,7 @@ function processFrame(frame:Frame){
         timer=window.setInterval(tick,20);
         tick();
       }
-      feedback(previousName+tr(' richtig! ')+(round.hits===1?tr('Los geht’s!'):round.timed?'+'+hit.gain:''),'hit');
+      feedback(previousName+tr(' correct! ')+(round.hits===1?tr('Let’s go!'):round.timed?'+'+hit.gain:''),'hit');
     }
     render();
   }
@@ -219,9 +219,9 @@ function stop(){
   void context?.close();
   context=undefined;
   bus=undefined;
-  mic.textContent=tr('Mikrofon starten');
+  mic.textContent=tr('Start microphone');
   mic.setAttribute('aria-pressed','false');
-  demo.textContent=tr('Testsignal starten');
+  demo.textContent=tr('Start test signal');
   $('right').hidden=$('wrong').hidden=true;
 }
 
@@ -233,7 +233,7 @@ async function start(test:boolean){
   }
   stop();
   mic.disabled=demo.disabled=test;
-  feedback(tr('Eingang wird vorbereitet …'));
+  feedback(tr('Preparing input…'));
   try {
     if(test){
       context=new AudioContext();
@@ -246,15 +246,15 @@ async function start(test:boolean){
     if(test) await input.start();
     else if(!await openMic(input,mic)) return;
     listener=input;
-    mic.textContent=test?tr('Mikrofon starten'):tr('Mikrofon stoppen');
+    mic.textContent=test?tr('Start microphone'):tr('Stop microphone');
     mic.setAttribute('aria-pressed',String(!test));
-    demo.textContent=test?tr('Testsignal beenden'):tr('Testsignal starten');
+    demo.textContent=test?tr('Stop test signal'):tr('Start test signal');
     $('right').hidden=$('wrong').hidden=!test;
     reset();
   } catch {
     stop();
     reset();
-    feedback(test?tr('Testsignal konnte nicht starten.'):tr('Kein Mikrofonzugriff. Bitte prüfe die Browserfreigabe.'),'miss');
+    feedback(test?tr('Could not start the test signal.'):tr('Microphone unavailable. Check your browser permissions.'),'miss');
   } finally { mic.disabled=demo.disabled=false; }
 }
 
@@ -273,7 +273,7 @@ for(const input of [duration,review,first,second]) input.onchange=reset;
 $('click').onclick=()=>{
   audible=!audible;
   $('click').setAttribute('aria-pressed',String(audible));
-  $('click').textContent=audible?tr('Metronom an'):tr('Metronom aus');
+  $('click').textContent=audible?tr('Metronome on'):tr('Metronome off');
 };
 $('again').onclick=$('reset').onclick=reset;
 mic.onclick=()=>void start(false);

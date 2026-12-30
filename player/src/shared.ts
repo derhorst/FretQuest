@@ -26,7 +26,7 @@ function warn(){
   if(document.getElementById('dbNotice')) return;
   const note=document.createElement('div');
   note.id='dbNotice';
-  note.textContent=tr('Lokale Datenbank nicht verfügbar. Bitte andere Player-Tabs schließen und neu laden.');
+  note.textContent=tr('Local database not available. Please close and reload other player tabs.');
   document.body.prepend(note);
 }
 export async function initRecords(source:RecordProvider=local){

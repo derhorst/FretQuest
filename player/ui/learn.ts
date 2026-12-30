@@ -32,12 +32,12 @@ let earPaused=false;
 function setEarPaused(paused:boolean){
   earPaused=paused;
   $('pauseNote').hidden=!paused;
-  $('pauseEar').textContent=paused?tr('Wertung fortsetzen'):tr('Wertung pausieren');
+  $('pauseEar').textContent=paused?tr('Resume scoring'):tr('Pause scoring');
   $('pauseEar').classList.toggle('primary',paused);
   $('board').inert=$('check').inert=paused;
   if(!playingPitch && !waitingForPitch && lesson.id.startsWith('ear')){
     const feedback=$(quiz.length?'quizFeedback':'feedback');
-    feedback.textContent=paused?'':tr('Jetzt nachspielen');
+    feedback.textContent=paused?'':tr('Play it back now');
   }
   listen();
 }
@@ -57,12 +57,12 @@ function quizView(){
   $('quiz').hidden=!q;
   $('performance').hidden=!!q&&!recognized;
   if(!q)return;
-  $('question').textContent=tr('Aufgabe ')+(which+1)+' / '+quiz.length+' · '+(recognized?tr('Nachspielen'):tr('Erkennen'));
+  $('question').textContent=tr('Challenge ')+(which+1)+' / '+quiz.length+' · '+(recognized?tr('Play back'):tr('Identify'));
   $('ask').textContent=recognized?q.answer:q.prompt;
   $('answers').replaceChildren();
   $('quizFeedback').textContent='';
   slow.hidden=q.steps.length===1;
-  quizPlay.textContent=recognized?tr('Noch einmal hören'):tr('Anhören');
+  quizPlay.textContent=recognized?tr('Listen again'):tr('Listen');
   if(recognized)return;
   waitingForPitch=true;judge=undefined;
   for(const name of q.choices){
@@ -70,13 +70,13 @@ function quizView(){
       if(playingPitch||recognized||!active||q!==quiz[which])return;
       if(name!==q.answer){
         wrongAnswers++;errors++;option.disabled=true;
-        $('quizFeedback').textContent=tr('Noch nicht richtig. Hör noch einmal hin.');
+        $('quizFeedback').textContent=tr('Not quite. Listen again.');
         updateCounter();
         return;
       }
       if(!wrongAnswers)firstTry++;
       recognized=true;waitingForPitch=false;
-      $('feedback').textContent=tr('Richtig erkannt! Jetzt nachspielen.');
+      $('feedback').textContent=tr('Correct! Now play it back.');
       show();listen();
     });
     option.disabled=true;
@@ -89,7 +89,7 @@ async function replay(slower:boolean,automatic=false){
   const controller=playback=new AbortController();
   playingPitch=true;judge=undefined;
   hear.disabled=quizPlay.disabled=slow.disabled=true;
-  feedback.textContent=tr('Zuhören …');
+  feedback.textContent=tr('Listening…');
   try{
     const steps=q?.steps??[lesson.steps[index]];
     const pause=automatic && (roundIndex>0 || index>0) ? .45 : 0;
@@ -97,17 +97,17 @@ async function replay(slower:boolean,automatic=false){
     if(controller.signal.aborted)return;
     (q?quizPlay:hear).title=sound??'';
     if(q){
-      if(!recognized&&quizPlay.textContent===tr('Anhören')){
+      if(!recognized&&quizPlay.textContent===tr('Listen')){
         for(const b of $('answers').querySelectorAll('button'))b.disabled=false;
       }
-      quizPlay.textContent=tr('Noch einmal hören');
+      quizPlay.textContent=tr('Listen again');
     }else{
       waitingForPitch=false;
-      hear.textContent=tr('Noch einmal hören');
+      hear.textContent=tr('Listen again');
     }
-    feedback.textContent=q&&!recognized?tr('Wähle die passende Antwort.'):earPaused?'':tr('Jetzt nachspielen');
+    feedback.textContent=q&&!recognized?tr('Choose the matching answer.'):earPaused?'':tr('Play it back now');
   }catch{
-    if(!controller.signal.aborted)feedback.textContent=tr('Wiedergabe blockiert. Tippe auf „')+(q?quizPlay:hear).textContent+'“.';
+    if(!controller.signal.aborted)feedback.textContent=tr('Playback blocked. Tap “')+(q?quizPlay:hear).textContent+'“.';
   }finally{
     if(playback===controller){
       playback=undefined;
@@ -137,8 +137,8 @@ function selectRound(i:number){
   recognized=false;
 }
 function updateCounter(){
-  const prefix=rounds.length>1?tr('Runde ')+(roundIndex+1)+' / '+rounds.length+' · ':'';
-  $('counter').textContent=prefix+(index+1)+' / '+lesson.steps.length+' · '+errors+tr(' Fehler');
+  const prefix=rounds.length>1?tr('Round ')+(roundIndex+1)+' / '+rounds.length+' · ':'';
+  $('counter').textContent=prefix+(index+1)+' / '+lesson.steps.length+' · '+errors+tr(' Mistakes');
 }
 let returnY=0;
 const courseMap=mount(CourseMap,{target:$('map'),props:{start}});
@@ -177,7 +177,7 @@ function overview(){
   markPattern($('scalePattern'));
   active=false;judge=undefined;
   $('play').hidden=true;$('overview').hidden=false;
-  $('begin').textContent=index?tr('Weiter üben →'):tr('Übung starten →');
+  $('begin').textContent=index?tr('Keep practicing →'):tr('Start exercise →');
   window.scrollTo(0,0);
 }
 $('reviewPattern').onclick=overview;
@@ -201,7 +201,7 @@ function start(l:Lesson,repeat=false){
   index=errors=hints=0;byHand=false;active=true;
   $('map').hidden=$('result').hidden=true;
   $('game').hidden=$('play').hidden=false;
-  $('path').textContent=tr('Stufe ')+(grades.findIndex(g=>g.lessons.some(x=>x.id===l.id))+1)+' · '+l.path+' · '+courseMap.lengthText(l);
+  $('path').textContent=tr('Level ')+(grades.findIndex(g=>g.lessons.some(x=>x.id===l.id))+1)+' · '+l.path+' · '+courseMap.lengthText(l);
   $('title').textContent=l.title;$('tip').textContent=l.tip;
   $('feedback').textContent='';
   $('strike').textContent=$('strike').className='';
@@ -225,11 +225,11 @@ function updatePrompt(){
   const repeated=step===previous && !lesson.recall && !quiz.length && !isLegato(lesson,index);
   const prompt=$('prompt');
   prompt.classList.toggle('repeatCue',repeated);
-  prompt.textContent=earPaused?tr('Frei ausprobieren'):repeated
-    ? (touch.open?($('check').hidden?tr('Noch einmal auswählen'):tr('Noch einmal bestätigen')):tr('Jetzt erneut anschlagen'))
-    : (touch.open?tr('Jetzt auswählen'):tr('Jetzt spielen'));
-  if(repeated && touch.open && !$('check').hidden) $('check').textContent=step+tr(' erneut bestätigen');
-  else $('check').textContent=tr('Griff prüfen');
+  prompt.textContent=earPaused?tr('Try it out'):repeated
+    ? (touch.open?($('check').hidden?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
+    : (touch.open?tr('Choose now'):tr('Play now'));
+  if(repeated && touch.open && !$('check').hidden) $('check').textContent=step+tr(' confirm again');
+  else $('check').textContent=tr('Check fingering');
 }
 function listen(){
   judge=undefined;
@@ -259,7 +259,7 @@ function show(keepGrip=false){
   };
   const label=labelFor(t);
   $('target').textContent=label;
-  $('where').textContent=single?tr('Saite ')+(6-p.string)+(lesson.recall?'':p.fret?tr(' · Bund ')+p.fret:tr(' · leer')):tr('Alle mit ○ oder Finger markierten Saiten anschlagen');
+  $('where').textContent=single?tr('string ')+(6-p.string)+(lesson.recall?'':p.fret?tr(' · Fret ')+p.fret:tr(' · open')):tr('Strum all strings marked with ○ or a finger');
   const boundary=quiz[which+1]?.start??lesson.steps.length;
   const next=index+1<boundary?target(lesson.steps[index+1]):
     !quiz.length && !lesson.id.startsWith('ear') && rounds[roundIndex+1]?target(rounds[roundIndex+1].lesson.steps[0]):null;
@@ -270,25 +270,25 @@ function show(keepGrip=false){
     while(last+1<lesson.steps.length && lesson.steps[last+1]===lesson.steps[index])last++;
   }
   if(last>first){
-    $('where').textContent=tr('Anschlag ')+(index-first+1)+tr(' von ')+(last-first+1)+' · '+(index===first?tr('Alle markierten Saiten anschlagen'):tr('Griff halten, kurz abdämpfen und erneut anschlagen.'));
+    $('where').textContent=tr('Strum ')+(index-first+1)+tr(' of ')+(last-first+1)+' · '+(index===first?tr('Strum all highlighted strings'):tr('Hold the chord, mute briefly and strum again.'));
   }
-  const stringName=(s:number)=>stringLabel(board.openNotes()[s],s,board.strings)+tr(' Saite');
-  let upcoming=roundIndex+1<rounds.length?tr('Danach nächste Runde'):tr('Letzter Anschlag');
+  const stringName=(s:number)=>stringLabel(board.openNotes()[s],s,board.strings)+tr(' string');
+  let upcoming=roundIndex+1<rounds.length?tr('Next round coming up'):tr('Last note');
   if(next){
-    upcoming=tr('Danach ')+(index<last?tr('noch einmal '):'')+labelFor(next);
+    upcoming=tr('Up next ')+(index<last?tr('again '):'')+labelFor(next);
     if(next.notes.length===1 && !lesson.recall){
       const pos=next.positions[0];
-      upcoming=tr('Danach ')+stringName(pos.string)+(pos.fret?tr(' · Bund ')+pos.fret+' ('+labelFor(next)+')':'');
+      upcoming=tr('Up next ')+stringName(pos.string)+(pos.fret?tr(' · Fret ')+pos.fret+' ('+labelFor(next)+')':'');
     }
   }
-  if(next && index+1===lesson.steps.length)upcoming=upcoming.replace(tr('Danach '),tr('Nächste Runde · '));
+  if(next && index+1===lesson.steps.length)upcoming=upcoming.replace(tr('Up next '),tr('Next round · '));
   $('next').textContent=upcoming;
   const findString=lesson.id==='neck4';
   $('diagram').hidden=!!lesson.recall || usePattern;
   $('stringGuide').hidden=!findString;
   $('where').classList.toggle('stringTarget',findString);
   if(findString){
-    $('where').textContent=stringName(p.string)+tr(' · Nr. ')+(6-p.string);
+    $('where').textContent=stringName(p.string)+tr(' · No. ')+(6-p.string);
     const guide=$('stringGuide');
     guide.replaceChildren();
     for(let s=5;s>=0;s--){
@@ -304,17 +304,17 @@ function show(keepGrip=false){
   hear.hidden=!waitingForPitch;
   if(waitingForPitch){
     judge=undefined;
-    hear.textContent=tr('Ton anhören');
+    hear.textContent=tr('Play note');
     $('target').textContent='?';
-    $('where').textContent=lesson.id==='ear1'?tr('Welche leere Saite?'):tr('Saite 1 · Welcher Bund?');
+    $('where').textContent=lesson.id==='ear1'?tr('Which open string?'):tr('String 1 · Which fret?');
     $('next').textContent='';
     void replay(false,true);
   }
-  if(lesson.id.startsWith('gym'))$('where').textContent+=' · '+(!isLegato(lesson,index)?tr('Anschlagen'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
+  if(lesson.id.startsWith('gym'))$('where').textContent+=' · '+(!isLegato(lesson,index)?tr('Pick'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
   const tips=listeningHints(lesson.id,p.string,p.fret);
   const hint=$('hint');
   let tipIndex=0;
-  hint.textContent=tr('Tipp anzeigen');
+  hint.textContent=tr('Show hint');
   $('listeningTip').hidden=true;
   hint.onclick=()=>{
     hints++;
@@ -322,20 +322,20 @@ function show(keepGrip=false){
     if(tipIndex<tips.length){
       $('listeningTip').textContent=tips[tipIndex++];
       $('listeningTip').hidden=false;
-      hint.textContent=tipIndex===tips.length?tr('Lösung anzeigen'):tr('Nächster Tipp');
+      hint.textContent=tipIndex===tips.length?tr('Reveal answer'):tr('Next hint');
       return;
     }
     $('listeningTip').hidden=$('stringGuide').hidden=hint.hidden=true;
     $('target').textContent=label;
     $('diagram').hidden=false;
-    $('where').textContent=tr('Saite ')+(6-p.string)+(p.fret?tr(' · Bund ')+p.fret:tr(' · leer'));
+    $('where').textContent=tr('string ')+(6-p.string)+(p.fret?tr(' · Fret ')+p.fret:tr(' · open'));
   };
   const frets=single&&scaleFrets.length?scaleFrets:t.positions.map(p=>p.fret);
   const low=firstFret(frets);
   if(!usePattern){
     const hold=lesson.id.startsWith('sound')&&single?target(lesson.steps[0]).positions:t.positions;
     drawGrip($('grip'),hold,board,frets);
-    if(hold!==t.positions)$('where').textContent+=' · '+lesson.steps[0]+tr(' halten');
+    if(hold!==t.positions)$('where').textContent+=' · '+lesson.steps[0]+tr(' hold');
   }
   $('target').classList.toggle('form',!single);
   const preview=$('sequence');
@@ -346,7 +346,7 @@ function show(keepGrip=false){
     const chip=document.createElement('span');
     const item=target(step);
     const isString=item.notes.length===1;
-    const label=labelFor(item).replace(tr('C-Dur · '),'');
+    const label=labelFor(item).replace(tr('C major · '),'');
     chip.className=i===index?'current':i<index?'done':'';
     if(i===index)chip.setAttribute('aria-current','step');
     if(i<index)chip.append('✓ ');
@@ -356,11 +356,11 @@ function show(keepGrip=false){
       const string=document.createElement('b');
       string.textContent=stringName(pos.string);
       chip.append(string);
-      if(pos.fret)chip.append(tr(' · Bund ')+pos.fret+' ('+label+')');
+      if(pos.fret)chip.append(tr(' · Fret ')+pos.fret+' ('+label+')');
     }else chip.append(label);
     preview.append(chip);
   });
-  $('guide').textContent=single?tr('Tippe auf den passenden Bund oder für eine leere Saite auf ○.'):tr('Wähle pro klingender Saite einen Bund. ○ bedeutet leer. Lasse × frei. Erneutes Tippen entfernt eine Auswahl.');
+  $('guide').textContent=single?tr('Tap the matching fret or ○ for an open string.'):tr('Select one fret per sounding string. Use ○ for open strings and skip ×. Tap again to clear.');
   $('check').hidden=single;
   updatePrompt();
   const grid=$('board');grid.replaceChildren();if(!keepGrip)selected.clear();
@@ -372,25 +372,25 @@ function show(keepGrip=false){
     for(let f=low;f<=high;f++){
       const b=button(f===0?caption:grid,f?String(f):'○',()=>{
         if(waitingForPitch||playingPitch||earPaused)return;
-        if(single){if(p.string===s&&p.fret===f)hit(true);else miss(tr('Das war ')+stringLabel(board.midiAt(s,f),s,board.strings,f)+tr('. Versuche es erneut.'));return;}
+        if(single){if(p.string===s&&p.fret===f)hit(true);else miss(tr('That was ')+stringLabel(board.midiAt(s,f),s,board.strings,f)+tr('. Give it another try.'));return;}
         if(selected.get(s)===f)selected.delete(s);else selected.set(s,f);
         cells.forEach((cell,j)=>{cell.classList.toggle('selected',selected.get(s)===j+low);cell.setAttribute('aria-pressed',String(selected.get(s)===j+low));});
       });
       b.classList.toggle('wantedString',findString && s===p.string);
       if(selected.get(s)===f){b.classList.add('selected');b.setAttribute('aria-pressed','true');}
-      b.setAttribute('aria-label',tr('Saite ')+(6-s)+(f?tr(', Bund ')+f:tr(', leer')));cells.push(b);
+      b.setAttribute('aria-label',tr('string ')+(6-s)+(f?tr(', fret ')+f:tr(', open')));cells.push(b);
     }
   }
   $('check').onclick=()=>{
     if(playingPitch||waitingForPitch||earPaused)return;
-    for(let s=0;s<6;s++)if(selected.get(s)!==t.positions.find(p=>p.string===s)?.fret){miss(tr('Prüfe Saite ')+(6-s)+tr(' im Diagramm.'));return;}
+    for(let s=0;s<6;s++)if(selected.get(s)!==t.positions.find(p=>p.string===s)?.fret){miss(tr('Check the string ')+(6-s)+tr(' in the diagram.'));return;}
     hit(true);
   };
 }
 function strike(correct:boolean){
   const badge=$('strike');
   badge.className=correct?'hit':'miss';
-  badge.textContent=tr('Anschlag ')+(index+1)+(correct?tr(' ✓ Richtig'):tr(' ✕ Falsch'));
+  badge.textContent=tr('Strum ')+(index+1)+(correct?tr(' ✓ Correct'):tr(' ✕ Wrong'));
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
     badge.getAnimations().forEach(animation=>animation.cancel());
     badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
@@ -429,11 +429,11 @@ function hit(manual=false){
   $('scalePattern').hidden=$('play').hidden=true;$('result').hidden=false;
   $('reward').textContent='★'.repeat(stars(mask))+'☆'.repeat(3-stars(mask))+'  +'+(stars(mask)-stars(before))*50+' XP';
   const following=courseMap.following(lesson,progress);
-  $('summary').textContent=(quiz.length?firstTry+tr(' von ')+(quiz.length*rounds.length)+tr(' direkt erkannt. '):tr('Geschafft! '))+(rounds.length>1?rounds.length+tr(' Runden · '):'')+errors+tr(' Fehler · ')+hints+tr(' Tipps.')+
-    (!(mask&clean)?tr(' Noch ein Stern für eine fehlerfreie Runde ohne Tipp.'):'')+
-    (!(mask&played)?tr(' Ein weiterer Stern wartet am Mikrofon.'):'')+
-    (course.every(l=>progress[l.id])?tr(' Alle Lektionen abgeschlossen!'):'');
-  $('destination').textContent=following?tr('Als Nächstes · ')+following.title:tr('Zurück zum Übungsplan');
+  $('summary').textContent=(quiz.length?firstTry+tr(' of ')+(quiz.length*rounds.length)+tr(' correct on the first try. '):tr('Well done! '))+(rounds.length>1?rounds.length+tr(' rounds · '):'')+errors+tr(' Mistakes · ')+hints+tr(' hints.')+
+    (!(mask&clean)?tr(' Earn another star by finishing without errors or hints.'):'')+
+    (!(mask&played)?tr(' Earn another star by playing with the microphone.'):'')+
+    (course.every(l=>progress[l.id])?tr(' All lessons completed!'):'');
+  $('destination').textContent=following?tr('Up next · ')+following.title:tr('Back to practice plan');
   $('continueLesson').onclick=()=>following?start(following):map();
   $('continueLesson').focus({preventScroll:true});
   window.scrollTo(0,0);
@@ -441,31 +441,31 @@ function hit(manual=false){
 function stop(){
   resetStrum();
   cancelMicStart();listener?.stop();listener=undefined;judge=undefined;
-  mic.textContent=tr('Mikrofon starten');mic.setAttribute('aria-pressed','false');
+  mic.textContent=tr('Start microphone');mic.setAttribute('aria-pressed','false');
 }
 async function connect(){
   const input=new GuitarListener({fretboard:board});
   try{
     if(!await openMic(input,mic))return;
-    listener=input;mic.textContent=tr('Mikrofon stoppen');mic.setAttribute('aria-pressed','true');$('notice').textContent='';
+    listener=input;mic.textContent=tr('Stop microphone');mic.setAttribute('aria-pressed','true');$('notice').textContent='';
     input.on('frame',frame=>{
       if(tuningFrame(frame)){resetStrum();return;}
       if(strumNext(frame,$('continueLesson'),listener===input && !$('game').hidden && !$('result').hidden))return;
       if(!judge||listener!==input||touch.open)return;
       for(const event of judge.process(frame)){
         if(event.type==='hit')hit();
-        if(event.type==='miss')miss(tr('Noch einmal. Prüfe die Saite und lass den Ton klar ausklingen.'));
+        if(event.type==='miss')miss(tr('Try again. Check the string and let the note ring clearly.'));
       }
     });
     listen();
   }catch{
-    input.stop();mic.textContent=tr('Mikrofon starten');
-    $('notice').textContent=tr('Kein Mikrofonzugriff. Du kannst jede Lektion auch am Bildschirm üben.');
+    input.stop();mic.textContent=tr('Start microphone');
+    $('notice').textContent=tr('No microphone access. You can also practice every lesson on screen.');
     touch.open=true;
   }
 }
 touch.ontoggle=()=>{
-  $('inputMode').textContent=touch.open?tr('Am Bildschirm lösen · zum Spielen einklappen'):tr('Ohne Gitarre üben');
+  $('inputMode').textContent=touch.open?tr('Play on screen · Collapse to use the guitar'):tr('Practice without a guitar');
   listen();
 };
 mic.onclick=()=>{if(listener)stop();else{touch.open=false;void connect();}};

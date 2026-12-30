@@ -71,8 +71,8 @@ export class RepeatPanel {
     const offer=!!this.suggestion && !manual.checked;
     get('keepOriginal').hidden=!offer;
     panel.classList.toggle('suggested',offer);
-    panel.querySelector('summary')!.textContent=offer?tr('Fehlende Wiederholung erkannt'):tr('Fehlende Wiederholungen ergänzen');
-    apply.textContent=offer?tr('Wiederholungen ergänzen'):tr('Übungsfassung aktivieren');
+    panel.querySelector('summary')!.textContent=offer?tr('Missing repeat detected'):tr('Add missing repeats');
+    apply.textContent=offer?tr('Add repeats'):tr('Use practice version');
     this.plan=undefined;
     apply.disabled=true;
     try {
@@ -80,11 +80,11 @@ export class RepeatPanel {
         first:first.selectedIndex,end:last.selectedIndex+1,missing:missing.valueAsNumber
       }]) : this.suggestion;
       if(!this.plan){
-        text.textContent=tr('Kein eindeutiger Vorschlag. Für eine kürzere Aufnahme kannst du den Abschnitt selbst festlegen.');
+        text.textContent=tr('No clear suggestion. If the recording is shorter, you can select the section yourself.');
         return;
       }
-      const description=this.plan.sections.map(s=>map.bars[s.first].label+tr(' bis ')+map.bars[s.end-1].label+
-        ' · '+s.missing+(s.missing===1?tr(' zusätzlicher Takt'):tr(' zusätzliche Takte'))).join(' / ');
+      const description=this.plan.sections.map(s=>map.bars[s.first].label+tr(' to ')+map.bars[s.end-1].label+
+        ' · '+s.missing+(s.missing===1?tr(' extra bar'):tr(' extra bars'))).join(' / ');
       const duration=(this.plan.map.duration-map.duration).toFixed(2).replace('.',',');
       text.textContent=description+' · +'+duration+' s';
       apply.disabled=false;
@@ -96,7 +96,7 @@ export class RepeatPanel {
     get('repeatSetup').hidden=mode!=='idle';
     get('repeatRunning').hidden=mode!=='active';
     get('repeatMessage').textContent=message;
-    if(mode!=='idle') panel.querySelector('summary')!.textContent=tr('Übungsfassung');
+    if(mode!=='idle') panel.querySelector('summary')!.textContent=tr('Practice version');
     else if(this.map) this.refresh();
     if(mode!=='idle' || message) panel.open=true;
   }

@@ -37,18 +37,18 @@ export class Ranking {
       const rows = JSON.parse(records.getItem(key) ?? '[]');
       this.entries = rows.filter((e: Entry) => Number.isSafeInteger(e?.points) && Number.isFinite(e.date)).slice(0, 10);
     } catch {
-      this.message = tr('Bestenliste konnte nicht geladen werden.');
+      this.message = tr('The leaderboard could not be loaded.');
     }
   }
 
   begin() {
     this.latest = null;
     this.active = true;
-    this.message = tr('Wertung läuft');
+    this.message = tr('Scoring active');
   }
 
   abort() {
-    if (this.active) this.message = tr('Lauf abgebrochen. Für die Wertung von vorn starten.');
+    if (this.active) this.message = tr('Restart to play for points.');
     this.active = false;
   }
 
@@ -56,7 +56,7 @@ export class Ranking {
     if (!this.active) return;
     this.active = false;
     if (!total || stats.onTime + stats.early + stats.late + stats.missed + stats.wrong !== total) {
-      this.message = tr('Unvollständiger Lauf');
+      this.message = tr('Incomplete run');
       return;
     }
     const entry = { points: points(stats), date: Date.now() };
@@ -66,9 +66,9 @@ export class Ranking {
       storeRecord(this.key, JSON.stringify(rows));
       this.entries = rows;
       this.latest = entry;
-      this.message = best ? tr('Neuer Highscore!') : rows.includes(entry) ? tr('Platz ') + (rows.indexOf(entry) + 1) : tr('Außerhalb der Top 10');
+      this.message = best ? tr('New high score!') : rows.includes(entry) ? tr('Rank ') + (rows.indexOf(entry) + 1) : tr('Outside the top 10');
     } catch {
-      this.message = tr('Ergebnis konnte nicht gespeichert werden.');
+      this.message = tr('Could not save result.');
     }
   }
 }

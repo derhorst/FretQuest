@@ -20,7 +20,7 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
     button.disabled=false;
   }};
   pending=task;
-  button.textContent=tr('Mikrofon wird gestartet …');
+  button.textContent=tr('Starting microphone…');
   button.disabled=false;
   const start=input.start();
   const context=input.audioContext;
@@ -28,7 +28,7 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
     if(context?.state==='suspended') void context.resume().catch(()=>{});
   }
   function showState(){
-    if(pending===task) button.textContent=context?.state==='suspended'?tr('Mikrofon aktivieren'):tr('Mikrofon wird gestartet …');
+    if(pending===task) button.textContent=context?.state==='suspended'?tr('Enable microphone'):tr('Starting microphone…');
   }
   showState();
   context?.addEventListener('statechange',showState,options);
@@ -46,7 +46,7 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
     return pending===task;
   }catch(error){
     if(pending!==task) return false;
-    button.textContent=tr('Mikrofon starten');
+    button.textContent=tr('Start microphone');
     throw error;
   }finally{
     events.abort();

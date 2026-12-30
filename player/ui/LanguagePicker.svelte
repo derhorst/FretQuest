@@ -7,9 +7,7 @@
       localStorage.setItem(languageKey, picker.value);
     } catch {
       picker.value = language;
-      alert(language === 'en'
-        ? 'Allow browser storage to save your language.'
-        : 'Erlaube das Speichern im Browser, um die Sprache zu ändern.');
+      alert(tr('Allow browser storage to save your language.'));
       return;
     }
     location.reload();
@@ -17,10 +15,10 @@
 </script>
 
 <label class="language-choice">
-  <span>{tr('Sprache')}</span>
+  <span>{tr('Language')}</span>
   <select value={language} onchange={changeLanguage} translate="no">
     <option value="en" lang="en">English</option>
     <option value="de" lang="de">Deutsch</option>
   </select>
-  <small>{tr('Seite wird neu geladen')}</small>
+  <small>{tr('Reloads the page')}</small>
 </label>

@@ -39,7 +39,7 @@ function loadApi() {
       clearTimeout(timeout);
       script.remove();
       loading=undefined;
-      reject(new Error(tr('YouTube nicht erreichbar. Netzwerk und Inhaltsblocker prüfen.')));
+      reject(new Error(tr('YouTube unavailable. Check network and content blockers.')));
     }
     host.onYouTubeIframeAPIReady=()=>{
       clearTimeout(timeout);
@@ -97,8 +97,8 @@ export class Youtube {
         events:{
           onReady:()=>{initialized=true;},
           onError:({data}:{data:number})=>this.fail(
-            data===101 || data===150 ? tr('Für dieses Video ist das Einbetten gesperrt.') :
-            data===100 ? tr('Video nicht verfügbar oder privat.') : tr('YouTube-Fehler ')+data+tr('. Anderes Video versuchen.')),
+            data===101 || data===150 ? tr('For this video, embedding is locked.') :
+            data===100 ? tr('Video not available or private.') : tr('YouTube errors ')+data+tr('. Try another video.')),
           onPlaybackRateChange:({data}:{data:number})=>this.setRate(data),
           onAutoplayBlocked:()=>this.callbacks.state(false,false),
           onStateChange:({data}:{data:number})=>{
@@ -115,7 +115,7 @@ export class Youtube {
       });
       this.timer=window.setInterval(()=>{
         if(!this.readyState && performance.now()-start>20000)
-          return this.fail(tr('Keine Videodauer verfügbar. Bitte ein einbettbares Video mit fester Länge wählen.'));
+          return this.fail(tr('No video duration available. Please choose an embeddable video with a fixed length.'));
         if(!initialized || !this.player) return;
         if(!this.readyState) {
           const duration=this.player.getDuration();
@@ -126,10 +126,10 @@ export class Youtube {
           this.callbacks.state(!this.paused,this.ended);
         }
         const current=videoId(this.player.getVideoUrl());
-        if(current && current!==id) return this.fail(tr('Video gewechselt. Bitte den neuen Link einfügen.'));
+        if(current && current!==id) return this.fail(tr('Video changed. Please add the new link.'));
         this.poll();
       },40);
-    } catch {this.fail(tr('YouTube konnte nicht geladen werden. Netzwerk und Inhaltsblocker prüfen.'));}
+    } catch {this.fail(tr('YouTube couldn\'t load. Check network and content blockers.'));}
   }
 
   private poll() {

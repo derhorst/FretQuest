@@ -18,7 +18,7 @@ export const CALIBRATION_BEAT = 60 / CALIBRATION_BPM;
 
 /** Four bars of rests; the clicks are alphaTab's metronome. */
 export const CALIBRATION_TEX = `\\tempo ${CALIBRATION_BPM}
-\\track "${tr('Klick')}" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)
+\\track "${tr('Click')}" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)
 r.1 | r.1 | r.1 | r.1 |
 `;
 

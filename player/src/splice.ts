@@ -7,11 +7,11 @@ type AudioData=Pick<AudioBuffer,'sampleRate'|'numberOfChannels'|'length'|'getCha
  * joins without seeking, and retain pitch-preserving speed control. */
 export function practiceWave(buffer:AudioData,replays:Replay[]):Blob {
   const {sampleRate,numberOfChannels:channels,length}=buffer;
-  if(channels<1 || channels>2) throw Error(tr('Bitte eine Mono- oder Stereoaufnahme wählen.'));
+  if(channels<1 || channels>2) throw Error(tr('Please select a mono or stereo recording.'));
   const cuts=replays.map(r=>({from:Math.round(r.from*sampleRate),to:Math.round(r.to*sampleRate)}));
   const frames=cuts.reduce((n,r)=>n+r.to-r.from,length);
   const bytes=frames*channels*2;
-  if(bytes>512*1024*1024) throw Error(tr('Die Übungsfassung ist zu groß.'));
+  if(bytes>512*1024*1024) throw Error(tr('The exercise version is too large.'));
   const header=new DataView(new ArrayBuffer(44));
   const ascii=(offset:number,s:string)=>{for(let i=0;i<s.length;i++) header.setUint8(offset+i,s.charCodeAt(i));};
   ascii(0,'RIFF'); header.setUint32(4,bytes+36,true); ascii(8,'WAVEfmt ');
@@ -23,7 +23,7 @@ export function practiceWave(buffer:AudioData,replays:Replay[]):Blob {
   const pcm=Array.from({length:channels},(_,i)=>buffer.getChannelData(i));
   let start=0;
   for(const cut of [...cuts,{from:length,to:length}]){
-    if(cut.to>length || start>=cut.to || cut.from<0 || cut.from>cut.to) throw Error(tr('Ungültige Schnittposition.'));
+    if(cut.to>length || start>=cut.to || cut.from<0 || cut.from>cut.to) throw Error(tr('Invalid cutting position.'));
     // A pick or strum can precede the beat. Finish fading before the attack
     // without advancing the beat or changing the number of inserted frames.
     const available=Math.min(cut.to-start,cut.to-cut.from);
