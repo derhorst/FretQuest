@@ -1,0 +1,232 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {course,recommended,award,stars,type Progress} from '../player/src/course.ts';
+import {courseTarget,firstFret} from '../player/src/course-target.ts';
+import {Fretboard} from 'fretquest';
+const board=new Fretboard();
+
+test('two shared lessons lead to six paths with independent finales',()=>{
+  const p:Progress={};
+  const open=()=>course.filter(l=>recommended(l,p)&&!p[l.id]).map(l=>l.id);
+  assert.deepEqual(open(),['start1']);
+
+  p.start1=1;assert.deepEqual(open(),['start2']);
+  p.start2=1;assert.deepEqual(open(),['neck1','solo1','chord1','caged1','scale1']);
+  for(const l of course.slice(2,-2)){
+    assert.equal(recommended(course.at(-1)!,p),!!(p.caged6&&p.scale6));
+    assert.ok(recommended(l,p));
+    p[l.id]=award(l,p,3,1,false);
+  }
+  assert.deepEqual(open(),['final1','bridge1']);
+  delete p.caged6;
+  assert.ok(open().includes('final1')&&!open().includes('bridge1'));
+  p.caged6=1;delete p.neck4;
+  assert.ok(open().includes('bridge1')&&!open().includes('final1'));
+});
+test('replays keep best achievements without farming points',()=>{
+  const p:Progress={},l=course[0];
+  p[l.id]=award(l,p,0,1,false);
+  assert.equal(stars(p[l.id]),1);
+  p[l.id]=award(l,p,0,0,false);
+  assert.equal(stars(p[l.id]),2);
+  p[l.id]=award(l,p,1,0,true);
+  assert.equal(stars(p[l.id]),3);
+  assert.equal(award(l,p,4,0,false),7);
+});
+test('every lesson has playable steps on the touch board',()=>{
+  assert.equal(new Set(course.map(l=>l.id)).size,course.length);
+  for(const l of course){
+    assert.ok(l.steps.length);
+    const targets=l.steps.map(step=>courseTarget(step,board));
+    const frets=targets.filter(t=>t.notes.length===1).map(t=>t.positions[0].fret);
+    for(const t of targets){
+      const low=firstFret(t.notes.length===1 && /^(scale|bridge|major)/.test(l.id)?frets:t.positions.map(p=>p.fret));
+      assert.ok(t.positions.every(p=>p.fret>=low && p.fret<=low+4),l.id);
+    }
+  }
+});
+test('all five CAGED forms are C major with C in the bass',()=>{
+  for(const form of 'CAGED'){
+    const {notes}=courseTarget('C:'+form,board);
+    assert.deepEqual(new Set(notes.map(m=>m%12)),new Set([0,4,7]));
+    assert.equal(Math.min(...notes)%12,0);
+  }
+});
+test('major scale transposes five frets, including double digit positions',()=>{
+  const notes=(id:string)=>course.find(l=>l.id===id)!.steps.map(step=>courseTarget(step,board).notes[0]);
+  assert.deepEqual(notes('scale4').map(n=>n+5),notes('scale5'));
+  for(const id of ['scale1','scale2','scale3','scale4','scale5','scale6']){
+    const n=notes(id);
+    assert.deepEqual(n,n.slice().reverse());
+  }
+});
+
+test('every lesson independently earns stars without completing earlier lessons',()=>{
+  for(const l of course){
+    const p:Progress={};
+    p[l.id]=award(l,p,0,0,true);
+    assert.deepEqual(p,{[l.id]:7});
+  }
+});
+
+import {majorLessons,octave,phraseSteps,scaleFinger} from '../player/src/major-course.ts';
+test('each G major box covers all strings and resolves to its original tonic without gaps',()=>{
+  for(const i of [1,4,5,6,7]){
+    const steps=majorLessons[i][2].split(' ');
+    const pitches=steps.map(s=>courseTarget(s,board).notes[0]);
+    assert.equal(pitches[0]%12,7);
+    assert.equal(pitches[0],pitches.at(-1));
+    assert.deepEqual(new Set(pitches.map(p=>p%12)),new Set([0,2,4,6,7,9,11]));
+    assert.equal(new Set(steps.map(s=>s[0])).size,6);
+    for(let j=1;j<pitches.length;j++)assert.ok([1,2].includes(Math.abs(pitches[j]-pitches[j-1])));
+    const frets=steps.map(s=>+s.slice(1));
+    for(const s of steps){
+      const finger=scaleFinger(+s.slice(1),frets,steps.filter(t=>t[0]===s[0]).map(t=>+t.slice(1)));
+      assert.ok(finger>=1&&finger<=4);
+    }
+  }
+});
+test('motifs repeat the selected pitches before resolving to G',()=>{
+  const motif=octave.slice(2,6);
+  assert.deepEqual(phraseSteps(motif),[...motif,...motif,octave[0]]);
+});
+
+import {grades,ordered,findLessons,nextLesson} from '../player/src/lesson-map.ts';
+test('all lessons appear exactly once in the seven grades and retain their topic identity',()=>{
+  assert.equal(grades.length,7);
+  assert.equal(ordered.length,course.length);
+  assert.deepEqual(new Set(ordered),new Set(course));
+  assert.deepEqual(findLessons(ordered,'jazz tonarten').map(l=>l.id),['jazz3']);
+  assert.ok(findLessons(ordered,'caged').some(l=>l.id==='caged3'));
+});
+test('new grips have the expected pitch classes',()=>{
+  for(const [name,pcs] of Object.entries({Fsmall:[5,9,0],G5:[7,2],A5:[9,4],C7:[0,4,10],Dm7:[2,5,9,0],Am7:[9,0,4,7],Gmaj7:[7,11,2,6]})){
+    assert.deepEqual(new Set(courseTarget(name,board).notes.map(n=>n%12)),new Set(pcs),name);
+  }
+});
+import {variation,isLegato} from '../player/src/listening.ts';
+test('sound checks cover precisely the playable strings between two strums',()=>{
+  for(const id of ['sound1','sound2','sound3']){
+    const {steps}=course.find(l=>l.id===id)!;
+    const chord=courseTarget(steps[0],board);
+    assert.equal(steps.at(-1),steps[0]);
+    assert.deepEqual(steps.slice(1,-1).map(s=>courseTarget(s,board).notes[0]),chord.notes);
+  }
+  const a=courseTarget('AnchorA',board);
+  assert.deepEqual(a.notes,courseTarget('A',board).notes);
+  const index=a.positions.find(p=>p.string===3);
+  assert.ok(index && 'finger' in index && index.finger===1);
+});
+test('listening rounds preserve pitch pools and only legato destinations can skip attacks',()=>{
+  for(const l of course.filter(l=>l.id.startsWith('ear'))){
+    const original=l.steps.slice();
+    assert.deepEqual(variation(l).steps.sort(),original.slice().sort());
+    assert.deepEqual(l.steps,original);
+  }
+  for(const l of course.filter(l=>l.id.startsWith('gym')))
+    assert.deepEqual(l.steps.map((_,i)=>isLegato(l,i)),[false,true,false,true,false,true]);
+});
+
+import {questions,drills} from '../player/src/ear-drills.ts';
+test('recognition exercises keep examples aligned with playable steps and offer distinct answers',()=>{
+  for(let i=0;i<drills.length;i++){
+    const id='ear'+(i+3);
+    const lesson=course.find(l=>l.id===id)!;
+    for(let n=0;n<12;n++){
+      const qs=questions(id);
+      assert.equal(qs.length,3);
+      assert.equal(qs.flatMap(q=>q.steps).length,lesson.steps.length);
+      assert.ok(new Set(qs.map(q=>q.answer)).size>=2);
+      for(const [j,q] of qs.entries()){
+        assert.equal(q.start,j*q.steps.length);
+        assert.equal(q.choices.length,new Set(q.choices).size);
+        assert.ok(q.choices.includes(q.answer));
+        for(const s of q.steps)assert.ok(courseTarget(s,board).notes.length);
+      }
+    }
+  }
+});
+test('interval direction and size match the audio pitches',()=>{
+  const sizes:Record<string,number>={'Kleine Terz':3,'Große Terz':4,Quarte:5,Quinte:7,Oktave:12};
+  for(const i of [0,3])for(const q of drills[i].options){
+    const [a,b]=q.steps.map(s=>courseTarget(s,board).notes[0]);
+    assert.equal(b-a,(i===0?1:-1)*sizes[q.answer]);
+  }
+});
+
+test('Weiter follows the current lesson order and filters after awarding progress',()=>{
+  const [a,b,c]=ordered;
+  assert.equal(nextLesson({...a},false,'',false,{}),b);
+  assert.equal(nextLesson(a,false,'',true,{[a.id]:3,[b.id]:1}),c);
+  assert.equal(nextLesson(a,false,'xyzxyz',false,{}),undefined);
+  assert.equal(nextLesson(ordered.at(-1)!,false,'',false,{}),undefined);
+  const path=course.filter(l=>l.path===a.path);
+  assert.equal(nextLesson(a,true,'',false,{}),path[1]);
+  assert.equal(nextLesson(path.at(-1)!,true,'',false,{}),undefined);
+});
+
+import {guitarTone} from '../player/src/listening.ts';
+test('ear training plucks stay in tune and decay to silence',()=>{
+  for(const rate of [44100,48000])for(const midi of [40,45,55,64,76]){
+    const samples=guitarTone(midi,rate,1.18);
+    assert.equal(samples.length,Math.round(rate*1.18));
+    assert.ok(samples.every(x=>Math.abs(x)<=1));
+    assert.ok(samples[0]===0 && samples.at(-1)===0);
+    const energy=(start:number)=>samples.slice(start,start+4096).reduce((sum,x)=>sum+x*x,0);
+    assert.ok(energy(500)>10*energy(rate*.8));
+    const period=rate/(440*2**((midi-69)/12));
+    const error=(lag:number)=>samples.slice(4000,12000).reduce((sum,x,i)=>sum+(x-samples[4000+i+Math.round(lag)])**2,0);
+    assert.ok(error(period)<Math.min(error(period*.98),error(period*1.02)));
+  }
+});
+
+import {lessonRounds,roundCount} from '../player/src/lesson-rounds.ts';
+test('length presets keep complete phrases and lengthen short practice sessions',()=>{
+  for(const l of course){
+    const count=roundCount(l,'standard');
+    assert.equal(roundCount(l,'short'),1);
+    assert.equal(roundCount(l,'intensive'),2*count);
+    if(!l.id.startsWith('ear')){
+      assert.ok(count*l.steps.length>=18);
+      assert.ok((count-1)*l.steps.length<18);
+    }
+    const rounds=lessonRounds(l,'standard');
+    assert.equal(rounds.length,count);
+    for(const {lesson,quiz} of rounds){
+      assert.equal(lesson.steps.length,l.steps.length);
+      if(quiz.length){
+        assert.deepEqual(lesson.steps,quiz.flatMap(q=>q.steps));
+        assert.equal(quiz[0].start,0);
+        assert.equal(quiz.length*count,9);
+      }else if(!l.id.startsWith('ear'))assert.deepEqual(lesson.steps,l.steps);
+    }
+  }
+});
+
+import {listeningHints} from '../player/src/listening.ts';
+test('listening hints always leave multiple possible strings or frets',()=>{
+  for(const id of ['ear1','ear2']){
+    const lesson=course.find(l=>l.id===id)!;
+    const tips=lesson.steps.map(step=>{
+      const p=courseTarget(step,board).positions[0];
+      return listeningHints(id,p.string,p.fret);
+    });
+    for(const [first,second] of tips){
+      assert.ok(first && second);
+      assert.ok(tips.filter(([a,b])=>a===first && b===second).length>=2);
+    }
+  }
+  assert.deepEqual(listeningHints('neck4',0,3),[]);
+});
+
+import {steelStrings} from '../player/src/guitar-samples.ts';
+import {readFileSync} from 'node:fs';
+test('each open string has its own playable steel guitar sample',()=>{
+  const bytes=readFileSync('node_modules/@coderline/alphatab/dist/soundfont/default.sf3');
+  const samples=steelStrings(Uint8Array.from(bytes).buffer);
+  for(const midi of board.openNotes()){
+    const sample=samples.find(s=>s.root===midi)!;
+    assert.equal(new TextDecoder().decode(sample.encoded.slice(0,4)),'OggS');
+    assert.ok(sample.loopStart>0 && sample.loopEnd>sample.loopStart);
+  }
+});

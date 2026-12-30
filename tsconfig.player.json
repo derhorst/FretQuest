@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "sourceMap": true,
+    "outDir": "player/dist",
+    "rootDir": "player/src",
+    "types": []
+  },
+  "include": [
+    "player/src"
+  ]
+}

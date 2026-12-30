@@ -1,0 +1,15 @@
+{
+  "name": "FretQuest",
+  "build": { "dockerfile": "Dockerfile", "context": "." },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/FretQuest,type=bind",
+  "workspaceFolder": "/workspaces/FretQuest",
+  "mounts": [
+    "source=FretQuest-deps-${devcontainerId},target=/workspaces/FretQuest/node_modules,type=volume"
+  ],
+  "remoteUser": "node",
+  "updateRemoteUserUID": true,
+  "postCreateCommand": "git --version && npm ci && npm run build",
+  "forwardPorts": [4173],
+  "portsAttributes": { "4173": { "label": "FretQuest", "onAutoForward": "notify" } },
+  "customizations": { "vscode": { "extensions": ["svelte.svelte-vscode"] } }
+}

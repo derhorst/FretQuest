@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Akkorde üben · FretQuest</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="chords.css">
+  <script type="importmap">{"imports":{"fretquest":"../dist/index.js"}}</script>
+<script type="module" src="dist/language.js"></script>
+
+</head>
+<body>
+  <nav><a href="./">← Hauptmenü</a><strong>Akkorde üben</strong><button id="mic">Mikrofon starten</button></nav>
+  <main>
+    <div class="options">
+      <label>Runde<select id="duration"><option value="minute">1 Minute · Highscore</option><option value="free">Endlos · ohne Wertung</option></select></label>
+      <label>Übung<select id="mode">
+        <option value="pair">Akkordwechsel</option>
+        <option value="review">Wechsel auffrischen</option>
+        <option value="single">Einzelakkord</option>
+        <option value="mix">Zufällige Wechsel</option>
+      </select></label>
+      <label id="startLabel">Startakkord<select id="first"></select></label>
+      <label id="pair">Wechsel zu<select id="second"></select></label>
+      <label id="reviewLabel" hidden>Schwierige Wechsel<select id="review"></select></label>
+      <button id="reset">Neue Runde</button>
+    </div>
+    <p id="empty" hidden>Spiele zuerst mit Mikrofon einen Akkordwechsel. Hier erscheinen dann deine Wechsel mit den meisten Fehlern zuerst.</p>
+    <div class="tempo">
+      <strong id="clock">1:00</strong>
+      <button id="click" aria-pressed="true">Metronom an</button>
+      <strong id="bpm">45 BPM</strong>
+      <div id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <span id="boost"></span>
+    </div>
+    <div class="score">
+      <strong id="progress"></strong><span id="points"></span><span id="best"></span>
+    </div>
+    <progress id="bar" max="60" value="0" aria-label="Rundenfortschritt"></progress>
+    <section id="stage">
+      <article id="current"><h2 id="chordCue">Jetzt greifen</h2><h1 id="now"></h1>
+        <svg id="diagram" role="img"></svg>
+      </article>
+      <article id="preview"><h2>Danach</h2><h1 id="next"></h1>
+        <svg id="following" role="img"></svg>
+      </article>
+    </section>
+    <div id="feedback" role="status">Starte das Mikrofon und schlage den markierten Akkord an.</div>
+    <div class="finishButtons" id="roundActions" hidden><button id="again">Wiederholen</button><button id="advance">Weiter</button></div>
+    <p class="key"><span class="fingerKey"><b data-finger="1">1</b> Zeigefinger</span> <span class="fingerKey"><b data-finger="2">2</b> Mittelfinger</span> <span class="fingerKey"><b data-finger="3">3</b> Ringfinger</span> <span class="fingerKey"><b data-finger="4">4</b> kleiner Finger</span><br>○ leer · × nicht spielen · Gleiche Zahl auf mehreren Saiten bedeutet Barré.</p>
+    <details><summary>Spielregeln &amp; Griffdetails</summary>
+      <p>Standardstimmung ohne Kapo. Die tiefe E-Saite liegt unten. Spiele den angezeigten Griff mit einem Anschlag und lasse ihn kurz klingen. Dämpfe beim Wechsel die alten Saiten ab. Die Tonhöhen werden geprüft, die Fingerwahl ist eine Empfehlung.</p>
+      <p id="gripText"></p>
+      <p>Der erste richtige Griff startet Uhr und Metronom. Spiele einen Griff pro Klick. Bewertet werden die Akkorde, der Klick hilft beim Timing. Nach vier Treffern in Folge steigt das Tempo um 5 BPM bis maximal 150 BPM. Kopfhörer verhindern, dass der Klick im Mikrofon landet.</p>
+      <p>Jeder weitere richtige Griff bringt bis zu 100 Punkte. Pro Fehlversuch am aktuellen Griff entfallen 25 Punkte. Nur vollständige Minuten mit Mikrofon zählen für den Rekord. Endlosrunden fließen in die Wechselstatistik ein.</p>
+      <p>Beim Auffrischen steht die Richtung mit den meisten Fehlversuchen oben. Du spielst den Wechsel und den Rückweg abwechselnd.</p>
+    </details>
+    <details><summary>Debug &amp; Testsignal</summary>
+      <p>Simulierte Anschläge laufen durch die Notenerkennung und zählen nicht für Rekorde. Ein Wechsel der Eingangsart startet eine neue Runde.</p>
+      <button id="demo">Testsignal starten</button>
+      <button id="right" hidden>Richtig spielen</button>
+      <button id="wrong" hidden>Falsch spielen</button>
+    </details>
+  </main>
+  <script type="module" src="dist/chords.js"></script>
+</body>
+</html>

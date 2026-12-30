@@ -1,0 +1,62 @@
+import {tr} from './i18n.ts';
+import {refineEdges} from './edge-sync.ts';
+import {refineChords,refineSheetPulse} from './chord-sync.ts';
+import { estimateTimeline, align, features, refineAttacks, transients, type RequestData } from './align.ts';
+
+interface Analysis {audio:Float32Array;flux:Float32Array}
+
+function openCache():Promise<IDBDatabase> {
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('guitar-detect.features',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('chroma');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=req.onblocked=()=>reject();
+  });
+}
+
+async function analyze(id:string, file:Blob) {
+  const db=await openCache().catch(()=>null);
+  const key='v2.'+id;
+  try {
+    if(db) {
+      const cached=await new Promise<Analysis|undefined>((resolve,reject)=>{
+        const req=db.transaction('chroma').objectStore('chroma').get(key);
+        req.onsuccess=()=>resolve(req.result);
+        req.onerror=()=>reject();
+      }).catch(()=>null);
+      if(cached?.audio instanceof Float32Array && cached.flux instanceof Float32Array) return cached;
+    }
+    self.postMessage({status:tr('Tonhöhen und Anschläge analysieren …')});
+    const response=await fetch(new URL('./spectrum.wasm',import.meta.url));
+    const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());
+    const pcm=new Float32Array(await file.arrayBuffer());
+    const data={audio:features(pcm,instance.exports),flux:transients(pcm)};
+    if(db) {
+      try {
+        await new Promise<void>((resolve,reject)=>{
+          const tx=db.transaction('chroma','readwrite');
+          tx.objectStore('chroma').put(data,key);
+          tx.oncomplete=()=>resolve();
+          tx.onabort=()=>reject();
+        });
+      } catch { /* Optional cache may be full. */ }
+    }
+    return data;
+  } finally { db?.close(); }
+}
+
+self.onmessage=async({data}:MessageEvent<RequestData & {pcm:Blob}>)=>{
+  try {
+    const {audio,flux}=await analyze(data.id,data.pcm);
+    self.postMessage({status:tr('Takte abgleichen …')});
+    const timeline=estimateTimeline(data);
+    const anchors=align(timeline,audio);
+    refineAttacks(timeline,anchors,flux);
+    self.postMessage({status:tr('Akkordfolge und Anschläge abgleichen …')});
+    const adjusted=(refineChords(timeline,anchors,audio,flux)??0)+refineSheetPulse(timeline,anchors,flux);
+    refineEdges(timeline,anchors,audio,flux);
+    self.postMessage({anchors,adjusted});
+  } catch(e) {
+    self.postMessage({error:e instanceof Error ? e.message : tr('Analyse fehlgeschlagen.')});
+  }
+};

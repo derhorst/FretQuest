@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gitarre lernen · FretQuest</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="learn.css">
+<script type="importmap">{"imports":{"fretquest":"../dist/index.js"}}</script>
+<script type="module" src="dist/language.js"></script>
+
+<nav><a href="./">← Hauptmenü</a><strong>Gitarre lernen</strong><button id="mic">Mikrofon starten</button></nav>
+<main>
+<div id="notice" role="status"></div>
+<section id="map"></section>
+<section id="game" hidden>
+<button id="back">← Lernweg</button>
+<article>
+<small id="path"></small><h1 id="title"></h1><p id="tip"></p>
+<div id="scalePattern" hidden></div>
+<div id="overview" hidden><div id="phrase" hidden><p>Vier Töne für deine Phrase</p><div id="tones"></div><p id="motif" role="status"></p><button id="undo">Letzten Ton entfernen</button></div><button class="primary" id="begin">Übung starten →</button></div>
+<div id="play">
+<button id="reviewPattern" hidden>Markierung pausieren</button>
+<progress id="bar"></progress><div class="strikeLine"><p id="counter"></p><strong id="strike" role="status"></strong></div>
+<section id="quiz" hidden>
+<small id="question"></small><h2 id="ask"></h2>
+<button class="primary" id="quizPlay">Anhören</button> <button id="slow">Langsam hören</button>
+<p id="quizFeedback" role="status"></p><div id="answers"></div>
+</section>
+<div id="performance">
+<div id="sequence" aria-label="Übungsfolge" hidden></div>
+<div class="panel">
+<div><small id="prompt" aria-live="polite">Jetzt spielen</small><h2 id="target"></h2><p id="where" aria-live="polite"></p><p id="next"></p>
+<button class="primary" id="hear" hidden>Ton anhören</button> <button id="hint">Tipp anzeigen</button>
+<p id="listeningTip" role="status" hidden></p>
+<div id="earPractice" hidden>
+<button id="pauseEar">Wertung pausieren</button>
+<p id="pauseNote" role="status" hidden>Wertung pausiert. Probiere Töne auf der Gitarre aus. Treffer und Fehler zählen erst wieder nach dem Fortsetzen.</p>
+</div>
+<div role="status" id="feedback"></div></div>
+<div id="stringGuide" hidden aria-hidden="true"></div>
+<div id="diagram"><svg id="grip" role="img" aria-label="Griffdiagramm"></svg><p>○ leer · × auslassen<br><span class="fingerKey"><b data-finger="1">1</b> Zeigefinger</span> <span class="fingerKey"><b data-finger="2">2</b> Mittelfinger</span> <span class="fingerKey"><b data-finger="3">3</b> Ringfinger</span> <span class="fingerKey"><b data-finger="4">4</b> kleiner Finger</span></p></div>
+</div>
+<details id="touch"><summary id="inputMode">Ohne Gitarre üben</summary><p>Die Mikrofonwertung pausiert, solange das Griffbrett geöffnet ist.</p>
+<p id="guide"></p><div id="board"></div><button id="check" class="primary">Griff prüfen</button></details>
+</div></div>
+<a id="minute" hidden>60 Sekunden Akkordwechsel üben →</a>
+<div id="result" hidden role="status"><h2 id="reward"></h2><p id="summary"></p><p id="destination"></p><div class="finishButtons"><button id="again">Wiederholen</button><button id="continueLesson" class="primary">Weiter</button></div></div>
+</article></section>
+</main><script type="module" src="dist/learn.js"></script></html>

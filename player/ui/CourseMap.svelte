@@ -1,0 +1,113 @@
+<script lang="ts">
+  import {tr} from '../src/i18n.ts';
+  import {course, recommended, stars, type Lesson, type Progress} from '../src/course.ts';
+  import {grades, ordered, findLessons, nextLesson} from '../src/lesson-map.ts';
+  import {roundCount} from '../src/lesson-rounds.ts';
+
+  let {start}: {start:(lesson:Lesson)=>void} = $props();
+  let progress = $state.raw<Progress>({});
+  let query = $state('');
+  let topics = $state(false);
+  let unfinished = $state(false);
+  const lengthKey = 'guitar-detect.lessonLength.v1';
+  function savedLength(){
+    try {
+      const value=localStorage.getItem(lengthKey);
+      if(value==='short'||value==='intensive') return value;
+    } catch { /* Storage is optional. */ }
+    return 'standard';
+  }
+  let length = $state<string>(savedLength());
+  function setLength(value:string){
+    length=value;
+    try { localStorage.setItem(lengthKey,value); } catch { /* Session only. */ }
+  }
+
+  // The exercise controller owns the active round. The map receives a snapshot on return.
+  export function refresh(records:Progress){ progress={...records}; }
+  export function selection(){ return length; }
+  export function following(lesson:Lesson,records:Progress){
+    return nextLesson(lesson,topics,query,unfinished,records);
+  }
+  export function lengthText(lesson:Lesson){
+    const count=roundCount(lesson,length);
+    return (count>1?count+' × ':'')+lesson.steps.length+tr(' Anschläge');
+  }
+  const byTopic=[...new Set(course.map(l=>l.path))].map((title,i)=>({
+    title,level:tr('Thema'),tone:grades[i%grades.length].tone,goal:'',lessons:course.filter(l=>l.path===title)
+  }));
+  const ranks=[tr('Einsteiger'),tr('Saitenstarter'),tr('Entdecker'),tr('Gitarrist'),tr('Bühnenreif')];
+  let groups=$derived((topics?byTopic:grades).map((group,i)=>({
+    ...group,number:i+1,
+    done:group.lessons.filter(l=>progress[l.id]).length,
+    visible:findLessons(group.lessons,query).filter(l=>!unfinished||!progress[l.id])
+  })).filter(group=>group.visible.length));
+  let matches=$derived(groups.reduce((sum,g)=>sum+g.visible.length,0));
+  let done=$derived(course.filter(l=>progress[l.id]).length);
+  let total=$derived(course.reduce((sum,l)=>sum+stars(progress[l.id]),0));
+  let first=$derived(ordered.find(l=>!progress[l.id]));
+  let next=$derived((topics?course.find(l=>recommended(l,progress)&&!progress[l.id]):first)
+    ??course.find(l=>progress[l.id]!==7)??course[0]);
+</script>
+
+<header>
+  <small id="rank">{ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]} · {total*50} XP</small>
+  <h1>{tr('Dein Übungsplan')}</h1>
+  <p id="stats">{done} / {course.length}{tr(' Lektionen   ·   ★ ')}{total} / {course.length*3}</p>
+  <progress id="progress" max={course.length} value={done}></progress>
+  <div class="lessonOptions">
+    <button id="resume" class="primary" onclick={()=>start(next)}>
+      {done===course.length?tr('Wiederholen'):done?tr('Weiter'):tr('Los geht’s')} · {next.title} →
+    </button>
+    <label>{tr('Übungslänge')}
+      <select id="lessonLength" value={length} onchange={event=>setLength(event.currentTarget.value)}>
+        <option value="short">{tr('Kurz · 1 Durchgang')}</option>
+        <option value="standard">Standard</option>
+        <option value="intensive">{tr('Intensiv · doppelt')}</option>
+      </select>
+    </label>
+  </div>
+</header>
+<div role="navigation" class="practiceLinks" aria-label={tr('Frei üben')}>
+  <a href="chords.html">{tr('Akkordwechsel ↗')}</a>
+  <a href="frets.html">{tr('Noten finden ↗')}</a>
+  <a href="practice.html?scales">{tr('Tonleitertraining ↗')}</a>
+  <a href="practice.html#library">{tr('Meine Songs ↗')}</a>
+</div>
+<div class="filters">
+  <div class="views">
+    <button id="grades" aria-pressed={!topics} onclick={()=>topics=false}>{tr('Nach Stufe')}</button>
+    <button id="topics" aria-pressed={topics} onclick={()=>topics=true}>{tr('Nach Thema')}</button>
+  </div>
+  <input id="search" type="search" aria-label={tr('Lektionen suchen')} placeholder={tr('Suche nach CAGED, Blues …')} bind:value={query}>
+  <label><input id="unfinished" type="checkbox" bind:checked={unfinished}> {tr('Nur offene')}</label>
+  <button id="clearFilters" onclick={()=>{query='';unfinished=false}}>{tr('Zurücksetzen')}</button>
+</div>
+<p class="resultLine"><span id="matches" role="status">{matches?matches+tr(' von ')+course.length+tr(' Lektionen'):tr('Keine passenden Lektionen. Ändere die Suche oder den Filter.')}</span> {tr('· Alle frei wählbar')}</p>
+<details class="rules">
+  <summary>{tr('Wie sammle ich Sterne?')}</summary>
+  {tr('Je ein Stern fürs Abschließen, für alle Durchgänge ohne Fehler und ohne Tipp und für das vollständige Spielen mit Mikrofon. Jeder neue Stern zählt 50 XP.')}
+</details>
+<div id="paths">
+  {#each groups as group (group.title)}
+    <section class="lane" style:--tone={group.tone}>
+      <h2>
+        <strong>{topics?'#':group.number}</strong>
+        <span><small>{group.level}{topics?'':tr(' · Stufe ')+group.number}</small>{group.title}</span>
+        <span class="count">{group.done} / {group.lessons.length}</span>
+      </h2>
+      {#if group.goal}<p>{group.goal}</p>{/if}
+      <div class="list">
+        {#each group.visible as lesson (lesson.id)}
+          {let n = $derived(stars(progress[lesson.id]))}
+          <button onclick={()=>start(lesson)}>
+            {group.lessons.indexOf(lesson)+1} · {lesson.title}
+            <span>{topics?'':lesson.path+' · '}{lengthText(lesson)}</span>
+            <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Wiederholen'):
+              (topics?recommended(lesson,progress):lesson===first)?tr('Empfohlen →'):tr('Starten →')}</span>
+          </button>
+        {/each}
+      </div>
+    </section>
+  {/each}
+</div>

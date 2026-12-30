@@ -1,0 +1,40 @@
+# Dependencies and generated output
+node_modules/
+dist/
+pages-dist/
+coverage/
+*.tsbuildinfo
+*.log
+
+# Local practice material, recordings and test exports
+test-audio/
+*.mp3
+*.flac
+*.ogg
+*.wav
+*.m4a
+*.mp4
+*.webm
+*.gp[3-5]
+*.gpx
+*.gp
+!player/beispiel-kapo.gp
+*.psarc
+*.zip
+
+# Local credentials and certificates
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+
+# Local tools and editor state
+.DS_Store
+.idea/
+.vscode/
+*.swp
+CLAUDE.md

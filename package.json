@@ -1,0 +1,42 @@
+{
+  "name": "fretquest",
+  "version": "0.1.0",
+  "description": "Live guitar note and chord detection from the microphone, aware of tuning and capo.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.player.json && wat2wasm player/spectrum.wat -o player/dist/spectrum.wasm && esbuild player/audio-tags.mjs --bundle --format=esm --minify --outfile=player/dist/audio-tags.js && esbuild player/midi-reader.mjs --bundle --format=esm --minify --outfile=player/dist/midi-reader.js && esbuild player/file-hash.mjs --bundle --format=esm --minify --outfile=player/dist/file-hash.js && esbuild player/dist/main.js --bundle --format=esm --minify --external:@coderline/alphatab --alias:fretquest=./dist/index.js --outfile=player/dist/player.js && esbuild player/dist/analysis-worker.js --bundle --format=esm --minify --outfile=player/dist/sync-worker.js && node player/build-ui.mjs",
+    "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.ui.json",
+    "pretest": "npm run build",
+    "test": "node --test \"test/*.test.ts\"",
+    "demo": "npm run build && node demo/serve.mjs",
+    "player": "npm run build && node demo/serve.mjs",
+    "lan": "node demo/lan.mjs",
+    "pages": "npm run build && node demo/pages.mjs"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@coderline/alphatab": "^1.10.0",
+    "@noble/hashes": "^2.5.1",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "midi-file": "^1.2.4",
+    "music-metadata": "^13.10.0",
+    "svelte": "^5.63.1",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "wabt": "^1.0.39"
+  }
+}
