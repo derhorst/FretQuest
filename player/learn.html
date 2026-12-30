@@ -7,43 +7,8 @@
 <link rel="stylesheet" href="learn.css">
 <script type="importmap">{"imports":{"fretquest":"../dist/index.js"}}</script>
 <script type="module" src="dist/language.js"></script>
-
-<nav><a href="./">← Main menu</a><strong>Learn guitar</strong><button id="mic">Start microphone</button></nav>
-<main>
-<div id="notice" role="status"></div>
-<section id="map"></section>
-<section id="game" hidden>
-<button id="back">← Learning path</button>
-<article>
-<small id="path"></small><h1 id="title"></h1><p id="tip"></p>
-<div id="scalePattern" hidden></div>
-<div id="overview" hidden><div id="phrase" hidden><p>Four notes for your phrase</p><div id="tones"></div><p id="motif" role="status"></p><button id="undo">Remove last note</button></div><button class="primary" id="begin">Start exercise →</button></div>
-<div id="play">
-<button id="reviewPattern" hidden>Pause highlighting</button>
-<progress id="bar"></progress><div class="strikeLine"><p id="counter"></p><strong id="strike" role="status"></strong></div>
-<section id="quiz" hidden>
-<small id="question"></small><h2 id="ask"></h2>
-<button class="primary" id="quizPlay">Listen</button> <button id="slow">Listen slowly</button>
-<p id="quizFeedback" role="status"></p><div id="answers"></div>
-</section>
-<div id="performance">
-<div id="sequence" aria-label="Exercise sequence" hidden></div>
-<div class="panel">
-<div><small id="prompt" aria-live="polite">Play now</small><h2 id="target"></h2><p id="where" aria-live="polite"></p><p id="next"></p>
-<button class="primary" id="hear" hidden>Play note</button> <button id="hint">Show hint</button>
-<p id="listeningTip" role="status" hidden></p>
-<div id="earPractice" hidden>
-<button id="pauseEar">Pause scoring</button>
-<p id="pauseNote" role="status" hidden>Scoring paused. Try notes on your guitar. Scoring resumes when you continue.</p>
-</div>
-<div role="status" id="feedback"></div></div>
-<div id="stringGuide" hidden aria-hidden="true"></div>
-<div id="diagram"><svg id="grip" role="img" aria-label="Chord diagram"></svg><p>○ open · × mute<br><span class="fingerKey"><b data-finger="1">1</b> Index finger</span> <span class="fingerKey"><b data-finger="2">2</b> Middle finger</span> <span class="fingerKey"><b data-finger="3">3</b> Ring finger</span> <span class="fingerKey"><b data-finger="4">4</b> Little finger</span></p></div>
-</div>
-<details id="touch"><summary id="inputMode">Practice without a guitar</summary><p>Microphone scoring pauses while the fretboard is open.</p>
-<p id="guide"></p><div id="board"></div><button id="check" class="primary">Check fingering</button></details>
-</div></div>
-<a id="minute" hidden>Practice chord changes for 60 seconds →</a>
-<div id="result" hidden role="status"><h2 id="reward"></h2><p id="summary"></p><p id="destination"></p><div class="finishButtons"><button id="again">Repeat</button><button id="continueLesson" class="primary">Next</button></div></div>
-</article></section>
-</main><script type="module" src="dist/learn.js"></script></html>
+<body>
+<div id="learn-app"></div>
+<script type="module" src="dist/learn.js"></script>
+</body>
+</html>

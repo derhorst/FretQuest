@@ -21,9 +21,9 @@ function melody(names: string[], step: number, start = 0.5): PracticeTarget[] {
 }
 
 /** Plays `signal` while the piece runs at `speed`; the piece starts with the signal. */
-function perform(targets: PracticeTarget[], signal: Float32Array, speed = 1) {
+function perform(targets: PracticeTarget[], signal: Float32Array, speed = 1, allowChangeNoise = false) {
   const analyzer = new GuitarAnalyzer({ sampleRate, fretboard: board });
-  const practice = new TempoModePractice(analyzer, targets);
+  const practice = new TempoModePractice(analyzer, targets, {allowChangeNoise});
   const events: TempoEvent[] = [];
   for (let i = 0; i < signal.length; i += 128) {
     for (const frame of analyzer.push(signal.subarray(i, i + 128))) events.push(...practice.process(frame, frame.time * speed, speed));
@@ -142,4 +142,13 @@ test('ending the run closes what is open', () => {
   assert.deepEqual(events.map((event) => event.type), ['hit', 'missed', 'missed', 'finished']);
   assert.deepEqual(practice.results, ['onTime', 'missed', 'missed']);
   assert.deepEqual(practice.end(), [], 'ending twice adds nothing');
+});
+
+test('recorded accompaniment lets the pick replace early fret noise', () => {
+  const targets = melody(['E3','G3'], .5);
+  const noise = [note('E3', .5, .2), note('F3', .78, .14)];
+  const run = (parts: Part[]) => perform(targets, signalOf(parts), 1, true).summary;
+  assert.deepEqual(run([...noise, note('G3', 1)]), ['0 onTime','1 onTime','finished']);
+  assert.deepEqual(run(noise), ['0 onTime','1 wrong F3','finished']);
+  assert.deepEqual(run([note('E3', .5, .2), note('G3', .8)]), ['0 onTime','1 early','finished']);
 });

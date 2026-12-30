@@ -324,6 +324,11 @@ Map `frame.time` minus calibrated latency to playback position. A shared
 between alphaTab updates. An attack targets the closest open note within ±250 ms.
 Hits within ±90 ms are on time. Both windows use real playing time at any speed.
 
+The player enables `allowChangeNoise` for synchronized recordings. If an unconfirmed
+attack starts before the on-time window, a closer attack can replace it until that
+window closes. A confirmed early hit keeps its timing. The library defaults to
+`false` so standalone callers retain the original scoring behavior.
+
 Repeated notes need a fresh attack. A target marked `legato: true` can follow a
 hammer-on, pull-off or legato slide. Rests, tied continuations and dead notes do not
 create targets. Single notes use pitch detection. Chords allow about 180 ms to settle
@@ -407,7 +412,7 @@ This is useful for checking the complete AudioWorklet path without an instrument
 | Location | Responsibility |
 | --- | --- |
 | `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
-| `player/ui/` | Svelte home page, language picker, course map and note game, plus the lesson controller |
+| `player/ui/` | Svelte home page, language picker, course map, lessons, chord training and note game |
 | `player/src/course.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
 | `player/src/score.ts` | alphaTab tracks, targets, chord labels and repeats |
 | `player/src/main.ts`, `clock.ts` and `calibration.ts` | Playback, scoring, time mapping and calibration |
@@ -440,7 +445,7 @@ runs `npm ci` and `npm run build`. Run `npm run player` and open
 `http://localhost:4173/player/` through the forwarded port.
 Run `npm ci` again after changing the lockfile.
 
-The home page, language picker, course map and note game live in `player/ui`.
+The home page, language picker, course map, lessons, chord training and note game live in `player/ui`.
 The exercise engine and other screens continue to use TypeScript. Svelte components
 use the existing translations and storage keys. Add new Svelte entry points to
 `player/build-ui.mjs`. Keep all asset URLs relative to the document or module.

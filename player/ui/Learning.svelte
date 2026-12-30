@@ -1,0 +1,456 @@
+<script lang="ts">
+  import {onMount,tick} from 'svelte';
+  import TouchBoard from './TouchBoard.svelte';
+  import GripDiagram from './GripDiagram.svelte';
+  import FingerKey from './FingerKey.svelte';
+  import CourseMap from './CourseMap.svelte';
+  import {tr} from '../src/i18n.ts';
+  import {strumNext,resetStrum} from '../src/strum-next.ts';
+  import {stringLabel} from '../src/string-label.ts';
+  import {tuningFrame} from '../src/tuner.ts';
+  import type {Question} from '../src/ear-drills.ts';
+  import {lessonRounds} from '../src/lesson-rounds.ts';
+  import {isLegato,playExample,listeningHints} from '../src/listening.ts';
+  import {grades} from '../src/lesson-map.ts';
+  import {majorLessons,octave,phraseSteps} from '../src/major-course.ts';
+  import {pattern,drawPattern,markPattern} from '../src/pattern.ts';
+  import {Fretboard,GuitarListener,WaitModePractice} from 'fretquest';
+  import {course,award,stars,played,clean,type Lesson,type Progress} from '../src/course.ts';
+  import {autoMic,openMic,cancelMicStart} from '../src/microphone.ts';
+  import {records,storeRecord} from '../src/shared.ts';
+  import {courseTarget} from '../src/course-target.ts';
+  import {strictMatcher} from '../src/chord-drill.ts';
+  const prefix='guitar-detect.learn.v1.';
+  const progress:Progress={};
+  const board=new Fretboard();
+
+  let mic:HTMLButtonElement, continueButton:HTMLButtonElement, badge:HTMLElement;
+  let courseMap:ReturnType<typeof CourseMap>;
+  let patternHost:HTMLElement;
+  let listener:GuitarListener|undefined,judge:WaitModePractice|undefined;
+  let phase=$state<'map'|'overview'|'play'|'result'>('map');
+  const active=$derived(phase==='play');
+  let lesson=$state.raw<Lesson>(course[0]);
+  let rounds=$state.raw<ReturnType<typeof lessonRounds>>([]);
+  let quiz=$state.raw<Question[]>([]);
+  let which=$state(0), recognized=$state(false), rejected=$state<string[]>([]);
+  let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,byHand=false,firstTry=0;
+  let touch=$state(false), earPaused=$state(false), waitingForPitch=$state(false), playingPitch=$state(false);
+  let heard=$state(false), soundTitle=$state(''), quizFeedback=$state(''), feedback=$state('');
+  let notice=$state(''), path=$state(''), reward=$state(''), summary=$state('');
+  let following=$state.raw<Lesson|undefined>();
+  let strikeText=$state(''), strikeKind=$state('');
+  let choices=$state<string[]>([]), selected=$state<Record<number,number>>({});
+  let patternSteps=$state.raw<string[]>([]), scaleFrets=$state.raw<number[]>([]);
+  let tipIndex=$state(0), revealed=$state(false);
+  let returnY=0;
+  const question=$derived(quiz[which]);
+  const ear=$derived(lesson.id.startsWith('ear'));
+  const hiddenNote=$derived(ear&&!quiz.length);
+  const target=(step:string)=>courseTarget(step,board);
+  const pairs:Record<string,string>={sound4:'A,D',open1:'A,D',chord3:'Em,Am',chord4:'Am,C',beat1:'Em,Am',open2:'E,Em'};
+
+  function setEarPaused(paused:boolean){
+    earPaused=paused;
+    if(!playingPitch&&!waitingForPitch)setMessage(paused?'':tr('Play it back now'));
+    listen();
+  }
+  function setMessage(text:string){
+    if(question)quizFeedback=text;
+    else feedback=text;
+  }
+  let playback:AbortController|undefined;
+  function cancelPlayback(){
+    playback?.abort();
+    playback=undefined;
+    playingPitch=false;
+  }
+  function answer(name:string){
+    if(!active||playingPitch||recognized||!heard)return;
+    if(name!==question.answer){
+      rejected.push(name);
+      errors++;
+      quizFeedback=tr('Not quite. Listen again.');
+      return;
+    }
+    if(!rejected.length)firstTry++;
+    recognized=true;
+    feedback=tr('Correct! Now play it back.');
+    show();
+    listen();
+  }
+  const playLabel=$derived(heard||recognized?tr('Listen again'):question?tr('Listen'):tr('Play note'));
+  async function replay(slower:boolean,automatic=false){
+    if(playingPitch||!active)return;
+    const q=quiz[which];
+    const controller=playback=new AbortController();
+    playingPitch=true;judge=undefined;
+    setMessage(tr('Listening…'));
+    try{
+      const steps=q?.steps??[lesson.steps[index]];
+      const pause=automatic && (roundIndex>0 || index>0) ? .45 : 0;
+      const sound=await playExample(steps.map(step=>target(step).notes),slower,controller.signal,pause);
+      if(controller.signal.aborted)return;
+      soundTitle=sound??'';
+      heard=true;
+      if(!q)waitingForPitch=false;
+      setMessage(q&&!recognized?tr('Choose the matching answer.'):earPaused?'':tr('Play it back now'));
+    }catch{
+      if(!controller.signal.aborted)setMessage(tr('Playback blocked. Tap “')+playLabel+'“.');
+    }finally{
+      if(playback===controller){
+        playback=undefined;
+        playingPitch=false;
+        listen();
+      }
+    }
+  }
+  function read(){
+    for(const l of course) progress[l.id]=Number(records.getItem(prefix+l.id))&7;
+  }
+
+  function selectRound(i:number){
+    roundIndex=i;
+    ({lesson,quiz}=rounds[i]);
+    index=which=0;
+    rejected=[];
+    recognized=false;
+  }
+  function map(){
+    cancelPlayback();
+    resetStrum();
+    phase='map';
+    judge=undefined;
+    read();
+    courseMap.refresh(progress);
+    void tick().then(()=>window.scrollTo(0,returnY));
+  }
+  function overview(){
+    phase='overview';
+    judge=undefined;
+    window.scrollTo(0,0);
+  }
+  function begin(){
+    if(lesson.id==='major4'&&!index){
+      lesson={...lesson,steps:phraseSteps(choices)};
+      rounds=rounds.map(r=>({...r,lesson}));
+    }
+    phase='play';
+    show();
+    listen();
+  }
+  function start(l:Lesson,repeat=false){
+    cancelPlayback();
+    resetStrum();
+    if(phase==='map')returnY=window.scrollY;
+    if(!repeat){
+      rounds=lessonRounds(l,courseMap.selection());
+      choices=[];
+    }
+    selectRound(0);
+    errors=hints=firstTry=0;
+    byHand=false;
+    feedback=strikeText=strikeKind='';
+    patternSteps=['major3','major4','major9'].includes(l.id)?majorLessons[1][2].split(' '):l.steps;
+    scaleFrets=(/^(scale|bridge|major)/.test(l.id)||l.id==='blues1')?
+      patternSteps.filter(step=>/^\d/.test(step)).map(step=>Number(step.slice(1))):[];
+    path=tr('Level ')+(grades.findIndex(g=>g.lessons.some(x=>x.id===l.id))+1)+' · '+l.path+' · '+courseMap.lengthText(l);
+
+    if(scaleFrets.length||['solo3','solo4'].includes(l.id)){overview();return;}
+    patternSteps=[];
+    begin();
+    window.scrollTo(0,0);
+  }
+  function listen(){
+    judge=undefined;
+    if(!active||!listener||touch||waitingForPitch||playingPitch||earPaused)return;
+    const targets=lesson.steps.map((step,i)=>({...target(step),legato:isLegato(lesson,i)}));
+    judge=new WaitModePractice(targets.some(t=>t.notes.length>1)?strictMatcher(listener):listener,targets);
+    judge.seek(index);
+  }
+
+  function show(keepGrip=false){
+    earPaused=false;
+    tipIndex=0;
+    revealed=false;
+    if(!keepGrip)selected={};
+    quizFeedback=soundTitle='';
+    heard=false;
+    waitingForPitch=hiddenNote||!!question&&!recognized;
+    if(waitingForPitch)void replay(false,true);
+  }
+
+  const rootSteps=$derived(new Set(patternSteps.length?pattern(patternSteps).cells
+    .filter(c=>c.used&&c.root).map(c=>String(6-c.string)+c.fret):[]));
+  const step=$derived(lesson.steps[index]??lesson.steps[0]);
+  const t=$derived(target(step)), p=$derived(t.positions[0]), single=$derived(t.notes.length===1);
+  const usePattern=$derived(single&&rootSteps.size>0);
+  const previous=$derived(index?lesson.steps[index-1]:rounds[roundIndex-1]?.lesson.steps.at(-1));
+  const repeated=$derived(step===previous&&!lesson.recall&&!quiz.length&&!isLegato(lesson,index));
+  const findString=$derived(lesson.id==='neck4');
+  const frets=$derived(single&&scaleFrets.length?scaleFrets:t.positions.map(p=>p.fret));
+  const hold=$derived(lesson.id.startsWith('sound')&&single?target(lesson.steps[0]).positions:t.positions);
+  const tips=$derived(listeningHints(lesson.id,p.string,p.fret));
+  const stringName=(s:number)=>stringLabel(board.openNotes()[s],s,board.strings)+tr(' string');
+  const labelFor=(step:ReturnType<typeof target>)=>{
+    const pos=step.positions[0];
+    return step.notes.length===1 ? stringLabel(step.notes[0],pos.string,board.strings,pos.fret) : step.data;
+  };
+
+  const next=$derived.by(()=>{
+    const boundary=quiz[which+1]?.start??lesson.steps.length;
+    return index+1<boundary?target(lesson.steps[index+1]):
+      !quiz.length && !lesson.id.startsWith('ear') && rounds[roundIndex+1]?target(rounds[roundIndex+1].lesson.steps[0]):null;
+  });
+  $effect(()=>{
+    if(patternSteps.length)drawPattern(patternHost,patternSteps);
+  });
+  $effect(()=>{
+    if(patternSteps.length)markPattern(patternHost,active?t.positions:[],active?next?.positions:[]);
+  });
+  function hint(){
+    hints++;
+    if(tips.length&&!earPaused)setEarPaused(true);
+    if(tipIndex<tips.length)tipIndex++;
+    else revealed=true;
+  }
+  const cue=$derived.by(()=>{
+    const location=tr('string ')+(6-p.string)+(p.fret?tr(' · Fret ')+p.fret:tr(' · open'));
+    let where=single?(lesson.recall?tr('string ')+(6-p.string):location):tr('Strum all strings marked with ○ or a finger');
+    let first=index,last=index;
+    if(!single && !quiz.length && !lesson.recall){
+      while(first>0 && lesson.steps[first-1]===lesson.steps[index])first--;
+      while(last+1<lesson.steps.length && lesson.steps[last+1]===lesson.steps[index])last++;
+    }
+    if(last>first){
+      where=tr('Strum ')+(index-first+1)+tr(' of ')+(last-first+1)+' · '+(index===first?tr('Strum all highlighted strings'):tr('Hold the chord, mute briefly and strum again.'));
+    }
+    let upcoming=roundIndex+1<rounds.length?tr('Next round coming up'):tr('Last note');
+    if(next){
+      upcoming=tr('Up next ')+(index<last?tr('again '):'')+labelFor(next);
+      if(next.notes.length===1 && !lesson.recall){
+        const pos=next.positions[0];
+        upcoming=tr('Up next ')+stringName(pos.string)+(pos.fret?tr(' · Fret ')+pos.fret+' ('+labelFor(next)+')':'');
+      }
+    }
+    if(next && index+1===lesson.steps.length)upcoming=upcoming.replace(tr('Up next '),tr('Next round · '));
+
+    if(findString)where=stringName(p.string)+tr(' · No. ')+(6-p.string);
+    if(hiddenNote){
+      where=lesson.id==='ear1'?tr('Which open string?'):tr('String 1 · Which fret?');
+      upcoming='';
+    }
+    if(lesson.id.startsWith('gym'))where+=' · '+(!isLegato(lesson,index)?tr('Pick'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
+    if(hold!==t.positions)where+=' · '+lesson.steps[0]+tr(' hold');
+    return {where:revealed?location:where,upcoming};
+  });
+  function strike(correct:boolean){
+    strikeKind=correct?'hit':'miss';
+    strikeText=tr('Strum ')+(index+1)+(correct?tr(' ✓ Correct'):tr(' ✕ Wrong'));
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      badge.getAnimations().forEach(animation=>animation.cancel());
+      badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
+    }
+  }
+  function miss(msg:string){
+    strike(false);
+    errors++;feedback=msg;
+  }
+  function hit(manual=false){
+    if(!active)return;
+    strike(true);
+    byHand ||= manual;
+    index++;
+    if(quiz[which+1]?.start===index){which++;recognized=false;rejected=[];}
+    if(index<lesson.steps.length){
+      feedback='';
+      show(manual && !quiz.length && !lesson.recall && lesson.steps[index-1]===lesson.steps[index]);
+      return;
+    }
+    if(roundIndex+1<rounds.length){
+      const previous=lesson.steps.at(-1);
+      selectRound(roundIndex+1);
+      feedback='';
+      show(manual && !quiz.length && !lesson.recall && previous===lesson.steps[0]);
+      listen();
+      return;
+    }
+    phase='result';judge=undefined;
+    read();
+    const before=progress[lesson.id];
+    const mask=award(lesson,progress,errors,hints,!byHand);
+    progress[lesson.id]=mask;
+    storeRecord(prefix+lesson.id,String(mask));
+    reward='★'.repeat(stars(mask))+'☆'.repeat(3-stars(mask))+'  +'+(stars(mask)-stars(before))*50+' XP';
+    following=courseMap.following(lesson,progress);
+    summary=(quiz.length?firstTry+tr(' of ')+(quiz.length*rounds.length)+tr(' correct on the first try. '):tr('Well done! '))+(rounds.length>1?rounds.length+tr(' rounds · '):'')+errors+tr(' Mistakes · ')+hints+tr(' hints.')+
+      (!(mask&clean)?tr(' Earn another star by finishing without errors or hints.'):'')+
+      (!(mask&played)?tr(' Earn another star by playing with the microphone.'):'')+
+      (course.every(l=>progress[l.id])?tr(' All lessons completed!'):'');
+
+    void tick().then(()=>continueButton.focus({preventScroll:true}));
+    window.scrollTo(0,0);
+  }
+  function stop(){
+    resetStrum();
+    cancelMicStart();listener?.stop();listener=undefined;judge=undefined;
+    mic.textContent=tr('Start microphone');mic.setAttribute('aria-pressed','false');
+  }
+  async function connect(){
+    const input=new GuitarListener({fretboard:board});
+    try{
+      if(!await openMic(input,mic))return;
+      listener=input;mic.textContent=tr('Stop microphone');mic.setAttribute('aria-pressed','true');notice='';
+      input.on('frame',frame=>{
+        if(tuningFrame(frame)){resetStrum();return;}
+        if(strumNext(frame,continueButton,listener===input && phase==='result'))return;
+        if(!judge||listener!==input||touch)return;
+        for(const event of judge.process(frame)){
+          if(event.type==='hit')hit();
+          if(event.type==='miss')miss(tr('Try again. Check the string and let the note ring clearly.'));
+        }
+      });
+      listen();
+    }catch{
+      input.stop();mic.textContent=tr('Start microphone');
+      notice=tr('No microphone access. You can also practice every lesson on screen.');
+      touch=true;
+    }
+  }
+
+  onMount(()=>{
+    map();
+    const dispose=autoMic(()=>void connect(),stop);
+    return ()=>{cancelPlayback();dispose();};
+  });
+</script>
+
+<nav>
+  <a href="./">{tr('← Main menu')}</a><strong>{tr('Learn guitar')}</strong>
+  <button id="mic" bind:this={mic} onclick={()=>{if(listener)stop();else{touch=false;void connect();}}}>{tr('Start microphone')}</button>
+</nav>
+<main>
+  <div id="notice" role="status">{notice}</div>
+  <section id="map" hidden={phase!=='map'}><CourseMap bind:this={courseMap} {start}/></section>
+  <section id="game" hidden={phase==='map'}>
+    <button id="back" onclick={map}>{tr('← Learning path')}</button>
+    <article>
+      <small id="path">{path}</small><h1 id="title">{lesson.title}</h1><p id="tip">{lesson.tip}</p>
+      <div id="scalePattern" bind:this={patternHost} hidden={phase!=='overview'&&!(active&&usePattern)}></div>
+      <div id="overview" hidden={phase!=='overview'}>
+        {#if lesson.id==='major4'&&!index}
+          <div id="phrase">
+            <p>{tr('Four notes for your phrase')}</p>
+            <div id="tones">
+              {#each octave as tone}
+                <button disabled={choices.length===4} onclick={()=>choices.push(tone)}>{target(tone).data}</button>
+              {/each}
+            </div>
+            <p id="motif" role="status">{Array.from({length:4},(_,i)=>choices[i]?target(choices[i]).data:'＿').join('   ·   ')}</p>
+            <button id="undo" disabled={!choices.length} onclick={()=>choices.pop()}>{tr('Remove last note')}</button>
+          </div>
+        {/if}
+        <button class="primary" id="begin" disabled={lesson.id==='major4'&&choices.length!==4} onclick={begin}>
+          {index?tr('Keep practicing →'):tr('Start exercise →')}
+        </button>
+      </div>
+      <div id="play" hidden={!active}>
+        <button id="reviewPattern" hidden={!patternSteps.length} onclick={overview}>{tr('Pause highlighting')}</button>
+        <progress id="bar" max={Math.max(1,rounds.length*lesson.steps.length)} value={roundIndex*lesson.steps.length+index}></progress>
+        <div class="strikeLine">
+          <p id="counter">{rounds.length>1?tr('Round ')+(roundIndex+1)+' / '+rounds.length+' · ':''}{index+1} / {lesson.steps.length} · {errors}{tr(' Mistakes')}</p>
+          <strong id="strike" bind:this={badge} role="status" class={strikeKind}>{strikeText}</strong>
+        </div>
+        {#if question}
+          <section id="quiz">
+            <small id="question">{tr('Challenge ')}{which+1} / {quiz.length} · {recognized?tr('Play back'):tr('Identify')}</small>
+            <h2 id="ask">{recognized?question.answer:question.prompt}</h2>
+            <button class="primary" id="quizPlay" title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>
+            <button id="slow" hidden={question.steps.length===1} disabled={playingPitch} onclick={()=>replay(true)}>{tr('Listen slowly')}</button>
+            <p id="quizFeedback" role="status">{quizFeedback}</p>
+            <div id="answers">
+              {#if !recognized}
+                {#each question.choices as name}
+                  <button disabled={!heard||playingPitch||rejected.includes(name)} onclick={()=>answer(name)}>{name}</button>
+                {/each}
+              {/if}
+            </div>
+          </section>
+        {/if}
+        <div id="performance" hidden={!!question&&!recognized}>
+          {#if active&&(!question||recognized)}
+            {#if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
+              <div id="sequence" aria-label={tr('Exercise sequence')}>
+                {#each lesson.steps as item,i}
+                  {#if lesson.steps.length<=20||(i>=index-3&&i<=index+7)}
+                    {let note=$derived(target(item))}
+                    {let pos=$derived(note.positions[0])}
+                    {let label=$derived(labelFor(note).replace(tr('C major · '),''))}
+                    <span class={{current:i===index,done:i<index}} aria-current={i===index?'step':undefined}>
+                      {i<index?'✓ ':''}{rootSteps.has(item)?'▣ ':''}
+                      {#if note.notes.length===1}
+                        <b>{stringName(pos.string)}</b>{pos.fret?tr(' · Fret ')+pos.fret+' ('+label+')':''}
+                      {:else}{label}{/if}
+                    </span>
+                  {/if}
+                {/each}
+              </div>
+            {/if}
+            <div class="panel">
+              <div>
+                <small id="prompt" aria-live="polite" class={{repeatCue:repeated}}>
+                  {earPaused?tr('Try it out'):repeated
+                    ? (touch?(single?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
+                    : (touch?tr('Choose now'):tr('Play now'))}
+                </small>
+                <h2 id="target" class={{form:!single}}>{hiddenNote&&!revealed?'?':labelFor(t)}</h2>
+                <p id="where" class={{stringTarget:findString}} aria-live="polite">{cue.where}</p>
+                <p id="next">{cue.upcoming}</p>
+                <button class="primary" id="hear" hidden={!hiddenNote} title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>
+                <button id="hint" hidden={!lesson.recall||revealed} onclick={hint}>
+                  {!tipIndex?tr('Show hint'):tipIndex===tips.length?tr('Reveal answer'):tr('Next hint')}
+                </button>
+                <p id="listeningTip" role="status" hidden={!tipIndex||revealed}>{tips[tipIndex-1]}</p>
+                <div id="earPractice" hidden={!ear}>
+                  <button id="pauseEar" class={{primary:earPaused}} onclick={()=>setEarPaused(!earPaused)}>{earPaused?tr('Resume scoring'):tr('Pause scoring')}</button>
+                  <p id="pauseNote" role="status" hidden={!earPaused}>{tr('Scoring paused. Try notes on your guitar. Scoring resumes when you continue.')}</p>
+                </div>
+                <div role="status" id="feedback">{feedback}</div>
+              </div>
+              {#if findString&&!revealed}
+                <div id="stringGuide" aria-hidden="true">
+                  {#each [5,4,3,2,1,0] as s}
+                    <div class={{selectedString:s===p.string}} style:--weight={(1+(5-s)*.45)+'px'}>{6-s} · {stringLabel(board.openNotes()[s],s,board.strings)}</div>
+                  {/each}
+                </div>
+              {/if}
+              {#if revealed||(!lesson.recall&&!usePattern)}
+                <div id="diagram">
+                  <GripDiagram {board} id="grip" name={labelFor(t)} positions={hold} nearby={frets}/>
+                  <p>{tr('○ open · × mute')}<br><FingerKey/></p>
+                </div>
+              {/if}
+            </div>
+            <details id="touch" bind:open={touch} ontoggle={listen}>
+              <summary id="inputMode">{touch?tr('Play on screen · Collapse to use the guitar'):tr('Practice without a guitar')}</summary>
+              <p>{tr('Microphone scoring pauses while the fretboard is open.')}</p>
+              <TouchBoard {board} task={t} {frets} wanted={findString?p.string:undefined} repeat={!!repeated}
+                blocked={playingPitch||waitingForPitch||earPaused} hit={()=>hit(true)} {miss} bind:selected/>
+            </details>
+          {/if}
+        </div>
+      </div>
+      {#if pairs[lesson.id]}
+        <a id="minute" href={'chords.html?pair='+pairs[lesson.id]+(lesson.id==='sound4'?'&anchor=1':'')}>{tr('Practice chord changes for 60 seconds →')}</a>
+      {/if}
+      <div id="result" hidden={phase!=='result'} role="status">
+        <h2 id="reward">{reward}</h2><p id="summary">{summary}</p>
+        <p id="destination">{following?tr('Up next · ')+following.title:tr('Back to practice plan')}</p>
+        <div class="finishButtons">
+          <button id="again" onclick={()=>start(lesson,true)}>{tr('Repeat')}</button>
+          <button id="continueLesson" bind:this={continueButton} class="primary" onclick={()=>following?start(following):map()}>{tr('Next')}</button>
+        </div>
+      </div>
+    </article>
+  </section>
+</main>

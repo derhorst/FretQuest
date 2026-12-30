@@ -11,58 +11,7 @@
 
 </head>
 <body>
-  <nav><a href="./">← Main menu</a><strong>Practice chords</strong><button id="mic">Start microphone</button></nav>
-  <main>
-    <div class="options">
-      <label>Round<select id="duration"><option value="minute">1 minute · high score</option><option value="free">Endless · unscored</option></select></label>
-      <label>Exercise<select id="mode">
-        <option value="pair">Chord changes</option>
-        <option value="review">Review changes</option>
-        <option value="single">Single chord</option>
-        <option value="mix">Random changes</option>
-      </select></label>
-      <label id="startLabel">Starting chord<select id="first"></select></label>
-      <label id="pair">Change to<select id="second"></select></label>
-      <label id="reviewLabel" hidden>Tricky changes<select id="review"></select></label>
-      <button id="reset">New round</button>
-    </div>
-    <p id="empty" hidden>Play a chord change with the microphone first. Changes with the most mistakes will appear first.</p>
-    <div class="tempo">
-      <strong id="clock">1:00</strong>
-      <button id="click" aria-pressed="true">Metronome on</button>
-      <strong id="bpm">45 BPM</strong>
-      <div id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      <span id="boost"></span>
-    </div>
-    <div class="score">
-      <strong id="progress"></strong><span id="points"></span><span id="best"></span>
-    </div>
-    <progress id="bar" max="60" value="0" aria-label="Round progress"></progress>
-    <section id="stage">
-      <article id="current"><h2 id="chordCue">Form this chord</h2><h1 id="now"></h1>
-        <svg id="diagram" role="img"></svg>
-      </article>
-      <article id="preview"><h2>Up next</h2><h1 id="next"></h1>
-        <svg id="following" role="img"></svg>
-      </article>
-    </section>
-    <div id="feedback" role="status">Start the microphone and strum the highlighted chord.</div>
-    <div class="finishButtons" id="roundActions" hidden><button id="again">Repeat</button><button id="advance">Next</button></div>
-    <p class="key"><span class="fingerKey"><b data-finger="1">1</b> Index finger</span> <span class="fingerKey"><b data-finger="2">2</b> Middle finger</span> <span class="fingerKey"><b data-finger="3">3</b> Ring finger</span> <span class="fingerKey"><b data-finger="4">4</b> Little finger</span><br>○ open · × mute · The same number on several strings indicates a barre.</p>
-    <details><summary>Rules and fingering</summary>
-      <p>Use standard tuning without a capo. The low E string is at the bottom. Strum the chord once and let it ring briefly. Mute the strings between chords. The app checks pitches. Fingerings are suggestions.</p>
-      <p id="gripText"></p>
-      <p>Your first correct chord starts the clock and metronome. Play one chord per click. Only chords are scored. After four correct chords in a row the tempo increases by 5 BPM, up to 150 BPM. Use headphones to keep the click out of the microphone.</p>
-      <p>Each further correct chord earns up to 100 points. Each mistake costs 25 points. High scores require a full minute with the microphone. Endless rounds count towards your chord change statistics.</p>
-      <p>Review starts with the direction you missed most often. Alternate between that change and the reverse.</p>
-    </details>
-    <details><summary>Debug and test signal</summary>
-      <p>Simulated strums test note detection without affecting records. Changing the input starts a new round.</p>
-      <button id="demo">Start test signal</button>
-      <button id="right" hidden>Play correctly</button>
-      <button id="wrong" hidden>Play incorrectly</button>
-    </details>
-  </main>
-  <script type="module" src="dist/chords.js"></script>
+<div id="chords-app"></div>
+<script type="module" src="dist/chords.js"></script>
 </body>
 </html>

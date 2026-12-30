@@ -55,19 +55,22 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
 }
 
 export function autoMic(start:()=>void,stop:()=>void){
+  const events=new AbortController();
+  const options={signal:events.signal};
   offerTuning();
   let restore=false;
   const launch=()=>{
     if(document.visibilityState==='visible') start();
     else document.addEventListener('visibilitychange',()=>{
       if(document.visibilityState==='visible') start();
-    },{once:true});
+    },{once:true,...options});
   };
   window.addEventListener('pagehide',()=>{
     restore=!!pending || document.getElementById('mic')?.getAttribute('aria-pressed')==='true';
     cancelMicStart();
     stop();
-  });
-  window.addEventListener('pageshow',event=>{if(event.persisted && restore) launch();});
+  },options);
+  window.addEventListener('pageshow',event=>{if(event.persisted && restore) launch();},options);
   launch();
+  return ()=>{events.abort();stop();};
 }

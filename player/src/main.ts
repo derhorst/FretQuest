@@ -627,7 +627,7 @@ function buildTempo(): void {
     $('syncWarning').textContent = outside ? outside+tr(' Switch to MIDI for the full track.') : '';
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
   }
-  tempo = new TempoModePractice<Beat>(matcher, played);
+  tempo = new TempoModePractice<Beat>(matcher, played, {allowChangeNoise: !!map});
   if (map && editor.audio.currentTime > 0) tempo.seek(editor.audio.currentTime);
   selectRanking();
   renderStatus();

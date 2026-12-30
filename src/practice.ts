@@ -350,6 +350,8 @@ export interface TempoModeOptions extends JudgeOptions {
   window?: number;
   /** Seconds within which a right note is on time. Default 0.09. */
   onTime?: number;
+  /** Let a closer attack replace unconfirmed early fret noise until the on-time window ends. */
+  allowChangeNoise?: boolean;
 }
 
 /**
@@ -372,7 +374,7 @@ export class TempoModePractice<T = unknown> {
   private readonly offsets: Array<number | null>;
   private extras = 0;
   private cursor = 0;
-  private attack: { judge: Attack; index: number; songTime: number } | null = null;
+  private attack: { judge: Attack; index: number; songTime: number; pendingWrong?: boolean } | null = null;
   private stray: { start: number; songTime: number; pitches: Map<number, number> } | null = null;
   private legato: { index: number; frames: number } | null = null;
   private lastAttack = -Infinity;
@@ -447,8 +449,14 @@ export class TempoModePractice<T = unknown> {
     const { targets, options } = this;
     const reach = (options.window ?? 0.25) * speed;
 
+    const onTime = Math.min(reach, (options.onTime ?? 0.09) * speed);
+    const canRetry = (attempt: NonNullable<typeof this.attack>) => {
+      const beat = targets[attempt.index].time!;
+      return options.allowChangeNoise && attempt.songTime < beat - onTime && songTime <= beat + onTime;
+    };
+
     if (frame.onset) {
-      const index = this.nearestOpen(songTime, reach);
+      let index = this.nearestOpen(songTime, reach);
       const open = this.attack;
       // A strum takes a moment and can be reported as two attacks. The second one belongs to
       // the same chord unless another target is closer to it.
@@ -456,9 +464,15 @@ export class TempoModePractice<T = unknown> {
         open !== null &&
         frame.time - open.judge.start < 0.12 &&
         (index < 0 || Math.abs(targets[index].time! - songTime) > Math.abs(targets[open.index].time! - songTime));
-      if (!sameStrum) {
+      // A fret change can trigger an onset before the actual pick. Keep an
+      // already matched early note, and never steal a closer adjacent beat.
+      const retry = open && canRetry(open) && open.judge.cut() === 'wrong' &&
+        Math.abs(songTime - targets[open.index].time!) < targets[open.index].time! - open.songTime &&
+        (index < 0 || Math.abs(songTime - targets[open.index].time!) < Math.abs(songTime - targets[index].time!));
+      if (retry || !sameStrum) {
+        if (retry) index = open.index;
         // The next attack ends the judging of the previous one.
-        if (open) this.finish(open.judge.cut(), speed, events);
+        if (open && !retry) this.finish(open.judge.cut(), speed, events);
         if (this.stray) this.reportStray(frame, events);
         if (index >= 0) {
           this.taken[index] = true;
@@ -474,8 +488,9 @@ export class TempoModePractice<T = unknown> {
     this.previousPitch = frame.pitch?.midi ?? null;
 
     if (this.attack) {
-      const verdict = this.attack.judge.update(frame);
-      if (verdict) this.finish(verdict, speed, events);
+      const verdict = this.attack.pendingWrong ? 'wrong' : this.attack.judge.update(frame);
+      if (verdict === 'wrong' && canRetry(this.attack)) this.attack.pendingWrong = true;
+      else if (verdict) this.finish(verdict, speed, events);
     }
 
     if (this.stray) {
