@@ -18,7 +18,7 @@
 <script type="module" src="dist/language.js"></script>
 
     <link rel="stylesheet" href="./theme.css">
-    <link rel="stylesheet" href="./practice.css?v=8">
+    <link rel="stylesheet" href="./practice.css?v=11">
   </head>
   <body>
     <dialog class="menu" id="grip" aria-labelledby="gripTitle">
@@ -216,7 +216,6 @@
         <div class="controls">
           <strong>Recording</strong><span id="audioTime"></span>
           <button id="listen" class="primary">Listen</button>
-          <label>Zoom <input id="zoom" type="range" min="0" max="400" step="10" value="0" /></label>
           <label title="Positive values show notes earlier. Only the display shifts.">Playhead
             <input id="cursorOffset" type="range" min="-250" max="250" step="10" value="40">
             <output id="cursorValue" for="cursorOffset">+40 ms</output>
@@ -276,6 +275,14 @@
             <span class="sub">Switch to the original to edit markers.</span>
           </div>
         </details>
+        <div class="controls" id="waveTools">
+          <button id="zoomOut" aria-label="Zoom out" title="Zoom out">−</button>
+          <input id="zoom" aria-label="Zoom" type="range" min="0" max="12" step="any" value="0" />
+          <button id="zoomIn" aria-label="Zoom in" title="Zoom in">+</button>
+          <output id="waveScale" for="zoom">1×</output>
+          <button id="zoomFit">Fit recording</button>
+          <span class="sub">Scroll or pinch to zoom. Drag the waveform to pan.</span>
+        </div>
         <div id="waveView"><div id="surface"><canvas id="wave" aria-label="Waveform with bar markers"></canvas><div id="wavePosition"></div></div></div>
         <div id="syncControls">
           <div class="controls">
@@ -297,11 +304,16 @@
         <div id="syncWarning" role="status"></div>
       </section>
       <div class="sub" style="margin-bottom: 8px"><strong id="title"></strong> · <span id="tuning"></span><span class="jumpHint"> · Click a note to jump to it.</span> <span class="legend"><i class="mark onTime"></i> on time <i class="mark early"></i> early <i class="mark late"></i> late <i class="mark wrong"></i> Wrong <i class="mark missed"></i> skipped</span></div>
+      <div id="barTools" hidden>
+        <button id="editBars" aria-pressed="false">Edit bars</button>
+        <span class="sub" id="barHelp" hidden>Click to jump. Drag left or right to adjust timing. Arrow keys move by 10 ms, Shift by 1 ms. Changes save automatically.</span>
+      </div>
       <div class="sheet">
         <div id="wrap">
           <div id="score"></div>
           <div id="cursor" hidden></div>
           <div id="marks"></div>
+          <div id="barMarkers" hidden></div>
         </div>
       </div>
     </main>
@@ -319,7 +331,7 @@
         document.getElementById('songList').textContent=text;
       }
       const loading=setTimeout(()=>showStartup(tr('Still loading… If this continues, reload the page.')),8000);
-      import('./dist/player.js?v=10').then(()=>{
+      import('./dist/player.js?v=13').then(()=>{
         clearTimeout(loading);
         startup.textContent='';
       }).catch(error=>{

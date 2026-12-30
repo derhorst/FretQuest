@@ -1,3 +1,4 @@
+import {waveWidth,zoomScroll} from './wave-zoom.ts';
 import {tr} from './i18n.ts';
 import {fileId} from './file-id.ts';
 import {fingerprint,scorePrint} from './fingerprint.ts';
@@ -116,27 +117,83 @@ export class Editor {
       this.draw();
     };
     el('jumpBar').onclick = () => this.seek(this.selectedTime());
-    input('zoom').oninput = () => {
+    const slider=input('zoom');
+    const level=()=>Math.log2(surface.clientWidth/view.clientWidth);
+    const localX=(x:number)=>x-view.getBoundingClientRect().left;
+    const fraction=(x:number)=>(view.scrollLeft+x)/surface.clientWidth;
+    const zoom=(value:number,x:number,anchor=fraction(x))=>{
+      if(!this.map || this.drag || !view.clientWidth)return;
+      slider.valueAsNumber=value;
       this.resize();
-      this.center(this.audio.currentTime);
+      view.scrollLeft=zoomScroll(surface.clientWidth,view.clientWidth,anchor,x);
+      this.draw();
     };
+    const focus=()=>{
+      const playhead=this.map?this.x(this.audio.currentTime)-view.scrollLeft:0;
+      return playhead>=0 && playhead<view.clientWidth ? playhead : view.clientWidth/2;
+    };
+    slider.oninput=()=>zoom(slider.valueAsNumber,focus());
+    el('zoomIn').onclick=()=>zoom(level()+1,focus());
+    el('zoomOut').onclick=()=>zoom(level()-1,focus());
+    el('zoomFit').onclick=()=>zoom(0,0);
+    view.addEventListener('wheel',e=>{
+      if(!this.map || !e.deltaY || e.shiftKey || Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+      const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?view.clientWidth:1);
+      const change=Math.max(-1,Math.min(1,-delta/(e.ctrlKey?40:250)));
+      if(level()===0 && change<0 && !e.ctrlKey)return;
+      e.preventDefault();
+      zoom(level()+change,localX(e.clientX));
+    },{passive:false});
     view.onscroll = () => this.draw();
     new ResizeObserver(()=>this.resize()).observe(view);
+    const pointers=new Map<number,number>();
+    let pan:{x:number;left:number;moved:boolean}|undefined;
+    let pinch:{distance:number;level:number;anchor:number}|undefined;
+    const gesture=()=>{
+      const [a,b]=pointers.values();
+      return {x:localX((a+b)/2),distance:Math.max(1,Math.abs(a-b))};
+    };
     canvas.onpointerdown = e => {
-      if (!this.map || e.button !== 0) return;
+      if (!this.map || e.button !== 0 || pointers.size>=2) return;
+      canvas.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId,e.clientX);
+      if(pointers.size===2){
+        this.drag=null;
+        pan=undefined;
+        this.showSelected();
+        this.draw();
+        const {x,distance}=gesture();
+        pinch={distance,level:level(),anchor:fraction(x)};
+        return;
+      }
       const x = e.clientX - view.getBoundingClientRect().left + view.scrollLeft;
       const y = e.clientY - canvas.getBoundingClientRect().top;
       const handle = y < 46 && this.handles.find(h => y <= 25
         ? x >= h.left && x <= h.right
         : Math.abs(h.x - x) <= 10);
-      if (!handle || this.original || this.preparing) { this.seek(this.seconds(e)); return; }
+      if (!handle || this.original || this.preparing) {
+        pan={x:e.clientX,left:view.scrollLeft,moved:false};
+        return;
+      }
       barSelect.selectedIndex = handle.bar;
       this.showSelected();
       this.drag = {offset:x - handle.x, start:e.clientX, moved:false};
-      canvas.setPointerCapture(e.pointerId);
       this.draw();
     };
     canvas.onpointermove = e => {
+      if(!pointers.has(e.pointerId)||!this.map)return;
+      pointers.set(e.pointerId,e.clientX);
+      if(pinch){
+        const {x,distance}=gesture();
+        zoom(pinch.level+Math.log2(distance/pinch.distance),x,pinch.anchor);
+        return;
+      }
+      if(pan){
+        const dx=e.clientX-pan.x;
+        if(Math.abs(dx)>3)pan.moved=true;
+        if(pan.moved)view.scrollLeft=pan.left-dx;
+        return;
+      }
       if (!this.drag || !this.map) return;
       if (Math.abs(e.clientX - this.drag.start) > 2) this.drag.moved = true;
       if (!this.drag.moved) return;
@@ -145,11 +202,25 @@ export class Editor {
       this.draw(seconds);
     };
     canvas.onpointerup = e => {
+      if(!pointers.delete(e.pointerId))return;
+      if(pinch){pinch=undefined;return;}
+      if(pan){
+        if(!pan.moved && this.map)this.seek(this.seconds(e));
+        pan=undefined;
+        return;
+      }
+      if(!this.map)return;
       const drag = this.drag;
       this.drag = null;
       if (drag?.moved) this.pin(this.seconds(e, drag.offset));
     };
-    canvas.onpointercancel = () => { this.drag = null; this.showSelected(); this.draw(); };
+    canvas.onpointercancel = canvas.onlostpointercapture = e => {
+      if(!pointers.delete(e.pointerId))return;
+      pinch=pan=undefined;
+      this.drag=null;
+      this.showSelected();
+      this.draw();
+    };
   }
 
   private rememberVersion(plan?:PracticeVersion){
@@ -480,6 +551,27 @@ export class Editor {
     el('review').textContent = tr('Review (') + uncertain + ')';
     el('syncStatus').textContent = text + ' · ' + auto.length + tr(' automatic · ') + (anchors.length-auto.length) + tr(' pinned');
   }
+  get canEditScore(){
+    return !!this.map && !this.original && !this.preparing && document.body.dataset.mode==='tempo';
+  }
+
+  selectScoreBar(index:number, jump=false){
+    if(!this.canEditScore || !this.map?.bars[index]) return;
+    barSelect.selectedIndex=index;
+    this.showSelected();
+    const seconds=this.selectedTime();
+    this.center(seconds);
+    this.draw();
+    if(jump) this.seek(seconds);
+  }
+
+  moveScoreBar(index:number,seconds:number){
+    if(!this.canEditScore || !this.map?.bars[index]) return;
+    barSelect.selectedIndex=index;
+    this.center(seconds);
+    this.pin(seconds,true);
+  }
+
   private selectedTime() {
     return this.map!.media(this.map!.bars[barSelect.selectedIndex].time);
   }
@@ -493,10 +585,10 @@ export class Editor {
     const fixed=this.map.anchors.filter(a=>a.confidence===undefined);
     this.map.restore(project(this.active,this.map,fixed).anchors);
   }
-  private pin(seconds:number) {
+  private pin(seconds:number,fromScore=false) {
     if (!this.map) return;
     const recalculate = this.worker || this.map.anchors.some(a=>a.confidence !== undefined);
-    if (this.map.pin(barSelect.selectedIndex,seconds)) {
+    if (this.map.pin(barSelect.selectedIndex,seconds,fromScore)) {
       this.refitVideo();
       this.save();
       if (recalculate && !this.video) this.analyze();
@@ -533,7 +625,18 @@ export class Editor {
   center(seconds:number) { view.scrollLeft = this.x(seconds) - view.clientWidth/2; }
   private resize() {
     if (!this.map || !view.clientWidth) return;
-    surface.style.width = Math.max(view.clientWidth, Math.min(8000000, this.map.duration * input('zoom').valueAsNumber)) + 'px';
+    const slider=input('zoom');
+    const limit=waveWidth(view.clientWidth,this.map.duration,Infinity);
+    slider.max=String(Math.log2(limit/view.clientWidth));
+    const width=waveWidth(view.clientWidth,this.map.duration,slider.valueAsNumber);
+    surface.style.width=width+'px';
+    const scale=Number((width/view.clientWidth).toFixed(2))+'×';
+    el('waveScale').textContent=scale;
+    slider.setAttribute('aria-valuetext',scale);
+    (el('zoomOut') as HTMLButtonElement).disabled=width===view.clientWidth;
+    (el('zoomFit') as HTMLButtonElement).disabled=width===view.clientWidth;
+    (el('zoomIn') as HTMLButtonElement).disabled=width>=limit;
+    this.update(this.audio.currentTime,false);
     canvas.width = view.clientWidth * devicePixelRatio;
     canvas.height = 140 * devicePixelRatio;
     canvas.style.width = view.clientWidth + 'px';

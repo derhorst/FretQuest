@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Fretboard, GuitarAnalyzer, TempoModePractice, noteName, parseNote, type PracticeTarget, type TempoEvent } from '../src/index.ts';
 import { playStrings } from './strings.ts';
-import { mix, pluck } from './synth.ts';
+import { mix, pluck, strum } from './synth.ts';
 
 const sampleRate = 48000;
 const board = new Fretboard();
@@ -151,4 +151,19 @@ test('recorded accompaniment lets the pick replace early fret noise', () => {
   assert.deepEqual(run([...noise, note('G3', 1)]), ['0 onTime','1 onTime','finished']);
   assert.deepEqual(run(noise), ['0 onTime','1 wrong F3','finished']);
   assert.deepEqual(run([note('E3', .5, .2), note('G3', .8)]), ['0 onTime','1 early','finished']);
+});
+
+test('chord symbols accept omitted doublings and rhythm strokes but require the third', () => {
+  const part = (shape:string, at:number) => ({
+    samples: strum(board.notesFromShape(shape), {sampleRate, at:0, duration:.36}), at
+  });
+  const targets:PracticeTarget[] = [
+    {time:.5, duration:1.5, notes:board.notesFromShape('022000'), strum:'symbol'},
+    {time:2, duration:1.5, notes:board.notesFromShape('022000'), strum:'symbol'}
+  ];
+  const good = perform(targets, signalOf([part('0220xx',.5),part('0220xx',1.2),part('0220xx',2.32)]));
+  assert.deepEqual(good.summary,['0 onTime','1 late','finished']);
+  const bad = perform(targets, signalOf([part('022100',.5),part('022xxx',2)]));
+  assert.equal(bad.practice.stats.wrong,2);
+  assert.equal(perform(targets,signalOf([part('0220xx',.5)],2)).practice.stats.missed,1);
 });

@@ -1,3 +1,4 @@
+import {estimatedScores} from './text-score.ts';
 import {tr} from './i18n.ts';
 import type { GripNote } from './fingering.ts';
 import * as alphaTab from '@coderline/alphatab';
@@ -100,6 +101,8 @@ export function targetsFor(score: Score, trackIndex: number, staffIndex = 0): Sc
         time: seconds(start),
         duration: seconds(entry.end) - seconds(start),
         data: entry.beat,
+        strum: entry.beat.chordId?.startsWith('sheet:') ? 'symbol' as const :
+          estimatedScores.has(score) && notes.length >= 3 ? 'tab' as const : undefined,
         chord: entry.beat.chordId?.startsWith('sheet:') ? entry.beat.chord?.name : chordName(notes),
         tick: start,
         durationTicks: entry.end - start,

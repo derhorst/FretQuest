@@ -493,3 +493,40 @@ summary {cursor:pointer}
 #songText:focus {outline:2px solid var(--accent)}
 #nextString{color:#94ceff;font-size:12px;line-height:1.15;min-height:1.15em}
 @media(max-width:760px){.status .target:has(#nextString:not(:empty)) .big{font-size:21px}}
+
+#barTools:not([hidden]) {display:flex;align-items:center;gap:12px;margin:8px 0}
+#editBars {flex:none}
+#editBars[aria-pressed=true] {background:var(--good);color:#10212b}
+.scoreBar {position:absolute;z-index:3;display:flex;gap:2px;--quality:#ced6e2}
+.scoreBar[data-kind=fixed] {--quality:#86caff}
+.scoreBar[data-kind=good] {--quality:#7ee9bc}
+.scoreBar[data-kind=uncertain] {--quality:#ffe07c}
+.scoreBar[data-kind=review] {--quality:#ff9999}
+.scoreBar button {
+  display:flex;align-items:center;gap:5px;min-width:0;padding:2px 6px;
+  min-height:0;height:23px;border:0;border-radius:6px;background:var(--quality);color:#122038;
+  font:600 11px/1 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.scoreBar button[data-marker] {
+  position:relative;cursor:ew-resize;touch-action:none;user-select:none;
+  border-radius:0 6px 6px 0;
+}
+/* The left edge is the exact bar start, independent of the timestamp width. */
+.scoreBar button[data-marker]::before {
+  content:"";position:absolute;left:-1px;top:-2px;bottom:-13px;width:2px;
+  background:#243653;pointer-events:none;
+}
+.scoreBar button[data-marker]:is(:hover,:focus-visible,.moving)::before {
+  background:#5542bb;box-shadow:0 0 0 1px #fff;
+}
+.scoreBar button+button {flex:none;background:#dfe3fa}
+.scoreBar span {overflow:hidden;text-overflow:ellipsis}
+.scoreBar button:is(:hover,:focus-visible,.moving) {outline:2px solid #5542bb;z-index:4}
+.scoreBar button.moving {flex:none;box-shadow:0 3px 12px #1116;pointer-events:auto}
+.scoreBar:has(.moving) {z-index:5}
+
+#waveTools {margin-top:10px}
+#waveTools #zoom {width:clamp(80px,18vw,220px);accent-color:var(--good)}
+#waveTools #waveScale {min-width:5ch;font-variant-numeric:tabular-nums;color:var(--good)}
+#waveTools :is(#zoomIn,#zoomOut) {font-size:20px;line-height:1;min-width:36px}
+#waveView {overflow-anchor:none}

@@ -12,6 +12,8 @@ test('ASCII tabs preserve strings, dropped tuning, multi-digit frets, legato and
   const score=textScore(text);
   const hits=targetsFor(score,0);
   assert.deepEqual(hits[0].notes,[38,60,64]);
+  assert.equal(hits[0].strum,"tab");
+  assert.equal(hits[1].strum,undefined);
   assert.deepEqual(hits.slice(1).map(t=>t.notes[0]),[66,67,66,74,76]);
   assert.deepEqual(hits.filter(t=>t.legato).map(t=>t.notes[0]),[67,66,76]);
   assert.equal(score.masterBars.length,2);
@@ -22,6 +24,7 @@ test('sheet pairs chord rows with lyrics and honors explicit bars',()=>{
   const hits=targetsFor(score,0);
   assert.deepEqual(hits.map(t=>t.chord),['C','Am','Dm','G7','C']);
   assert.deepEqual(hits.slice(0,2).map(t=>t.data.text),['Hallo','Welt']);
+  assert.ok(hits.every(hit=>hit.strum==="symbol"));
   assert.equal(hits[3].tick-hits[2].tick,1920);
 });
 test('ChordPro metadata, custom chords, slash bass and capo survive file import',async()=>{

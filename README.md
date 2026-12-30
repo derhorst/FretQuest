@@ -324,6 +324,12 @@ Map `frame.time` minus calibrated latency to playback position. A shared
 between alphaTab updates. An attack targets the closest open note within ±250 ms.
 Hits within ±90 ms are on time. Both windows use real playing time at any speed.
 
+In tempo mode, text imports mark chord symbols with `strum: "symbol"` and
+written ASCII chord attacks with `strum: "tab"`. Both check the chord tones
+without requiring octave doublings. Only symbols allow free rhythm strokes
+within the indicated duration and a late attack up to 400 ms for long chords.
+The on-time threshold stays the same.
+
 The player enables `allowChangeNoise` for synchronized recordings. If an unconfirmed
 attack starts before the on-time window, a closer attack can replace it until that
 window closes. A confirmed early hit keeps its timing. The library defaults to

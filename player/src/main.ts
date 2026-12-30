@@ -20,6 +20,7 @@ import { mountScales, startBpm, goalBpm, bpmInput } from './scale-panel.ts';
 import { nextScaleRound, perfectScale, scaleBest } from './scales.ts';
 import { Youtube, videoId } from './youtube.ts';
 import { fileId } from './file-id.ts';
+import { ScoreMarkers } from './score-markers.ts';
 import { Editor } from './editor.ts';
 import { Ranking, points, rankingKey } from './ranking.ts';
 import * as alphaTab from '@coderline/alphatab';
@@ -210,10 +211,15 @@ const editor = new Editor(() => {
   $('listen').textContent = tr('Listen');
   $<HTMLButtonElement>('play').disabled=!editor.map && !api.isReadyForPlayback;
   buildTempo();
+  scoreMarkers.refresh();
   setVerdict('', '');
   updateRecording();
   placeCursor(false);
 }, seekRecording);
+
+const scoreMarkers = new ScoreMarkers(editor, () => currentTimeline()?.masterBars.map(
+  bar => bar.masterBar.index
+) ?? [], index => api.boundsLookup?.findMasterBarByIndex(index)?.visualBounds);
 
 
 function atStart() {
@@ -531,6 +537,7 @@ api.scoreLoaded.on((loaded) => {
 
 api.error.on((error) => setMessage(`${tr("Could not read the file: ")}${error.message}`));
 api.postRenderFinished.on(() => {
+  scoreMarkers.refresh();
   placeCursor(false);
   drawMarks();
 });
@@ -1051,6 +1058,7 @@ function setMode(next: Mode): void {
   $<HTMLButtonElement>('listen').disabled = next === 'wait';
   selectRanking();
   document.body.dataset.mode = next;
+  scoreMarkers.refresh();
   stopAuto();
   if (next === 'wait' && playing) pausePlayback();
   setVerdict('', '');

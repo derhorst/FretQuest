@@ -14,6 +14,8 @@ export interface PracticeTarget<T = unknown> {
   time?: number;
   /** Seconds at the written tempo. */
   duration?: number;
+  /** Text chord symbols allow free strumming. Tab chords still specify individual attacks. */
+  strum?: 'symbol' | 'tab';
   /** Whatever the application wants to find again, e.g. the beat of the score. */
   data?: T;
 }
@@ -54,6 +56,7 @@ class Attack {
   private readonly matcher: PracticeMatcher;
   private readonly options: JudgeOptions;
   private readonly window: number;
+  private readonly harmony?: Set<number>;
   private right = 0;
   private everRight = false;
   private provisional = false;
@@ -63,7 +66,8 @@ class Attack {
   private frames = 0;
 
   /** `ringing` is the pitch that sounded before the attack and may simply ring on. */
-  constructor(notes: ReadonlyArray<number>, start: number, ringing: number | null, matcher: PracticeMatcher, options: JudgeOptions, window: number) {
+  constructor(notes: ReadonlyArray<number>, start: number, ringing: number | null, matcher: PracticeMatcher, options: JudgeOptions, window: number, accompaniment = false) {
+    if (accompaniment && notes.length >= 3) this.harmony = new Set(notes.map(n => n % 12));
     this.notes = notes;
     this.start = start;
     this.ringing = ringing;
@@ -112,6 +116,8 @@ class Attack {
       } else if (age >= chordSettle) {
         right = this.matches();
       }
+    } else if (this.harmony) {
+      if (age >= 0.09) right = this.matchesHarmony(frame);
     } else if (age >= chordSettle) {
       right = this.matches();
     } else if (age >= 0.06) {
@@ -138,6 +144,21 @@ class Attack {
       .filter(([, count]) => count >= this.frames / 2)
       .map(([midi]) => midi)
       .sort((a, b) => a - b);
+  }
+
+  private matchesHarmony(frame: Frame): boolean {
+    const expected = this.harmony!;
+    const options = { tolerance: this.options.tolerance };
+    const full = this.matcher.match(this.notes, options);
+    const fresh = this.matcher.matchAttack?.(this.notes, options) ?? full;
+    const classes = (result: MatchResult) => new Set(result.notes.filter(n => n.present).map(n => n.midi % 12));
+    const present = classes(full);
+    this.missing = full.notes.filter(n => !present.has(n.midi % 12)).map(n => n.midi);
+    // A held chord alone cannot earn another hit. Octave doublings are optional.
+    if (classes(fresh).size < 2) return false;
+    const heard = frame.chord?.pitchClasses;
+    if (heard?.length === expected.size && heard.every(pc => expected.has(pc))) return true;
+    return present.size === expected.size;
   }
 
   private matches(settled = true): boolean {
@@ -449,6 +470,10 @@ export class TempoModePractice<T = unknown> {
     const { targets, options } = this;
     const reach = (options.window ?? 0.25) * speed;
 
+    // Estimated chord lengths leave more room for a late strum, without
+    // pulling an earlier rhythm stroke into the following chord change.
+    const lateReach = (target: PracticeTarget) => target.strum === 'symbol' && options.window === undefined
+      ? Math.max(reach, Math.min(0.4 * speed, (target.duration ?? 0) / 3)) : reach;
     const onTime = Math.min(reach, (options.onTime ?? 0.09) * speed);
     const canRetry = (attempt: NonNullable<typeof this.attack>) => {
       const beat = targets[attempt.index].time!;
@@ -456,7 +481,7 @@ export class TempoModePractice<T = unknown> {
     };
 
     if (frame.onset) {
-      let index = this.nearestOpen(songTime, reach);
+      let index = this.nearestOpen(songTime, reach, false, lateReach);
       const open = this.attack;
       // A strum takes a moment and can be reported as two attacks. The second one belongs to
       // the same chord unless another target is closer to it.
@@ -466,8 +491,9 @@ export class TempoModePractice<T = unknown> {
         (index < 0 || Math.abs(targets[index].time! - songTime) > Math.abs(targets[open.index].time! - songTime));
       // A fret change can trigger an onset before the actual pick. Keep an
       // already matched early note, and never steal a closer adjacent beat.
-      const retry = open && canRetry(open) && open.judge.cut() === 'wrong' &&
-        Math.abs(songTime - targets[open.index].time!) < targets[open.index].time! - open.songTime &&
+      const retry = open && open.judge.cut() === 'wrong' &&
+        ((canRetry(open) && Math.abs(songTime - targets[open.index].time!) < targets[open.index].time! - open.songTime) ||
+          (targets[open.index].strum && !sameStrum && songTime - targets[open.index].time! <= lateReach(targets[open.index]))) &&
         (index < 0 || Math.abs(songTime - targets[open.index].time!) < Math.abs(songTime - targets[index].time!));
       if (retry || !sameStrum) {
         if (retry) index = open.index;
@@ -476,9 +502,9 @@ export class TempoModePractice<T = unknown> {
         if (this.stray) this.reportStray(frame, events);
         if (index >= 0) {
           this.taken[index] = true;
-          const judge = new Attack(targets[index].notes, frame.time, this.previousPitch, this.matcher, options, options.attemptWindow ?? 0.35);
+          const judge = new Attack(targets[index].notes, frame.time, this.previousPitch, this.matcher, options, options.attemptWindow ?? 0.35, !!targets[index].strum);
           this.attack = { judge, index, songTime };
-        } else if (!this.done && frame.time - this.lastAttack > 0.15) {
+        } else if (!this.done && frame.time - this.lastAttack > 0.15 && !this.inAccompaniment(songTime)) {
           // Once the piece is over, whatever is played no longer counts.
           this.stray = { start: frame.time, songTime, pitches: new Map() };
         }
@@ -513,7 +539,7 @@ export class TempoModePractice<T = unknown> {
       }
     }
 
-    while (this.cursor < targets.length && targets[this.cursor].time! + reach < songTime) {
+    while (this.cursor < targets.length && targets[this.cursor].time! + lateReach(targets[this.cursor]) < songTime) {
       const index = this.cursor++;
       if (this.taken[index] || targets[index].notes.length === 0) continue;
       this.taken[index] = true;
@@ -551,6 +577,15 @@ export class TempoModePractice<T = unknown> {
     return events;
   }
 
+  private inAccompaniment(time: number): boolean {
+    for (let i = this.cursor; i >= 0; i--) {
+      const t = this.targets[i];
+      if (!t || t.time! > time) continue;
+      return t.strum === 'symbol' && time < t.time! + (t.duration ?? 0);
+    }
+    return false;
+  }
+
   private reportStray(frame: Frame, events: TempoEvent<T>[]): void {
     const stray = this.stray!;
     const likeliest = [...stray.pitches].sort((a, b) => b[1] - a[1])[0];
@@ -561,12 +596,12 @@ export class TempoModePractice<T = unknown> {
   }
 
   /** The open target closest to `songTime` within reach; with `legato` only targets that need no attack. */
-  private nearestOpen(songTime: number, reach: number, legato = false): number {
+  private nearestOpen(songTime: number, reach: number, legato = false, lateReach = (_: PracticeTarget) => reach): number {
     let best = -1;
     for (let i = this.cursor; i < this.targets.length; i++) {
       const target = this.targets[i];
       if (target.time! > songTime + reach) break;
-      if (this.taken[i] || target.notes.length === 0 || Math.abs(target.time! - songTime) > reach) continue;
+      if (this.taken[i] || target.notes.length === 0 || songTime - target.time! > lateReach(target)) continue;
       if (legato && !target.legato) continue;
       if (best < 0 || Math.abs(target.time! - songTime) < Math.abs(this.targets[best].time! - songTime)) best = i;
     }

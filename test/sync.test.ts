@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { passes, markerTime, scoreOffset } from '../player/src/score-markers.ts';
 import { TimeMap, peaks } from '../player/src/sync.ts';
 
 const bars = [0,3,6,9,12].map((time,i)=>({time,label:String(i+1)}));
@@ -45,4 +46,48 @@ test('reset and empty stored grids require sync, one manual or automatic anchor 
   assert.equal(map.hasSync,false);
   map.restore([{bar:0,seconds:1,confidence:.85}]);
   assert.equal(map.hasSync,true);
+});
+
+test('score markers keep repeat passes separate and cannot cross manual pins',()=>{
+  assert.deepEqual([...passes([0,1,2,1,2,3])],[[0,[0]],[1,[1,3]],[2,[2,4]],[3,[5]]]);
+  const map=new TimeMap(bars,12);
+  map.restore([{bar:1,seconds:3},{bar:2,seconds:6,confidence:.6},{bar:3,seconds:9}]);
+  assert.equal(markerTime(map,2,1),3.001);
+  assert.equal(markerTime(map,2,11),8.999);
+  assert.equal(markerTime(map,2,6.0102),6.01);
+  assert.equal(markerTime(map,0,-1),0);
+  assert.equal(markerTime(map,4,14),12);
+});
+
+test('score marker displacement survives saving, reloading and further edits',()=>{
+  const map=new TimeMap(bars,12);
+  map.restore([{bar:2,seconds:6.25,confidence:.85}]);
+  const offset=()=>{
+    const a=map.anchors[0];
+    return scoreOffset(a.seconds,a.scoreOrigin!,45,50);
+  };
+  map.pin(2,6.45,true);
+  map.restore(JSON.parse(JSON.stringify(map.anchors)));
+  assert.equal(Math.round(offset()),40);
+  map.pin(2,6.35,true);
+  assert.equal(Math.round(offset()),20);
+  map.pin(2,6.15);
+  assert.equal(Math.round(offset()),-20);
+  map.pin(2,7,true);
+  assert.equal(offset(),50);
+  map.restore([]);
+  map.pin(2,6.1,true);
+  assert.equal(Math.round(offset()),20);
+});
+
+test('wave zoom keeps the pointed time stationary and clamps both ends', async()=>{
+  const {waveWidth,zoomScroll}=await import('../player/src/wave-zoom.ts');
+  assert.equal(waveWidth(800,180,0),800);
+  assert.equal(waveWidth(800,180,1),1600);
+  assert.equal(waveWidth(800,180,12),180000);
+  assert.equal(waveWidth(800,.5,4),800);
+  assert.equal(zoomScroll(1600,800,.25,200),200);
+  assert.equal(zoomScroll(3200,800,.25,250),550);
+  assert.equal(zoomScroll(800,800,.9,200),0);
+  assert.equal(zoomScroll(1600,800,0,200),0);
 });

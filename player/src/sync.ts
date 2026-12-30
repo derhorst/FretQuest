@@ -7,6 +7,8 @@ export interface Anchor {
   seconds: number;
   /** Absent on manual anchors, including those from previous versions. */
   confidence?: number;
+  /** Recording time at the printed bar line before the first score drag. */
+  scoreOrigin?: number;
   /** The repeated phrase had to be fitted to an incompatible time span. */
   uncertain?:boolean;
 }
@@ -43,6 +45,7 @@ export class TimeMap {
         anchor.confidence=legacy ? .5 : confidence;
         if(!legacy && point.uncertain===true) anchor.uncertain=true;
       }
+      if(anchor.confidence===undefined && Number.isFinite(point.scoreOrigin)) anchor.scoreOrigin=point.scoreOrigin;
       next.push(anchor);
     }
     this.anchors=next;
@@ -61,13 +64,16 @@ export class TimeMap {
     return index<0 ? undefined : this.bars[index];
   }
 
-  pin(bar: number, seconds: number): boolean {
+  pin(bar: number, seconds: number, fromScore=false): boolean {
     if (!Number.isInteger(bar) || !this.bars[bar] || !Number.isFinite(seconds) || seconds < 0 || seconds > this.duration) return false;
     // Keep compatible proposals until the worker has a replacement, even on cancellation.
     const others = this.anchors.filter(a => a.bar !== bar &&
       (a.confidence === undefined || (a.bar < bar ? a.seconds < seconds : a.seconds > seconds)));
     if (others.some(a => a.bar < bar ? a.seconds >= seconds : a.seconds <= seconds)) return false;
-    const next=[...others,{bar,seconds}];
+    const anchor:Anchor={bar,seconds};
+    const origin=this.anchors.find(a=>a.bar===bar)?.scoreOrigin;
+    if(origin!==undefined || fromScore) anchor.scoreOrigin=origin??this.media(this.bars[bar].time);
+    const next=[...others,anchor];
     this.anchors=next.sort((a,b)=>a.bar-b.bar);
     return true;
   }
