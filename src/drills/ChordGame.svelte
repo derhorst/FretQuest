@@ -364,7 +364,7 @@
         </div>
         <ol>
           {#each series as change,i}
-            <li aria-current={i===minute?'step':undefined}>{i<minute?'✓ ':''}{change.join(' ↔ ')}</li>
+            <li aria-current={i===minute?'step':undefined}><i class="stepCheck">{i<minute?'✓':''}</i>{change.join(' ↔ ')}</li>
           {/each}
         </ol>
         {#if previousResult&&!stats.hits}<small>{previousResult}</small>{/if}

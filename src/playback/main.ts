@@ -13,7 +13,7 @@ import {videoFormOpen,playLabel,playDisabled,exerciseDone,loopPending,roundLabel
 import {listenLabel,listenDisabled,recordingInfo,recordingDuration,cursorLead} from '../sync/recording-controls.ts';
 import {tr} from '../i18n/i18n.ts';
 import {strumNext,resetStrum} from '../audio/strum-next.ts';
-import {stringLabel} from '../shared/string-label.ts';
+import {stringLabel,stringName} from '../shared/string-label.ts';
 import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
 import {markPattern} from '../scales/pattern.ts';
 import {estimatedScores,showChordLengths,shiftedAttack} from '../notation/text-score.ts';
@@ -779,6 +779,7 @@ function names(notes: ReadonlyArray<number>): string {
 function short(target: ScoreTarget): string {
   const pos=target.positions?.[0];
   if(pos && target.notes.length===1 && !target.chord){
+    if(!scalePage && !pos.fret)return stringName(target.notes[0],pos.string,fretboard.strings);
     return stringLabel(target.notes[0],pos.string,fretboard.strings,pos.fret);
   }
   return target.chord ?? names(target.notes);

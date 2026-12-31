@@ -71,6 +71,7 @@ html.light.contrast {--muted:#302d27;--line:#71685b;--accent:#613200;--bg:white}
   }
 }
 a{color:var(--accent)}
+.stepCheck{display:inline-block;flex:none;width:1em;font-style:normal;line-height:1;text-align:center}
 :focus-visible {outline:3px solid var(--gold);outline-offset:3px}
 .patternGrid{display:grid;align-items:center;text-align:center;max-width:640px;margin:12px auto 0;background:var(--black);border:1px solid var(--line);border-radius:5px;padding:8px 10px 8px 3px;color:var(--muted);font:600 13px/1.6 var(--sans)}
 .patternGrid .wire{display:grid;place-items:center;position:relative;height:41px;border-right:2px solid #967f68;min-width:0}
@@ -234,7 +235,7 @@ body.focused #game #target{font-size:32px;margin:2px 0}
 body.focused #game .panel{margin-top:6px;gap:6px}
 body.focused #game :is(.patternKey,.patternFingers,#feedback:empty){display:none}
 body.focused #game .patternGrid .wire{height:clamp(25px,4.4dvh,38px)}
-body.focused #game .lessonScore{max-height:24dvh;min-height:88px}
+body.focused #game .lessonScore{min-height:88px}
 body.focused #game #grip{max-height:24dvh}
 body.focused #game .lessonTools{margin-bottom:0}
 body.focused #game #back{font-size:13px;padding:4px 10px}

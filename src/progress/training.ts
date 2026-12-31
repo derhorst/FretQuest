@@ -31,19 +31,42 @@ export function recoverySteps(steps:string[],index:number){
   const pair=steps.slice(Math.max(0,index-1),index+2);
   return [...pair,...pair,...pair];
 }
-const weights=[2,3,4,2,4] as const;
-export const blockCount=weights.length;
-export function planSeconds(minutes:number){
-  return weights.map(weight=>weight*minutes*4);
+// Durations are whole minutes. Keep a chord change round at exactly one minute.
+const plans={
+  5: {warmup:1,chords:1,course:3},
+  10:{warmup:1,chords:2,course:4,song:3},
+  15:{warmup:2,chords:3,course:4,ear:2,song:4},
+  30:{warmup:3,chords:3,course:6,technique:4,rhythm:4,ear:3,song:7}
+};
+export type Slot=keyof typeof plans[30];
+export const planLengths=Object.keys(plans).map(Number);
+export function planSteps(minutes:number){
+  const plan=planLengths.includes(minutes)?plans[minutes as keyof typeof plans]:plans[15];
+  return Object.entries(plan).map(([slot,length])=>({slot:slot as Slot,seconds:length*60}));
 }
-export type Block={name:string;label:string;href:string;seconds:number};
+export function planSeconds(minutes:number){
+  return planSteps(minutes).map(step=>step.seconds);
+}
+// Sessions saved before variable-length plans used the row number as their identity.
+export type Block={slot?:Slot;name:string;label:string;href:string;seconds:number};
+export function validBlock(block:Block){
+  return block && typeof block.name==='string' && typeof block.label==='string' &&
+    typeof block.href==='string' && /^(learn|ear|practice|chords)\.html\?/.test(block.href) &&
+    Number.isFinite(block.seconds) && block.seconds>0;
+}
 export type Session={blocks:Block[];pos:number;left:number;paused:boolean;finished:number};
 // Keep existing timers resumable when the app updates in an open tab.
 export const sessionKey='FretQuest.training';
 export function readSession():Session|undefined{
   try {
     const s:Session=JSON.parse(sessionStorage.getItem(sessionKey)??'null');
-    if(Array.isArray(s?.blocks)&&s.blocks.length===blockCount&&Number.isInteger(s.pos)&&s.pos>=0&&s.pos<blockCount&&Number.isFinite(s.left)&&s.left>0&&s.blocks.every(b=>/^(learn|chords|ear|practice)\.html\?/.test(b.href)&&Number.isFinite(b.seconds)))return s;
+    if(!Array.isArray(s?.blocks)||!Number.isInteger(s.pos)||s.pos<0||s.pos>=s.blocks.length||
+      !Number.isFinite(s.left)||s.left<=0||!s.blocks.every(validBlock))return;
+    if(planLengths.some(n=>{
+      const steps=planSteps(n);
+      return steps.length===s.blocks.length && steps.every(({slot},i)=>s.blocks[i].slot===slot ||
+        (n===15 && s.blocks[i].slot===undefined));
+    }))return s;
   }catch{}
 }
 export function currentSession(){

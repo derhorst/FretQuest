@@ -33,9 +33,9 @@ summary{padding:8px 0}
 #board button{padding:9px 0;min-width:0}
 #target.form{font-size:clamp(23px,3vw,34px)}
 #sequence{display:flex;gap:5px;flex-wrap:wrap}
-#sequence span{padding:3px 7px;border-radius:6px;background:var(--bg);color:var(--muted)}
+#sequence span{padding:3px 7px;border-radius:6px;background:var(--bg);color:var(--muted);font-weight:650}
 #sequence .done{color:var(--good)}
-#sequence .current{color:var(--bg);background:var(--gold);font-weight:bold}
+#sequence .current{color:var(--bg);background:var(--gold)}
 @media(max-width:760px){
 .panel{grid-template-columns:1fr}
 nav strong{display:none}
@@ -80,9 +80,15 @@ nav strong{display:none}
 #quizFeedback{color:var(--gold);margin:10px 0}
 #quiz button:disabled{opacity:.65}
 
-.strikeLine{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:54px;flex-wrap:wrap}
+#play{container-type:inline-size}
+.strikeLine{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:54px}
 .strikeLine #counter{margin:0}
-#strike{font-size:clamp(16px,3vw,21px);border-radius:5px;padding:7px 13px;font-weight:800}
+#strike{font-size:clamp(16px,3vw,21px);border-radius:5px;padding:7px 13px;font-weight:800;white-space:nowrap}
+@container (max-width:580px){
+ .strikeLine{flex-direction:column;align-items:flex-start;margin-bottom:6px}
+ .strikeLine #counter{font-size:clamp(12px,4.4cqi,15px)}
+ #strike{min-height:calc(1lh + 14px);font-size:16px}
+}
 #strike.hit{background:var(--good);color:var(--bg)}
 #strike.miss{background:var(--bad);color:var(--bg)}
 #next{color:var(--blue);font-weight:650}

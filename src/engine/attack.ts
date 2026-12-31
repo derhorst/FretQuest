@@ -13,6 +13,32 @@ export function strongestNear(peaks: ReadonlyArray<Peak>, frequency: number): nu
   return best;
 }
 
+// Subtraction can leave a single loud overtone when two ringing strings drift
+// out of phase. Look for independent support before scoring the residual.
+export function hasPluck(peaks: Peak[], fresh: Peak[], before: Peak[], frequency: number, minimumDb: number): boolean {
+  const floor = 10 ** (minimumDb / 20);
+  let prior = 0;
+  for (const peak of before) prior = Math.max(prior, peak.amplitude);
+  if (prior < floor) return fresh.some(p => p.amplitude >= floor);
+  const fundamental = strongestNear(fresh, frequency);
+  const old = strongestNear(before, frequency);
+  // A soft repick of a treble string can replace a louder note. attackPeaks
+  // already checks the upper partials before restoring this fundamental.
+  const current = strongestNear(peaks, frequency);
+  if (frequency >= 260 && fundamental === current && old > 0 && fundamental >= floor) {
+    if (current < old * 0.8) return true;
+    if (current <= old * 1.25) return false;
+  }
+  // A quiet treble pick can cancel part of an overlapping bass harmonic.
+  if (frequency >= 260 && current > old * 1.5 && fundamental >= Math.max(floor, prior * 0.09)) return true;
+  const threshold = Math.max(floor, prior * 0.12);
+  const second = strongestNear(fresh, 2 * frequency);
+  const third = strongestNear(fresh, 3 * frequency);
+  if (fundamental < threshold) return second >= threshold && third >= threshold;
+  if (old < fundamental * 0.5 && fundamental >= prior * 0.35) return true;
+  return Math.max(second, third) >= threshold * 0.7 || strongestNear(fresh, 4 * frequency) >= threshold;
+}
+
 // A quieter pick may damp an already ringing treble string. Require a concerted
 // drop across its own upper harmonics, not just a fading bass overtone.
 function repicked(peaks: Peak[], before: Peak[], fresh: Peak[], f: number, previous: number) {

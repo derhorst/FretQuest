@@ -5,8 +5,22 @@ import {Fretboard} from 'fretted';
 import {course} from '../src/course/course.ts';
 import {courseTarget} from '../src/course/course-target.ts';
 import {lessonScore} from '../src/course/lesson-score.ts';
+import {lessonRounds} from '../src/course/lesson-rounds.ts';
 
 const board=new Fretboard();
+test('the score spans the entire exercise, with named rounds and no cursor steps for rests',()=>{
+  const rounds=lessonRounds(course.find(l=>l.id==='time1')!,'standard').map(r=>r.lesson);
+  const repair={...rounds[0],steps:['Em','Am','Em']};
+  const full=[...rounds,repair,repair];
+  const part=lessonScore(full,board)!;
+  const score=at.importer.ScoreLoader.loadAlphaTex(part.tex,new at.Settings());
+  const bars=score.tracks[0].staves[0].bars;
+  assert.deepEqual(score.masterBars.flatMap(b=>b.section?[[b.index,b.section.text]]:[]),
+    [[0,'Round 1'],[4,'Round 2'],[8,'Round 3'],[12,'Round 4'],[13,'Round 5']]);
+  assert.deepEqual(part.labels,full.flatMap(r=>r.steps));
+  assert.equal(bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest).length,part.labels.length);
+  assert.equal(lessonScore([...rounds,{...repair,recall:true}],board),undefined);
+});
 test('Lesson tabs match every required attack and never reveal recall tasks',()=>{
   let count=0;
   for(const lesson of course){

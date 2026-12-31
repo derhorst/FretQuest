@@ -40,7 +40,7 @@
   import CourseMap from './CourseMap.svelte';
   import {tr} from '../i18n/i18n.ts';
   import {strumNext,resetStrum} from '../audio/strum-next.ts';
-  import {stringLabel} from '../shared/string-label.ts';
+  import {stringLabel,stringName as namedString} from '../shared/string-label.ts';
   import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
   import {explainSound,type Question} from './ear-drills.ts';
   import {roundPace,recoverySteps,schedule,type Review} from '../progress/training.ts';
@@ -111,7 +111,8 @@
     ? explainSound(question.steps.map(step=>target(step).notes),midi=>tr(noteName(midi,{octave:false})))
     : '');
   let notationFailed=$state(false);
-  const part=$derived(lessonScore(lesson,board));
+  const part=$derived(lessonScore(rounds.map(r=>r.lesson),board));
+  const roundStart=$derived(rounds.slice(0,roundIndex).reduce((n,r)=>n+r.lesson.steps.length,0));
   const place=$derived(lessonLocation(lesson));
   const moduleComplete=$derived(place.unit.lessons.every(l=>earProgress[l.id]));
   const ear=$derived(lesson.id.startsWith('ear'));
@@ -308,7 +309,8 @@
     ?lesson.steps.find(step=>!/^\d/.test(step)):undefined);
   const hold=$derived(grip?target(grip).positions:t.positions);
   const tips=$derived(listeningHints(lesson.id,p.string,p.fret));
-  const stringName=(s:number)=>stringLabel(board.openNotes()[s],s,board.strings)+tr(' string');
+  const stringName=(s:number)=>namedString(board.openNotes()[s],s,board.strings);
+  const showString=$derived(single && !lesson.recall && !ear && !usePattern && (!p.fret || !!grip));
   const labelFor=(step:ReturnType<typeof target>)=>{
     const pos=step.positions[0];
     return step.notes.length===1 ? stringLabel(step.notes[0],pos.string,board.strings,pos.fret) : step.data;
@@ -332,7 +334,8 @@
     else revealed=true;
   }
   const cue=$derived.by(()=>{
-    const location=tr('string ')+(6-p.string)+(p.fret?tr(' · Fret ')+p.fret:tr(' · open'));
+    const location=tr('string ')+(6-p.string)+(p.fret?tr(' · Fret ')+p.fret:tr(' · open'))
+      +(showString&&p.fret?' ('+labelFor(t)+')':'');
     let where=single?(lesson.recall?tr('string ')+(6-p.string):location):tr('Strum all strings marked with ○ or a finger');
     let first=shown,last=shown;
     if(!single && !quiz.length && !lesson.recall){
@@ -554,7 +557,7 @@
       </div>
       <div id="play" hidden={!active}>
         <button id="reviewPattern" hidden={!patternSteps.length} onclick={overview}>{tr('Pause highlighting')}</button>
-        <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={rounds.slice(0,roundIndex).reduce((n,r)=>n+r.lesson.steps.length,0)+index}></progress>
+        <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={roundStart+index}></progress>
         <div class="strikeLine">
           <p id="counter">
             {#if previewIndex!==undefined}
@@ -585,7 +588,7 @@
         <div id="performance" hidden={!!question&&!recognized}>
           {#if active&&(!question||recognized)}
             {#if part&&!notationFailed}
-              <LessonScore {part} index={shown} failed={()=>notationFailed=true}/>
+              <LessonScore {part} index={roundStart+shown} follow={!touch} failed={()=>notationFailed=true}/>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>
                 {#each lesson.steps as item,i}
@@ -594,7 +597,7 @@
                     {let pos=$derived(note.positions[0])}
                     {let label=$derived(labelFor(note).replace(tr('C major · '),''))}
                     <span class={{current:i===shown,done:i<shown}} aria-current={i===shown?'step':undefined}>
-                      {i<shown?'✓ ':''}{rootSteps.has(item)?'▣ ':''}
+                      <i class="stepCheck">{i<shown?'✓':''}</i>{rootSteps.has(item)?'▣ ':''}
                       {#if note.notes.length===1}
                         <b>{stringName(pos.string)}</b>{pos.fret?tr(' · Fret ')+pos.fret+' ('+label+')':''}
                       {:else}{label}{/if}
@@ -610,7 +613,7 @@
                     ? (touch?(single?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
                     : (touch?tr('Choose now'):tr('Play now'))}
                 </small>
-                <h2 id="target" class={{form:!single}}>{hiddenNote&&!revealed?'?':labelFor(t)}</h2>
+                <h2 id="target" class={{form:!single||showString}}>{hiddenNote&&!revealed?'?':showString?stringName(p.string):labelFor(t)}</h2>
                 <p id="where" class={{stringTarget:findString}} aria-live="polite">{cue.where}</p>
                 <p id="next">{cue.upcoming}</p>
                 <button class="primary" id="hear" hidden={!hiddenNote} title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>

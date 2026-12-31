@@ -1,6 +1,6 @@
 <script lang="ts">
  import {onMount} from 'svelte';
- import {checklistKey,readChecklist,updateChecklist,selectBlock} from '../progress/setlist.ts';
+ import {checklistKey,checkedBlock,readChecklist,updateChecklist,selectBlock} from '../progress/setlist.ts';
  import {ui,read,save,profile,dayKey} from '../progress/profile.ts';
  import {language} from '../i18n/i18n.ts';
  import {listSongs,type Song} from '../library/song-store.ts';
@@ -8,7 +8,8 @@
  import {encore,parts,starters,starterKey,starterLink,partNames} from '../library/starter-songs.ts';
  import {lessonLocation,ordered} from '../course/lesson-map.ts';
 
- import {dueLesson,planSeconds,runSession,readSession,type Review} from '../progress/training.ts';
+ import {dueLesson,planLengths,planSteps,runSession,readSession,type Review} from '../progress/training.ts';
+ import {setlistLessons} from './setlist-lessons.ts';
  import type {Lesson,Progress} from '../course/course.ts';
  import {chordPairs,type Change} from '../drills/chord-round.ts';
  let {next,changes,progress,revision}:{next:Lesson;changes:Change[];progress:Progress;revision:number}=$props();
@@ -18,11 +19,14 @@
    date.setDate(date.getDate()+offset-6);
    return date.toLocaleDateString(language,{weekday:'short'}).replace('.','');
  }
- let minutes=$state(read('minutes',15)),songs=$state.raw<Song[]>([]),error=$state(false);
+ const savedMinutes=read('minutes',15);
+ let minutes=$state(planLengths.includes(savedMinutes)?savedMinutes:15),songs=$state.raw<Song[]>([]),error=$state(false);
  let prior=$state(readSession());
  let today=dayKey(), done=$state.raw(readChecklist(today)),unsaved=$state(false);
- const count=$derived(done.filter(Boolean).length);
- const all=$derived(count===done.length);
+ const steps=$derived(planSteps(minutes));
+ const completed=$derived(steps.map(b=>checkedBlock(done,b.slot,b.seconds)));
+ const count=$derived(completed.filter(Boolean).length);
+ const all=$derived(count===steps.length);
  function refreshChecklist(){
    today=dayKey();
    done=readChecklist(today);
@@ -42,9 +46,8 @@
    const id=dueLesson(read<Record<string,Review>>('reviews',{}));
    due=ordered.find(l=>l.id===id);
  }
- const lesson=(id:string)=>ordered.find(l=>l.id===id)!;
  const link=(l:Lesson)=>[l.title,'learn.html?lesson='+l.id];
- let ear=$derived(ordered.find(l=>l.id.startsWith('ear')&&!progress[l.id])??lesson('ear1'));
+ const lessons=$derived(setlistLessons(next,progress,due));
  async function reload(){
    refresh();
    try{songs=await listSongs();}catch{songs=[];}
@@ -67,22 +70,22 @@
  const pick=$derived(encore(lessonLocation(next)?.level??1));
  const selected=$derived(choices.find(s=>s.favorite)??choices[0]??starter(pick.song,pick.part));
  const recent=$derived(choices[0]??selected);
- const durations=$derived(planSeconds(minutes));
- const pairs=$derived(chordPairs(changes,durations[1]/60));
+ const pairs=$derived(chordPairs(changes,steps.find(s=>s.slot==='chords')!.seconds/60));
  const chordLink=$derived('chords.html?'+new URLSearchParams({rounds:pairs.map(p=>p.join(',')).join('|')}));
- const suggestions=$derived([
-   [due?ui('Review','Wiederholung'):ui('Warm up','Aufwärmen'),...link(due??lesson('basics1'))],
-   [ui('Chord changes','Akkordwechsel'),pairs.map(p=>p.join('\u00a0↔\u00a0')).join(' · '),chordLink],
-   [ui('Course','Kurs'),...link(next)],
-   [ui('Ear training','Gehörbildung'),ear.title,'ear.html?lesson='+ear.id],
-   [ui('Play along','Mitspielen'),selected.title,selected.href]
- ].map(([name,label,href],i)=>({name,label,href,seconds:durations[i]})));
- // Keep completed recommendations steady. Changing the time budget must still
- // change all five durations, including the number of one-minute chord rounds.
- const blocks=$derived(suggestions.map((b,i)=>{
-   const prior=done[i];
-   if(!prior || prior.name!==b.name || (i===1 && prior.seconds!==b.seconds))return b;
-   return {...prior,seconds:b.seconds};
+ const suggestions=$derived({
+   warmup:[lessons.review?ui('Review','Wiederholung'):ui('Warm up','Aufwärmen'),...link(lessons.warmup)],
+   chords:[ui('Chord changes','Akkordwechsel'),pairs.map(p=>p.join('\u00a0↔\u00a0')).join(' · '),chordLink],
+   course:[ui('Course','Kurs'),...link(next)],
+   technique:[ui('Technique','Technik'),...link(lessons.technique)],
+   rhythm:[ui('Rhythm','Rhythmus'),...link(lessons.rhythm)],
+   ear:[ui('Ear training','Gehörbildung'),lessons.ear.title,'ear.html?lesson='+lessons.ear.id],
+   song:[ui('Play along','Mitspielen'),selected.title,selected.href]
+ });
+ const blocks=$derived(steps.map(({slot,seconds},i)=>{
+   const [name,label,href]=suggestions[slot];
+   const prior=completed[i];
+   if(prior && (slot!=='chords'||prior.seconds===seconds))return {...prior,slot,seconds};
+   return {name,label,href,seconds,slot};
  }));
  function launch(resume=false){
    selectBlock();
@@ -94,17 +97,17 @@
 <div class="desk">
  <section class="plan">
    <div class="row"><h2>{ui('Today’s setlist','Heutige Setlist')}</h2>
-   <div class="times" role="group" aria-label={ui('Duration in minutes','Dauer in Minuten')}>{#each [5,10,15,30] as m}<button aria-pressed={minutes===m} onclick={()=>{minutes=m;save('minutes',m)}}>{m}</button>{/each} min</div></div>
-   <ol>{#each blocks as entry,i}
-     <li class={{done:!!done[i]}}>
+   <div class="times" role="group" aria-label={ui('Duration in minutes','Dauer in Minuten')}>{#each planLengths as m}<button aria-pressed={minutes===m} onclick={()=>{minutes=m;save('minutes',m)}}>{m}</button>{/each} min</div></div>
+   <ol>{#each blocks as entry,i (entry.slot)}
+     <li class={{done:!!completed[i]}}>
        <label class="tick">
-         <input type="checkbox" checked={!!done[i]} aria-label={entry.name+' · '+entry.label}
+         <input type="checkbox" checked={!!completed[i]} aria-label={entry.name+' · '+entry.label}
            onchange={e=>check(e.currentTarget.checked,i)}/>
        </label>
        <a href={entry.href} onclick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)selectBlock(entry,i)}}>
        <em>{String(i+1).padStart(2,'0')}</em>
        <strong>{entry.name}</strong><span>{entry.label}</span>
-       <small>{i===1&&entry.seconds>60?entry.seconds/60+' × 1:00':Math.floor(entry.seconds/60)+':'+String(entry.seconds%60).padStart(2,'0')}</small>
+       <small>{entry.slot==='chords'&&entry.seconds>60?entry.seconds/60+' × 1:00':Math.floor(entry.seconds/60)+':'+String(entry.seconds%60).padStart(2,'0')}</small>
      </a></li>
    {/each}</ol>
    <div class="checkTools">
@@ -112,7 +115,7 @@
        onchange={e=>check(e.currentTarget.checked)}/>
        {all?ui('Uncheck all','Alle abwählen'):ui('Check all','Alle abhaken')}
      </label>
-     <span role="status">{count} / {done.length} {ui('done','erledigt')}</span>
+     <span role="status">{count} / {blocks.length} {ui('done','erledigt')}</span>
    </div>
    {#if unsaved}<small role="alert">{ui('Checklist could not be saved.','Häkchen konnten nicht gespeichert werden.')}</small>{/if}
    <div class="row"><button class="start" onclick={()=>launch()}>{ui('Start setlist','Setlist starten')} ↗</button>

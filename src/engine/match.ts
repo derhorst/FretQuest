@@ -3,6 +3,8 @@ import { estimateNotes, lowerBound, type NoteEstimate } from './multipitch.ts';
 import type { Peak } from './spectrum.ts';
 
 export interface MatchOptions {
+  /** Verify picks and repeated strums against the prior sound in matchAttack. */
+  verifyAttack?: boolean;
   a4?: number;
   /** How far a partial may be from its ideal position, in cents. Default 45. */
   tolerance?: number;
@@ -31,6 +33,8 @@ export interface NoteMatch {
 
 export interface MatchResult {
   hit: boolean;
+  /** With verifyAttack, false when the sound may just be a release or a ringing string. */
+  freshAttack?: boolean;
   /** Fraction of the expected notes that are present. */
   coverage: number;
   notes: NoteMatch[];

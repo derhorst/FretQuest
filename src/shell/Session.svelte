@@ -1,12 +1,12 @@
 <script lang="ts">
  import {completeBlock} from '../progress/setlist.ts';
  import {onMount} from 'svelte';
- import {blockCount,currentSession,sessionKey,runSession,nextBlock,saveSession} from '../progress/training.ts';
+ import {currentSession,sessionKey,runSession,nextBlock,saveSession} from '../progress/training.ts';
  import {ui,save,read,pauseGame} from '../progress/profile.ts';
  let session=$state(currentSession());
  let current=$derived(session?.blocks[session.pos]);
  let active=$state(false);
- let summary=$state<number>();
+ let summary=$state<{completed:number;total:number}>();
  function close(){
    sessionStorage.removeItem(sessionKey);
    active=false;
@@ -17,8 +17,8 @@
    if(completed)completeBlock(session.blocks[session.pos],session.pos);
    const next=nextBlock(session,completed);
    if(!next){
-     summary=session.finished+Number(completed);
-     if(summary===session.blocks.length)save('sessions',read('sessions',0)+1);
+     summary={completed:session.finished+Number(completed),total:session.blocks.length};
+     if(summary.completed===summary.total)save('sessions',read('sessions',0)+1);
      close();
      $pauseGame();
      return;
@@ -46,7 +46,7 @@
    <button onclick={()=>advance()}>{ui('Skip','Weiter')} ›</button><button onclick={close}>{ui('End plan','Plan beenden')}</button>
  </aside>
 {:else if summary!==undefined}
- <aside class="session">{ui('Session complete','Training beendet')} · {summary}/{blockCount} <a href="progress.html">{ui('View progress','Fortschritt anzeigen')} →</a><button onclick={()=>summary=undefined}>×</button></aside>
+ <aside class="session">{ui('Session complete','Training beendet')} · {summary.completed}/{summary.total} <a href="progress.html">{ui('View progress','Fortschritt anzeigen')} →</a><button onclick={()=>summary=undefined}>×</button></aside>
 {/if}
 <style>
  .session{display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;background:var(--panel);color:var(--accent);font-size:14px}

@@ -13,6 +13,8 @@ export interface OnsetResult {
   onset: boolean;
   /** Attack strength of this hop relative to the detection threshold (>= 1 on an onset). */
   strength: number;
+  /** Broadband pick activity, including strokes within the onset cooldown. */
+  picking: boolean;
 }
 
 /**
@@ -91,7 +93,7 @@ export class OnsetDetector {
 
     if (!this.primed) {
       this.primed = true;
-      return { onset: false, strength: 0 };
+      return { onset: false, strength: 0, picking: false };
     }
     const sorted = [...history].sort((a, b) => a - b);
     const median = sorted.length ? sorted[sorted.length >> 1] : 0;
@@ -107,7 +109,9 @@ export class OnsetDetector {
     const strength = Math.max(flux / limit, softPick);
     const onset = loudEnough && strength > 1 && age >= this.minInterval;
     if (onset) this.lastOnset = time;
-    return { onset, strength };
+    // Within a downstroke the later strings are quieter than the first.
+    // Require both a broad treble rise and some overall spectral change.
+    return { onset, strength, picking: loudEnough && pick >= 0.12 && flux >= 0.3 * limit };
   }
 
   reset(): void {

@@ -69,10 +69,17 @@ listen to the clicks and tap back the rhythm. Timing starts with your first tap.
 
 ## Personal sessions
 
-Choose 5, 10, 15 or 30 minutes on **Home → Today’s setlist**. A session moves
-through a warm-up or due review, chord changes, the next lesson, ear training
-and a favorite or recently played song. If you have no saved songs or practice
-history, the plan suggests the starter song for your current level.
+Choose a duration on **Home → Today’s setlist**. Longer plans add activities.
+
+| Minutes | Activities |
+| --- | --- |
+| 5 | Warm-up or due review, chord changes and the next course lesson |
+| 10 | The same three activities plus a play-along |
+| 15 | Adds ear training before the song |
+| 30 | Adds technique and rhythm lessons matched to your progress |
+
+The play-along uses a favorite or recently played song. If you have no saved
+songs or practice history, the plan suggests a starter song for your level.
 The timer pauses in hidden tabs and while dialogs are open. Pause it manually
 to stay on a step. You can skip a block or resume from Home in the same tab.
 The chord block uses separate one-minute rounds. The 15-minute plan includes
@@ -81,7 +88,9 @@ filling the remaining slots. The first correct chord starts each minute. Each
 pair gets its own score and fresh metronome. Completing the last round advances
 to the course. Resuming a session restarts the current minute.
 
-Tick an item to mark it done or use **Check all** for the whole setlist.
+Tick an item to mark it done or use **Check all** for the visible setlist.
+Switching durations keeps the checks on the corresponding activities. Hidden
+activities retain their checks. A longer chord series needs its extra rounds.
 Clear a check mark to undo it. Completed timed blocks and exercises completed
 from a setlist link also check themselves off. Skipping a block leaves its
 status unchanged. The checklist is local to this browser and resets at local

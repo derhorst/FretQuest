@@ -57,6 +57,6 @@ progress[hidden]{display:none}
 .seriesTop{justify-content:space-between}
 .seriesTop button{font-size:13px;padding:7px 10px}
 .series ol{padding:0;list-style:none;margin:8px 0}
-.series li{padding:5px 10px;color:var(--muted);font-size:14px;border:1px solid var(--line);border-radius:5px}
-.series li[aria-current]{background:var(--panel);color:var(--good);border-color:currentColor;font-weight:700}
+.series li{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;color:var(--muted);font-size:14px;font-weight:650;border:1px solid var(--line);border-radius:5px}
+.series li[aria-current]{background:var(--panel);color:var(--good);border-color:currentColor}
 .series small{color:var(--muted)}

@@ -70,6 +70,8 @@ class Attack {
   private provisional = false;
   private wrong: number | null = null;
   private wrongFrames = 0;
+  private pluckLevel = -Infinity;
+  private verifiedAttack?: boolean;
   private readonly heard = new Map<number, number>();
   private frames = 0;
 
@@ -86,7 +88,7 @@ class Attack {
   }
 
   /** Feeds the next frame. Returns the verdict once there is one. */
-  update(frame: Frame): Verdict | null {
+  update(frame: Frame, verifyAttack = false): Verdict | null {
     const noteSettle = this.options.noteSettle ?? 0.04;
     const chordSettle = this.options.chordSettle ?? 0.18;
     const age = frame.time - this.start;
@@ -101,11 +103,12 @@ class Attack {
       // sustained partials even if the old string dominates the pitch estimate.
       if(age>=Math.max(noteSettle,.07)){
         const result=this.matcher.matchAttack(this.notes,{
-          strict:true,tolerance:this.options.tolerance,extraThreshold:this.options.extraThreshold
+          strict: true, verifyAttack, tolerance: this.options.tolerance, extraThreshold: this.options.extraThreshold
         });
-        right=result.hit || (!frame.polyphonic && !!frame.pitch && frame.pitch.clarity>.9 &&
-          pitchMatches(frame.pitch,this.notes[0],this.options) && !result.extra.length);
-        if(!right && result.extra.length){
+        const fresh = !verifyAttack || this.verifyPick(result, frame, age, noteSettle);
+        right=fresh && (result.hit || (!frame.polyphonic && !!frame.pitch && frame.pitch.clarity>.9 &&
+          pitchMatches(frame.pitch,this.notes[0],this.options) && !result.extra.length));
+        if(fresh && !right && result.extra.length){
           const heard=result.extra[0].midi;
           this.wrongFrames=this.wrong===heard ? this.wrongFrames+1 : 1;
           this.wrong=heard;
@@ -129,7 +132,7 @@ class Attack {
     } else if (this.harmony) {
       if (age >= 0.09) right = this.matchesHarmony(frame);
     } else if (age >= chordSettle) {
-      right = this.matches();
+      right = this.matches(true, verifyAttack && age <= chordSettle + 0.16);
     } else if (age >= 0.06) {
       // A first impression, in case the next attack comes before the chord has settled.
       this.provisional = this.matches(false);
@@ -150,6 +153,22 @@ class Attack {
   hasEvidence(){
     return this.notes.length===1 ? this.wrongFrames>=3||this.heardNotes().some(n=> (this.heard.get(n)??0)>=3)
       : this.heardNotes().length>0||this.missing.length<this.notes.length;
+  }
+
+  get isRelease(): boolean {
+    return this.verifiedAttack === false;
+  }
+
+  // A mute can briefly expose a note from the previous chord. A real wrong
+  // pick must survive the initial transient. Later drift cannot confirm it.
+  private verifyPick(result: MatchResult, frame: Frame, age: number, settle: number): boolean {
+    if (result.freshAttack === undefined) return true;
+    this.pluckLevel = Math.max(this.pluckLevel, frame.levelDb);
+    this.verifiedAttack ??= false;
+    if (!result.freshAttack || frame.levelDb < this.pluckLevel - 9) return false;
+    if (age > Math.max(0.16, settle + 0.08)) return this.verifiedAttack;
+    if (age >= 0.12 && (result.hit || result.extra.length || frame.pitch)) this.verifiedAttack = true;
+    return true;
   }
 
   /** What sounded instead, as far as it could be made out. */
@@ -180,11 +199,12 @@ class Attack {
     return present.size === expected.size;
   }
 
-  private matches(settled = true): boolean {
+  private matches(settled = true, verifyAttack = false): boolean {
     const options = matchOptions(this.options);
     const result = this.options.isolatePlucks !== false && this.matcher.matchAttack
-      ? this.matcher.matchAttack(this.notes, options)
+      ? this.matcher.matchAttack(this.notes, { ...options, verifyAttack })
       : this.matcher.match(this.notes, options);
+    if (verifyAttack && result.freshAttack !== undefined) this.verifiedAttack ||= result.freshAttack;
     // Name absent chord tones using the whole sustained sound. A shared
     // partial masked by another string is not necessarily a missing finger.
     if (settled && !result.hit) {
@@ -302,6 +322,7 @@ export class WaitModePractice<T = unknown> {
       return events;
     }
     if (frame.onset) {
+      if (this.attack?.isRelease) this.attempts--;
       this.attack = new Attack(target.notes, frame.time, this.previousPitch, this.matcher, this.options, this.options.attemptWindow ?? 0.6);
       this.attempts++;
     }
@@ -322,11 +343,15 @@ export class WaitModePractice<T = unknown> {
       return events;
     }
 
-    const verdict = attack.update(frame);
+    const verdict = attack.update(frame, true);
     if (verdict === 'right') {
       this.advance(frame, events);
     } else if (verdict === 'wrong') {
       this.attack = null;
+      if (attack.isRelease) {
+        this.attempts--;
+        return events;
+      }
       if(this.options.onUnclear&&!attack.hasEvidence()){
         this.attempts--;
         this.options.onUnclear();

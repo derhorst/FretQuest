@@ -7,7 +7,7 @@ import { estimateNotes, type NoteEstimate } from './multipitch.ts';
 import { frequencyToMidi, midiToFrequency, noteName, parseNote, pitchClass } from './music.ts';
 import { OnsetDetector, type OnsetOptions } from './onset.ts';
 import { PitchDetector } from './pitch.ts';
-import { attackPeaks, strongestNear } from './attack.ts';
+import { attackPeaks, hasPluck, strongestNear } from './attack.ts';
 import { Spectrum, type Peak } from './spectrum.ts';
 
 export interface AnalyzerOptions extends FretboardOptions {
@@ -157,6 +157,7 @@ export class GuitarAnalyzer {
   private bassFrames = 16;
   private attack = -Infinity;
   private beforeAttack: Peak[] = [];
+  private spreadStroke = false;
   private beforePluck: Peak[] = [];
   private pluckAge = Infinity;
   private lowestNew = Infinity;
@@ -230,6 +231,7 @@ export class GuitarAnalyzer {
     this.bassHistory.length = 0;
     this.attack = -Infinity;
     this.beforeAttack = [];
+    this.spreadStroke = false;
     this.beforePluck = [];
     this.pluckAge = Infinity;
     this.lowestNew = Infinity;
@@ -285,8 +287,25 @@ export class GuitarAnalyzer {
   matchAttack(expected: ReadonlyArray<number | string>, options: MatchOptions = {}): MatchResult {
     const notes = expected.map(parseNote);
     const baseline = notes.length === 1 ? this.beforePluck : this.beforeAttack;
-    const fresh = attackPeaks(this.peaks, baseline, notes, options.a4 ?? this.a4, this.pluckAge);
-    return matchNotes(fresh, notes, { a4: this.a4, candidates: this.candidates, ...options });
+    const a4 = options.a4 ?? this.a4;
+    const fresh = attackPeaks(this.peaks, baseline, notes, a4, this.pluckAge);
+    const result = matchNotes(fresh, notes, { a4, candidates: this.candidates, ...options });
+    if (!options.verifyAttack) return result;
+    const plucked = (frequency: number) => hasPluck(this.peaks, fresh, baseline, frequency, this.options.minLevelDb ?? -55);
+    if (notes.length === 1) {
+      const other = result.hit ? undefined : result.extra[0];
+      result.freshAttack = plucked(other?.frequency ?? midiToFrequency(notes[0] + (result.notes[0].cents ?? 0) / 100, a4));
+    } else if (notes.length >= 3 && !result.hit && baseline.length) {
+      // Re-striking a ringing chord more softly replaces its fundamentals
+      // without raising them. Require multiple pick contacts and recheck the
+      // whole voicing, including the configured intonation and extra notes.
+      if (this.spreadStroke && !result.extra.length) {
+        const full = this.match(notes, options);
+        if (full.hit) return full;
+      }
+      result.freshAttack = this.spreadStroke || this.strummed || result.extra.some(note => plucked(note.frequency));
+    }
+    return result;
   }
 
   /**
@@ -378,6 +397,7 @@ export class GuitarAnalyzer {
     if (onset.onset && time - this.attack > STRUM_SPAN) {
       this.attack = time;
       this.beforeAttack = this.peaks;
+      this.spreadStroke = false;
       this.strummed = false;
       this.strumFrames = 0;
       this.lowestNew = Infinity;
@@ -387,6 +407,9 @@ export class GuitarAnalyzer {
       this.hold = this.beforeAttack.length > 0 ? COMPARE_HOLD : ATTACK_HOLD;
     }
     const sinceAttack = time - this.attack;
+    // Let the first pick leave the short analysis window before looking
+    // for the next string. One pluck over a chord is not another strum.
+    if (sinceAttack >= 0.02 && sinceAttack < 0.1 && onset.picking) this.spreadStroke = true;
 
     let pitch: DetectedPitch | null = null;
     this.peaks = [];
