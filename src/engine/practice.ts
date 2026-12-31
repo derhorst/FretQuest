@@ -329,7 +329,12 @@ export class WaitModePractice<T = unknown> {
       return events;
     }
     if (frame.onset) {
-      if (this.attack?.isRelease) this.attempts--;
+      // A fret change immediately followed by the strum, or several string
+      // contacts in that strum, can trigger more than one onset before we
+      // have a settled chord to evaluate. Count these as one attempt.
+      const unsettled = this.attack && target.notes.length >= 3 &&
+        frame.time - this.attack.start < (this.options.chordSettle ?? 0.18);
+      if (this.attack?.isRelease || unsettled) this.attempts--;
       this.attack = new Attack(target.notes, frame.time, this.previousPitch, this.matcher, this.options, this.options.attemptWindow ?? 0.6);
       this.attempts++;
     }

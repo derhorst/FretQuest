@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Fretboard, GuitarAnalyzer, TempoModePractice, WaitModePractice, type PracticeTarget, type TempoEvent} from '../src/engine/index.ts';
+import {Fretboard, GuitarAnalyzer, TempoModePractice, WaitModePractice, type PracticeEvent, type PracticeTarget, type TempoEvent, type WaitModeOptions} from '../src/engine/index.ts';
 import {shapes, strictMatcher} from '../src/drills/chord-drill.ts';
+import {recognitionOptions} from '../src/audio/recognition.ts';
 import {studies} from '../src/course/course-studies.ts';
 import {courseTarget} from '../src/course/course-target.ts';
 import {mix, pluck, random} from './synth.ts';
@@ -10,20 +11,24 @@ import {playStrings} from './strings.ts';
 const board = new Fretboard();
 const em = board.notesFromShape('022000');
 
-function play(audio: Float32Array, sequence: number[][], sampleRate = 48000) {
+function waitEvents(audio: Float32Array, sequence: number[][], sampleRate: number, options?: WaitModeOptions) {
   const input = new GuitarAnalyzer({sampleRate});
-  const judge = new WaitModePractice(strictMatcher(input), sequence.map(notes => ({notes})));
-  const hits: number[] = [];
-  const misses: number[][] = [];
+  const judge = new WaitModePractice(strictMatcher(input), sequence.map(notes => ({notes})), options);
+  const events: PracticeEvent[] = [];
   for (let i = 0; i < audio.length; i += 128) {
     for (const frame of input.push(audio.subarray(i, i + 128))) {
-      for (const event of judge.process(frame)) {
-        if (event.type === 'hit') hits.push(event.index);
-        if (event.type === 'miss') misses.push(event.heard);
-      }
+      events.push(...judge.process(frame));
     }
   }
-  return {hits, misses};
+  return events;
+}
+
+function play(audio: Float32Array, sequence: number[][], sampleRate = 48000) {
+  const events = waitEvents(audio, sequence, sampleRate);
+  return {
+    hits: events.filter(e => e.type === 'hit').map(e => e.index),
+    misses: events.filter(e => e.type === 'miss').map(e => e.heard)
+  };
 }
 
 test('Two beats per chord follows every stroke, including softer repeats over ringing strings', () => {
@@ -43,6 +48,38 @@ test('a fast, very light second downstroke can repeat Am', () => {
   const notes = board.notesFromShape(shape);
   const audio = playStrings(board, [{at: .15, shape}, {at: .6, shape, level: .35}]);
   assert.deepEqual(play(audio, [notes, notes]), {hits: [0, 1], misses: []});
+});
+
+test('lifting fingers during a chord change does not count as a strum or cost an attempt', () => {
+  const shape = (name: string) => shapes.get(name)![0];
+  for (const [from, to, release, delay, spread = .008] of [
+    ['Dm', 'Am', 'xxx0xx', .85], // G string rings as the finger lifts
+    ['Dm', 'Am', 'xxxx00', .85],
+    ['Dm', 'Am', 'xxx000', .85, .04],
+    ['Am', 'Dm', 'xxxx0x', .85],
+    ['D', 'Dm', 'xxxxx0', .12], // the downstroke follows before the contact settles
+    ['E', 'Em', 'xxx0xx', .85]
+  ] as const) {
+    const targets = [from, to].map(name => board.notesFromShape(shape(name)));
+    const audio = playStrings(board, [
+      {at: .1, shape: shape(from)},
+      {at: .69, shape: release, level: .25},
+      {at: .69 + delay, shape: shape(to)}
+    ], {spread});
+    const events = waitEvents(audio, targets, 48000, recognitionOptions('relaxed'));
+    assert.deepEqual(events.map(e => e.type), ['hit', 'hit', 'finished'], from + ' → ' + to + ' via ' + release);
+    assert.ok(events[1].time >= .69 + delay);
+    assert.ok(events[1].type === 'hit' && events[1].attempts === 1);
+  }
+});
+
+test('strumming A major or repeating Dm instead of Am is still a mistake', () => {
+  for (const [shape, level] of [['x02220', 1], ['x02220', .35], ['xx0231', .65]] as const) {
+    const audio = playStrings(board, [{at: .1, shape: 'xx0231'}, {at: .69, shape, level}]);
+    const targets = ['xx0231', 'x02210'].map(shape => board.notesFromShape(shape));
+    const events = waitEvents(audio, targets, 48000, recognitionOptions('relaxed'));
+    assert.deepEqual(events.map(e => e.type), ['hit', 'miss']);
+  }
 });
 
 test('one picked string or a major third cannot stand in for a second Em strum', () => {

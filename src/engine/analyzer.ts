@@ -306,14 +306,26 @@ export class GuitarAnalyzer {
       if (other) result.freshAttack = plucked(other.frequency);
       else if (root !== undefined) result.freshAttack = !!root && root.amplitude >= 10 ** (minimumDb / 20);
       else result.freshAttack = plucked(midiToFrequency(notes[0] + (result.notes[0].cents ?? 0) / 100, a4));
-    } else if (notes.length >= 2 && !result.hit && baseline.length) {
+    } else if (notes.length >= 3 && !result.hit) {
       // Re-striking a ringing chord more softly replaces its fundamentals
       // without raising them. Require multiple pick contacts and recheck the
       // whole voicing, including the configured intonation and extra notes.
-      if (notes.length >= 3 && this.spreadStroke && !result.extra.length) {
+      if (baseline.length && this.spreadStroke && !result.extra.length) {
         const full = this.match(notes, options);
         if (full.hit) return full;
       }
+      // Lifting a finger can pluck one open string quite clearly. The rest
+      // of the previous chord is still audible, but isn't a new attempt.
+      // Require two independent new tones or multiple pick contacts. For a
+      // repeated strum the new energy may be in the upper partials alone.
+      // Faint strings released together can also make several contacts.
+      let prior = 0;
+      for (const peak of baseline) prior = Math.max(prior, peak.amplitude);
+      const threshold = Math.max(10 ** (minimumDb / 20), prior * 0.35);
+      result.freshAttack = this.notes.length >= 2 && (this.spreadStroke
+        ? fresh.some(peak => peak.amplitude >= threshold)
+        : this.notes.filter(n => strongestNear(fresh, n.frequency) >= threshold && plucked(n.frequency)).length >= 2);
+    } else if (notes.length === 2 && !result.hit && baseline.length) {
       result.freshAttack = this.spreadStroke || (this.strummed && gain <= 1.1) ||
         result.extra.some(note => plucked(note.frequency));
     }
@@ -420,9 +432,11 @@ export class GuitarAnalyzer {
       this.hold = this.beforeAttack.length > 0 ? COMPARE_HOLD : ATTACK_HOLD;
     }
     const sinceAttack = time - this.attack;
-    // Let the first pick leave the short analysis window before looking
-    // for the next string. One pluck over a chord is not another strum.
-    if (sinceAttack >= 0.02 && sinceAttack < 0.1 && onset.picking) this.spreadStroke = true;
+    // Let the first pick leave the short analysis window. A finger lift
+    // may start the group just before the actual downstroke, so also check
+    // for further string contacts after the most recent onset in the group.
+    const pickAge = sinceAttack < 0.1 ? sinceAttack : this.pluckAge;
+    if (pickAge >= 0.02 && pickAge < 0.1 && onset.picking) this.spreadStroke = true;
 
     let pitch: DetectedPitch | null = null;
     this.peaks = [];
