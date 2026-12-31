@@ -39,7 +39,7 @@
 
   function feedback(value:string,style=''){message=value;kind=style}
   function prepareJudge(){
-    judge=listener&&!locked ? new WaitModePractice(listener,[{notes:[current.midi]}]) : undefined;
+    judge=listener&&!locked ? new WaitModePractice(listener,[{notes:[current.midi]}],timed?{}:{onUnclear:()=>feedback(tr('No clear note. Play one string at a time.'))}) : undefined;
   }
   function ask(){
     marks={};
@@ -175,7 +175,7 @@
   async function toggleMic(){
     if(listener) return stopMic();
     audio='';
-    const input=new GuitarListener({deviceId:prefs.device,fretboard:board});
+    const input=new GuitarListener({minLevelDb:prefs.threshold,deviceId:prefs.device,fretboard:board});
     input.on('frame',frame=>{
       if(tuningFrame(frame)){resetStrum();return;}
       if(strumNext(frame,advance,listener===input && finished))return;

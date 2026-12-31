@@ -2,7 +2,10 @@
   import {onMount} from 'svelte';
   import {profile,changed,focusPlay,pauseGame,ui,prefs,save,stylePreferences,stopTracking} from '../src/profile.ts';
   import {tr} from '../src/i18n.ts';
-  import {records} from '../src/shared.ts';
+  import {snapshot} from '../src/progress-sync.ts';
+  import AudioSetup from './AudioSetup.svelte';
+  import Offline from './Offline.svelte';
+  import Session from './Session.svelte';
   import LanguagePicker from './LanguagePicker.svelte';
   const page=location.pathname.split('/').pop()||'index.html';
   const area=page==='index.html'?0:page==='learn.html'?1:page==='songs.html'||page==='practice.html'&&!location.search.includes('scales')?3:2;
@@ -13,7 +16,7 @@
     ['songs.html',tr('My songs'),'M9 17V5L21 3V15M9 9L21 7M9 17A3 3 0 1 1 3 17A3 3 0 1 1 9 17M21 15A3 3 0 1 1 15 15A3 3 0 1 1 21 15']
   ];
   const games=[['scales.html',tr('Scales')],['chords.html',tr('Practice chords')],['frets.html',tr('Find notes')],['ear.html',tr('Ear training')]];
-  let dropdown=$state(false),settings:HTMLDialogElement;
+  let dropdown=$state(false),settings=$state<HTMLDialogElement>(null!);
   let stats=$state(profile()),config=$state({...prefs}),devices=$state<MediaDeviceInfo[]>([]);
   let error=$state(''),latency=$state(0);
   function refresh(){stats=profile();}
@@ -44,12 +47,7 @@
     }catch{error=tr('Allow browser storage to save your language.');}
   }
   function download(){
-    const data:Record<string,string|null>={};
-    for(let i=0;i<records.length;i++){
-      const k=records.key(i);
-      if(k&&/^guitar-detect\.(learn|rank|frets|chords|scale-best)\.v1\./.test(k))data[k]=records.getItem(k);
-    }
-    for(const k of Object.keys(localStorage))if(k.startsWith('fq.')&&k!=='fq.preferences')data[k]=localStorage.getItem(k);
+    const data=snapshot();
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
     a.download='FretQuest-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -76,10 +74,11 @@
       {/each}
       {#if dropdown}<div class="games">{#each games as game}<a href={game[0]}>{game[1]} →</a>{/each}</div>{/if}
     </div>
-    <span class="rank" title={ui('Consecutive practice days','Übungstage in Folge')}>🔥 {stats.streak} <b>★ {stats.xp} XP</b></span>
+    <a href="progress.html" class="rank" title={ui('Consecutive practice days','Übungstage in Folge')}>🔥 {stats.streak} <b>★ {stats.xp} XP</b></a>
     <button class="gear" aria-label={tr('Settings')} onclick={open}>⚙</button>
   </div>
 </div>
+<Session/>
 <dialog class="preferences" bind:this={settings} aria-labelledby="prefTitle">
   <button class="close" aria-label={tr('Close')} onclick={()=>settings.close()}>×</button>
   <h2 id="prefTitle">{tr('Settings')}</h2>
@@ -92,6 +91,7 @@
         {#each devices as d,i}<option value={d.deviceId}>{d.label||'Input '+(i+1)}</option>{/each}
       </select></label>
       <label>{tr('Latency compensation (ms)')}<input type="number" min="0" max="500" required bind:value={latency}/></label>
+      <AudioSetup bind:config bind:latency dialog={settings}/>
       <a href="practice.html?calibrate">{tr('Measure latency')} →</a>
     </details>
     <details>
@@ -105,6 +105,7 @@
     </details>
     <details>
       <summary>{ui('Display','Darstellung')}</summary>
+      <label><input type="checkbox" bind:checked={config.light}/>{ui('Light theme','Helles Design')}</label>
       <label>{tr('Scales')}<select bind:value={config.labels}><option value="notes">{tr('Notes')}</option><option value="intervals">{ui('Intervals','Intervalle')}</option><option value="fingers">{ui('Finger numbers','Fingernummern')}</option></select></label>
       <label><input type="checkbox" bind:checked={config.fingers}/>{ui('Show fingering','Fingersätze anzeigen')}</label>
       <label><input type="checkbox" bind:checked={config.motion}/>{ui('Animations','Animationen')}</label>
@@ -120,6 +121,8 @@
     <details>
       <summary>{ui('Profile & language','Profil & Sprache')}</summary>
       <LanguagePicker/>
+      <Offline/>
+      <a href="progress.html">{ui('Progress & device sync','Fortschritt & Geräteabgleich')} →</a>
       <p>{tr('Level ')}{stats.level} · {stats.xp} XP · 🔥 {stats.streak}</p>
       <button type="button" onclick={download}>{ui('Export progress (JSON)','Fortschritt exportieren (JSON)')}</button>
     </details>

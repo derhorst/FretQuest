@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Focus from './Focus.svelte';
   import PlayTools from './PlayTools.svelte';
   import {ui} from '../src/profile.ts';
   import {tr} from '../src/i18n.ts';
@@ -33,7 +34,7 @@
     {#if scales}<a class="home" href="scales.html">← {tr('Scales')}</a>{:else}<PlayTools/>{/if}
 
     <div class="scalesOnly"><button id="openRecords" onclick={()=>options?.showRecords()} aria-label="Personal bests">Best tempo<span> overview</span></button></div>
-    {#if scales}<button class="globalGear" onclick={()=>document.querySelector<HTMLButtonElement>('.shell .gear')?.click()} aria-label={tr('Settings')}>⚙</button>{/if}
+    {#if scales}<Focus/><button class="globalGear" onclick={()=>document.querySelector<HTMLButtonElement>('.shell .gear')?.click()} aria-label={tr('Settings')}>⚙</button>{/if}
     <button data-dialog="settings"  onclick={()=>show('settings')} aria-haspopup="dialog" aria-label={ui("Playback settings","Wiedergabeeinstellungen")}>☷<span> {ui("Audio","Audio")}</span></button>
   </div>
 </nav>

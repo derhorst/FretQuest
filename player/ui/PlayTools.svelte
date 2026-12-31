@@ -16,7 +16,7 @@
   function change(value:keyof typeof pages){
     if(value!=='practice')$loopRange={};
     if(value==='edit')$pauseMenu();
-    if(value==='practice'&&document.body.dataset.mode==='wait')$actions?.changeMode('tempo');
+    if(value==='practice'&&document.body.dataset.mode!=='tempo')$actions?.changeMode('tempo');
     $playerView=value;
   }
   function toggle(value:boolean){

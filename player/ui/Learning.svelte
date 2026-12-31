@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Encore from './Encore.svelte';
   import MicButton from './MicButton.svelte';
   import MicPrompt from './MicPrompt.svelte';
   import {prefs,ui,track,focusPlay,pauseGame,stopTracking} from '../src/profile.ts';
@@ -15,11 +16,15 @@
   }
   function exam(n:number){
     examLevel=n;examStep=0;examClean=true;
-    examItems=grades[n-1].exam;
+    examItems=n<0?grades.map(g=>g.exam[0]):levelCheck(n);
     start(examItems[0]);
   }
   function advance(){
     if(examLevel){
+      if(examLevel<0&&(!examClean||examStep===examItems.length-1)){
+        const level=examStep;examLevel=0;
+        start(grades[level].lessons[0]);return;
+      }
       if(examStep===examItems.length-1)return map();
       examStep++;start(examItems[examStep]);return;
     }
@@ -38,9 +43,10 @@
   import {stringLabel} from '../src/string-label.ts';
   import {tuningFrame,tuningOffer} from '../src/tuner.ts';
   import {explainSound,type Question} from '../src/ear-drills.ts';
+  import {roundPace,recoverySteps,schedule,type Review} from '../src/training.ts';
   import {lessonRounds} from '../src/lesson-rounds.ts';
   import {isLegato,playExample,listeningHints} from '../src/listening.ts';
-  import {grades,lessonLocation} from '../src/lesson-map.ts';
+  import {grades,levelCheck,lessonLocation} from '../src/lesson-map.ts';
   import {majorLessons,octave,phraseSteps} from '../src/major-course.ts';
   import {pattern,drawPattern,markPattern} from '../src/pattern.ts';
   import {noteName,Fretboard,GuitarListener,WaitModePractice} from 'fretquest';
@@ -74,6 +80,32 @@
   let patternSteps=$state.raw<string[]>([]), scaleFrets=$state.raw<number[]>([]);
   let tipIndex=$state(0), revealed=$state(false);
   let returnY=0;
+  let flagged=$state<number[]>([]);
+  let trouble=new Map<string,{lesson:Lesson;index:number;count:number}>();
+  let roundErrors=0,cleanRounds=0;
+  let bpm=$state(80),pulse=$state(false),bonus=$state(false);
+  let metronome:AudioContext|undefined;
+  function togglePulse(){
+    if(!pulse){
+      metronome??=new AudioContext();
+      void metronome.resume();
+    }
+    pulse=!pulse;
+  }
+  $effect(()=>{
+    if(!active||!pulse||playingPitch||$tuningOffer||ear)return;
+    const context=metronome!;
+    const timer=setInterval(()=>{
+      if(document.hidden)return;
+      const tone=context.createOscillator(),gain=context.createGain(),now=context.currentTime;
+      tone.frequency.value=1050;
+      gain.gain.setValueAtTime(.08,now);
+      gain.gain.exponentialRampToValueAtTime(.0001,now+.03);
+      tone.connect(gain).connect(context.destination);
+      tone.start();tone.stop(now+.035);
+    },60000/bpm);
+    return ()=>clearInterval(timer);
+  });
   const question=$derived(quiz[which]);
   const explanation=$derived(question&&recognized
     ? explainSound(question.steps.map(step=>target(step).notes),midi=>tr(noteName(midi,{octave:false})))
@@ -112,8 +144,7 @@
     playingPitch=true;judge=undefined;feedback='';
     stopTracking();
     try{
-      // One full pass at 80 quarter notes per minute, following the tab values.
-      const spacing=part?3/part.duration:.75;
+      const spacing=60/bpm*(part?4/part.duration:1);
       await playExample(lesson.steps.map(step=>target(step).notes),false,controller.signal,0,spacing,i=>previewIndex=i);
     }catch{
       if(!controller.signal.aborted)feedback=ui('Audio unavailable. Try again.','Audio nicht verfügbar. Versuche es erneut.');
@@ -206,6 +237,8 @@
       returnY=window.scrollY;
       disposeMic=autoMic(()=>void connect(),stop);
     }
+    if(repeat&&bonus)rounds=rounds.slice(0,-1);
+    trouble.clear();roundErrors=cleanRounds=0;bpm=80;bonus=false;pulse=false;
     if(!repeat){
       stopTracking();
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
@@ -216,6 +249,7 @@
       }
       choices=[];
     }
+
     selectRound(0);
     errors=hints=firstTry=streak=0;
     if(!examLevel){
@@ -225,6 +259,7 @@
     }
     byHand=false;
     feedback=strikeText=strikeKind='';
+    l=lesson;
     patternSteps=['major3','major4','major9'].includes(l.id)?majorLessons[1][2].split(' '):l.steps;
     scaleFrets=(/^(scale|bridge|major|link)/.test(l.id)||l.id==='blues1')?
       patternSteps.filter(step=>/^\d/.test(step)).map(step=>Number(step.slice(1))):[];
@@ -233,6 +268,7 @@
       +' · '+courseMap.lengthText(lesson,rounds.length);
 
     if(scaleFrets.length||['solo3','solo4'].includes(l.id)){overview();return;}
+    l=lesson;
     patternSteps=[];
     begin();
     window.scrollTo(0,0);
@@ -241,12 +277,14 @@
     judge=undefined;
     if(!active||!listener||touch||waitingForPitch||playingPitch||earPaused)return;
     const targets=lesson.steps.map((step,i)=>({...target(step),legato:isLegato(lesson,i)}));
-    judge=new WaitModePractice(targets.some(t=>t.notes.length>1)?strictMatcher(listener):listener,targets);
+    judge=new WaitModePractice(targets.some(t=>t.notes.length>1)?strictMatcher(listener):listener,targets,examLevel?{}:{
+      onUnclear:()=>{feedback=ui('Signal unclear · try again without penalty.','Signal unklar · versuche es ohne Abzug erneut.');strikeText='';flagged=[];}
+    });
     judge.seek(index);
   }
 
   function show(keepGrip=false){
-    earPaused=false;
+    earPaused=false;flagged=[];
     tipIndex=0;
     revealed=false;
     if(!keepGrip)selected={};
@@ -330,7 +368,15 @@
       badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
     }
   }
+  const repairTip=ui('Slow down and play this tricky transition three times.','Spiele diesen schwierigen Übergang dreimal langsam.');
   function miss(msg:string){
+    roundErrors++;
+    if(!bonus&&!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym')&&rounds.length>1){
+      const key=lesson.steps[Math.max(0,index-1)]+'>'+lesson.steps[index];
+      const entry=trouble.get(key)??{lesson,index,count:0};
+      entry.count++;trouble.set(key,entry);
+      if(roundErrors===2){bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;}
+    }
     strike(false);
     errors++;streak=0;log('miss');feedback=msg;
   }
@@ -346,7 +392,18 @@
       show(manual && !quiz.length && !lesson.recall && lesson.steps[index-1]===lesson.steps[index]);
       return;
     }
+    if(!bonus&&roundIndex+1===rounds.length&&trouble.size){
+      const worst=[...trouble.values()].sort((a,b)=>b.count-a.count)[0];
+      if(worst.count>=2){
+        bpm=Math.min(70,bpm);cleanRounds=0;
+        const repair={...worst.lesson,tip:repairTip,steps:recoverySteps(worst.lesson.steps,worst.index)};
+        rounds=[...rounds,{lesson:repair,quiz:[]}];bonus=true;
+      }
+    }
     if(roundIndex+1<rounds.length){
+      cleanRounds=roundErrors?0:cleanRounds+1;
+      if(cleanRounds>=2&&!bonus&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
+      roundErrors=0;
       const previous=lesson.steps.at(-1);
       selectRound(roundIndex+1);
       feedback='';
@@ -355,6 +412,17 @@
       return;
     }
     phase='result';judge=undefined;
+    if(examLevel<0){
+      examClean=errors===0&&hints===0;
+      following=examClean?examItems[examStep+1]:undefined;
+      summary=following?ui('Continue to the next level.','Weiter zur nächsten Stufe.'):ui('Recommended start · ','Empfohlener Einstieg · ')+grades[examStep].title;
+      reward=ui('Placement','Einstufung')+' · '+(examStep+1);
+      void tick().then(()=>continueButton.focus());
+      return;
+    }
+    const reviews=saved<Record<string,Review>>('reviews',{});
+    reviews[lesson.id]=schedule(reviews[lesson.id],errors+hints);
+    save('reviews',reviews);
     read();
     const before=progress[lesson.id];
     const mask=award(lesson,progress,errors,hints,!byHand);
@@ -382,7 +450,7 @@
     cancelMicStart();listener?.stop();listener=undefined;judge=undefined;
   }
   async function connect(){
-    const input=new GuitarListener({deviceId:prefs.device,fretboard:board});
+    const input=new GuitarListener({minLevelDb:prefs.threshold,deviceId:prefs.device,fretboard:board});
     try{
       if(!await openMic(input))return;
       listener=input;
@@ -393,7 +461,16 @@
         if(!judge||listener!==input||touch)return;
         for(const event of judge.process(frame)){
           if(event.type==='hit')hit();
-          if(event.type==='miss')miss(tr('Try again. Check the string and let the note ring clearly.'));
+          if(event.type==='miss'){
+            const octave=single&&event.heard.some(n=>n!==t.notes[0]&&n%12===t.notes[0]%12);
+            const names=(ns:readonly number[])=>ns.map(n=>tr(noteName(n,{octave}))).join(' · ');
+            const missing=event.missing;
+            flagged=single?[p.string]:t.positions.filter(pos=>missing.includes(board.midiAt(pos.string,pos.fret))).map(pos=>pos.string);
+            if(lesson.recall&&!revealed)miss(ui('Try again. Listen to the pitch.','Noch einmal. Achte auf die Tonhöhe.'));
+            else if(single&&event.heard.length)miss(ui('Heard ','Gehört ')+names(event.heard)+ui(' · expected ',' · erwartet ')+names(t.notes));
+            else if(missing.length)miss(ui('Check the highlighted notes · ','Prüfe die markierten Töne · ')+names(missing));
+            else miss(tr('Mute the other strings.'));
+          }
         }
       });
       listen();
@@ -412,7 +489,7 @@
     read();courseMap.refresh(progress);earProgress={...progress};
     if(initial)start(initial);
     else if(location.hash==='#rhythm')void tick().then(()=>document.getElementById('rhythm')?.scrollIntoView());
-    return ()=>{afterTuning();cancelPlayback();disposeMic?.();};
+    return ()=>{void metronome?.close();afterTuning();cancelPlayback();disposeMic?.();};
   });
 </script>
 
@@ -423,13 +500,14 @@
 </nav>
 <main>
   {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt/>{/if}
-  <section id="map" hidden={phase!=='map'||hub}><CourseMap bind:this={courseMap} {start} {exam}/></section>
+  <section id="map" hidden={phase!=='map'||hub}><CourseMap bind:this={courseMap} visible={phase==='map'&&!hub} {start} {exam}/></section>
   {#if hub&&phase==='map'}<EarHub {start} progress={earProgress}/>{/if}
   <section id="game" hidden={phase==='map'}>
     <button id="back" onclick={map}>{hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
     <article>
-      {#if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
-      <small id="path">{path}</small><h1 id="title">{lesson.title}</h1>
+      {#if examLevel<0}<p>{ui('Placement · play each sample without mistakes or hints. Stop at the first challenge.','Einstufung · Spiele jede Probe ohne Fehler oder Tipps bis zur ersten Schwierigkeit.')} {examStep+1}/{examItems.length}</p>
+      {:else if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} {examStep===examItems.length-1?ui('· Boss performance with a two-bar intro','· Boss-Auftritt mit zwei Takten Intro'):''} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
+      <small id="path">{bonus?ui('Extra practice','Zusatzübung'):path}</small><h1 id="title">{lesson.title}</h1>
       {#if phase!=='result'}
         <p id="tip" class={{earTip:ear}}>
           {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
@@ -447,6 +525,7 @@
               </details>
             {/key}
             {#if active&&!ear&&!lesson.recall&&!examLevel}
+              <button class="pulse" aria-pressed={pulse} onclick={togglePulse}>{pulse?'■':'♩'} {bpm} BPM</button>
               <button id="demoLesson" aria-pressed={playingPitch} onclick={demonstrate}>
                 {playingPitch?ui('■ Stop example','■ Beispiel stoppen'):ui('▶ Hear this round','▶ Runde anhören')}
               </button>
@@ -474,7 +553,7 @@
       </div>
       <div id="play" hidden={!active}>
         <button id="reviewPattern" hidden={!patternSteps.length} onclick={overview}>{tr('Pause highlighting')}</button>
-        <progress id="bar" max={Math.max(1,rounds.length*lesson.steps.length)} value={roundIndex*lesson.steps.length+index}></progress>
+        <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={rounds.slice(0,roundIndex).reduce((n,r)=>n+r.lesson.steps.length,0)+index}></progress>
         <div class="strikeLine">
           <p id="counter">
             {#if previewIndex!==undefined}
@@ -553,7 +632,7 @@
               {/if}
               {#if revealed||(!lesson.recall&&!usePattern)}
                 <div id="diagram">
-                  <GripDiagram {board} id="grip" name={labelFor(t)} positions={hold} nearby={frets}/>
+                  <GripDiagram {board} id="grip" name={labelFor(t)} positions={hold} nearby={frets} {flagged}/>
                   <p>{tr('○ open · × mute')}<br><FingerKey/></p>
                 </div>
               {/if}
@@ -578,9 +657,11 @@
             <p>{place.unit.check}</p>
           {/if}
           <Result title={reward} hits={rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
-          {#if examLevel&&examStep===examItems.length-1}<p>{examClean?ui('🏅 Level badge earned!','🏅 Levelabzeichen verdient!'):ui('Repeat the level check for the badge.','Wiederhole die Levelprüfung für das Abzeichen.')}</p>{/if}
+          {#if examLevel>0&&examStep===examItems.length-1}<p>{examClean?ui('🏅 Level badge earned!','🏅 Levelabzeichen verdient!'):ui('Repeat the level check for the badge.','Wiederhole die Levelprüfung für das Abzeichen.')}</p>
+            <Encore level={examLevel}/>
+          {/if}
         {/if}<p id="summary">{summary}</p>
-        <p id="destination">{following?tr('Up next · ')+following.title:hub?tr('Ear training'):tr('Back to practice plan')}</p>
+        <p id="destination">{following?tr('Up next · ')+following.title:examLevel<0?grades[examStep].lessons[0].title:hub?tr('Ear training'):tr('Back to practice plan')}</p>
         <div class="finishButtons">
           <button id="again" onclick={()=>start(lesson,true)}>{tr('Repeat')}</button>
           <button id="continueLesson" bind:this={continueButton} class="primary" onclick={advance}>{tr('Next')}</button>

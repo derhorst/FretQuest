@@ -1,6 +1,8 @@
 <script lang="ts">
-  import {scoreName,tuningLabel} from '../src/practice-state.ts';
+  import StarterToolbar from './StarterToolbar.svelte';
+  import {activeStarter,scoreName,tuningLabel} from '../src/practice-state.ts';
 </script>
+{#if $activeStarter}<StarterToolbar selection={$activeStarter}/>{/if}
 <div class="sub" style="margin-bottom: 8px"><strong id="title">{$scoreName}</strong> · <span id="tuning">{$tuningLabel}</span><span class="jumpHint"> · Click a note to jump to it.</span> <span class="legend"><i class="mark onTime"></i> on time <i class="mark early"></i> early <i class="mark late"></i> late <i class="mark wrong"></i> Wrong <i class="mark missed"></i> skipped</span></div>
 <div id="barTools" hidden>
   <button id="editBars" aria-pressed="false">Edit bars</button>

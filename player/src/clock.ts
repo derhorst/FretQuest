@@ -9,6 +9,11 @@
 export class SongClock {
   /** Playback speed: seconds of the piece per second of real time. */
   speed = 1;
+
+  // alphaTab uses milliseconds at the current playback speed for position events
+  // and seeks. Our targets, loops and microphone clock use original song seconds.
+  fromMidi(milliseconds:number){return milliseconds*this.speed/1000;}
+  toMidi(seconds:number){return seconds*1000/this.speed;}
   private reports: Array<{ at: number; start: number }> = [];
   private start: number | null = null;
   private lastSong = -1;

@@ -293,6 +293,20 @@ export const grades=[
 export const ordered=grades.flatMap(g=>g.lessons);
 const locations=new Map(grades.flatMap((g,level)=>g.units.flatMap((unit,moduleIndex)=>
   unit.lessons.map((l,i)=>[l.id,{unit,level:level+1,number:moduleIndex+1,position:i+1}] as const))));
+// Short original lead-ins use the meter and vocabulary of each final study.
+const openings:Record<string,string>={
+  time2:'60 Em 60 Em',
+  time4:'C Am D D',
+  final1:'60 Em 50 Am',
+  technique2:'50 42 53 Am 60 52 63 Em',
+  color1:'D Dsus4 D D A Asus2 A A',
+  shuffle2:'50 42 50 A7 40 32 40 D7',
+  study4:'53 42 Cmaj7 Cmaj7 50 53 Am7 Am7'
+};
+export function levelCheck(level:number):Lesson[]{
+  const [first,second,final]=grades[level-1].exam;
+  return [first,second,{...final,steps:[...openings[final.id].split(' '),...final.steps]}];
+}
 export function lessonLocation(lesson:Lesson){
   return locations.get(lesson.id)!;
 }

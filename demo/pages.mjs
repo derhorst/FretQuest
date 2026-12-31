@@ -11,6 +11,8 @@ function copy(path){
 }
 for(const name of ['dist','player/dist','player/theme.css','player/index.html']) copy(name);
 copy('player/songs.html');
+copy('player/progress.html');
+for(const file of ['manifest.webmanifest','sw.js','fq192.png','fq512.png'])copy('player/'+file);
 copy('player/scales.html');
 copy('player/ear.html');
 for(const page of ['chords','frets','practice','learn']){
@@ -20,6 +22,6 @@ for(const page of ['chords','frets','practice','learn']){
 const alpha='node_modules/@coderline/alphatab/';
 for(const name of readdirSync(alpha)) if(/^license/i.test(name)) copy(alpha+name);
 for(const name of readdirSync(alpha+'dist')){
-  if(name.endsWith('.mjs') || ['font','soundfont'].includes(name)) copy(alpha+'dist/'+name);
+  if(['font','soundfont'].includes(name)) copy(alpha+'dist/'+name);
 }
 cpSync('node_modules/svelte/LICENSE.md',out+'/svelte-license.md');

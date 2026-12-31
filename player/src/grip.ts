@@ -8,7 +8,7 @@ import { $ } from './dom.ts';
 
 /** The treble string is at the top, as in tablature. */
 
-export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretboard, nearby:number[] = []) {
+export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretboard, nearby:number[] = [], flagged:readonly number[]=[]) {
   const fingers=fingering(positions,positions.length===1 ? handPosition(positions[0].fret,nearby) : undefined);
   const pressed=positions.map(p=>p.fret).filter(f=>f>0);
   const first=Math.max(...pressed)>4?Math.min(...pressed):1;
@@ -42,6 +42,7 @@ export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretb
     if(!pos)return;
     const finger=fingers.get(i);
     const cx=xFor(pos.fret);
+    if(flagged.includes(i))draw('circle',{cx,cy:y,r:16,fill:'none',stroke:'#ff617d','stroke-width':3});
     if(!pos.fret)draw('text',{x:cx,y,fill:'var(--good)','font-size':23},'○');
     else {
       const fill=finger===undefined?'var(--muted)':'var(--finger-'+finger+', var(--muted))';

@@ -1,6 +1,7 @@
 import {writable} from 'svelte/store';
 import type {Ranking} from './ranking.ts';
 
+export const activeStarter=writable<import('./starter-songs.ts').StarterSelection|undefined>();
 export const libraryStatus=writable('');
 export const startup=writable('');
 export const upcoming=writable({name:'–',detail:'',idle:true,grip:false});
@@ -35,4 +36,6 @@ export const streak=writable(0);
 export const performanceResult=writable<{title:string;hits:number;errors:number;detail:string}|null>(null);
 export const loopRange=writable<{a?:number;b?:number}>({});
 export const playerView=writable<'play'|'practice'|'edit'>('play');
+export const barHistory=writable<import('./sections.ts').Section[]>([]);
+export const coachedBar=writable<{number:number;passes:number;rate:number}|undefined>();
 export const boosted=writable(0);

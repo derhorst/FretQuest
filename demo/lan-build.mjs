@@ -9,7 +9,7 @@ function inputPaths(){
   const paths=['package.json','package-lock.json','tsconfig.json','tsconfig.build.json','tsconfig.player.json'];
   for(const dir of ['src','player/src','player/ui','player']){
     for(const entry of readdirSync(dir,{recursive:dir!=='player'})){
-      if(/\.(ts|svelte|mjs|wat|html|css|gp)$/.test(entry)) paths.push(dir+'/'+entry);
+      if(/\.(ts|svelte|mjs|wat|html|css|gp|webmanifest|png|js)$/.test(entry)) paths.push(dir+'/'+entry);
     }
   }
   return paths.sort();

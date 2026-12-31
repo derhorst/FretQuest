@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {actions,testSignal} from '../src/practice-state.ts';
+  import {activeStarter,actions,testSignal} from '../src/practice-state.ts';
   import {tr} from '../src/i18n.ts';
   import {ui} from '../src/profile.ts';
   let settings:HTMLDialogElement;
@@ -11,6 +11,11 @@
       <label class="check"><input id="countIn" onchange={e=>$actions?.countIn(e.currentTarget.checked)} type="checkbox" checked /> Count-in</label>
       <label class="check backing"><input id="metronome" onchange={e=>$actions?.metronome(e.currentTarget.checked)} type="checkbox" /> Metronome</label>
       <label class="check backing"><input id="muteOwn" onchange={()=> $actions?.applyMute()} type="checkbox" /> Mute your track</label>
+      {#if $activeStarter}
+        {#each [ui('Mute second guitar','Zweite Gitarre stummschalten'),ui('Mute bass','Bass stummschalten'),ui('Mute drums','Schlagzeug stummschalten')] as label,i}
+          <label class="check backing"><input type="checkbox" onchange={e=>$actions?.muteBacking(i+1,e.currentTarget.checked)} /> {label}</label>
+        {/each}
+      {/if}
       <label title="Compensate for input delay. If the average offset stays near +60 ms, enter 60 here.">Latency compensation (ms)<input id="latency" onchange={e=>localStorage.setItem('guitar-detect.latency',e.currentTarget.value)} type="number" min="0" max="500" step="5" value="0" /></label>
       <button onclick={()=>{settings.close();void $actions?.startMeasuring();}} id="measure">Measure latency</button>
       <span class="sub">Use headphones to keep the backing track out of the microphone.</span>

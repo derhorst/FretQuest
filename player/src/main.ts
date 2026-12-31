@@ -1,3 +1,9 @@
+import {sections,nextRate,upcomingIndex,type Section} from './sections.ts';
+import {Take,takeState} from './take.ts';
+import {starterFromQuery,starterKey,starterLink,partNames} from './starter-songs.ts';
+import {starterScore} from './starter-score.ts';
+import {activeStarter,barHistory,coachedBar} from './practice-state.ts';
+import {read as loadProgress,save as saveProgress} from './profile.ts';
 import {compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
 import {videoFormOpen,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
@@ -135,6 +141,79 @@ let library: SongLibrary | undefined;
 let version = 0;
 let backing: Backing | undefined;
 let backingFile: File | undefined;
+const take=new Take();
+window.addEventListener('pagehide',()=>take.clear());
+let bars:Section[]=[],historyId='';
+let activeBar:Section|undefined,passes=0,dirty=false;
+const outcomes=new Set<number>();
+let loop:{a?:number;b?:number}={};
+let loopChanged=false;
+loopRange.subscribe(range=>{
+  loop=range;loopChanged=true;
+  activeBar=undefined;passes=0;dirty=false;
+  outcomes.clear();coachedBar.set(undefined);take.stop();
+});
+function setupBars(){
+  activeBar=undefined;coachedBar.set(undefined);
+  const last=played.at(-1);
+  historyId=scoreId&&!scalePage?'bars.'+(editor.arrangementKey||scoreId)+'.'+trackIndex:'';
+  const stats=historyId?loadProgress<number[][]>(historyId,[]):[];
+  bars=scalePage?[]:sections(played,editor.map?.duration??((last?.time??0)+(last?.duration??0)));
+  bars.forEach((bar,i)=>{
+    const row=stats[i];
+    if(row&&row[0]===bar.number)[,bar.hits,bar.errors,bar.best]=row;
+  });
+  barHistory.set(bars);
+}
+function updateBar(bar:Section,changes:Partial<Pick<Section,'hits'|'errors'|'best'>>){
+  // Svelte compares each row by identity. Publish a new row for every new result.
+  const updated={...bar,...changes};
+  bars=bars.map(item=>item===bar?updated:item);
+  if(activeBar===bar)activeBar=updated;
+  barHistory.set(bars);
+  if(historyId)saveProgress(historyId,bars.map(b=>[b.number,b.hits,b.errors,b.best]));
+}
+function recordBar(index:number,success:boolean){
+  if(!listener||bus||demoRound||scalePage||measuring)return;
+  const bar=bars.find(b=>b.indices.includes(index));
+  if(!bar)return;
+  if(bar===activeBar){outcomes.add(index);if(!success)dirty=true;}
+  updateBar(bar,success?{hits:bar.hits+1}:{errors:bar.errors+1});
+}
+function coachRate(rate:number){
+  speedSelect.value=String(rate);
+  changeSpeed(rate);
+  if(activeBar)coachedBar.set({number:activeBar.number,passes,rate});
+}
+function rates(){return Array.from(speedSelect.options,o=>Number(o.value));}
+function trainBar(bar:Section){
+  if(!bars.includes(bar)||mode!=='tempo')return;
+  const a=Math.max(0,bar.start-.18*clock.speed),b=bar.end;
+  if(b<=a)return;
+  loopRange.set({a,b});activeBar=bar;
+  coachRate(nextRate(0,0,rates()));jumpTo(a);
+  setMessage(ui('Two clean passes to speed up.','Zwei fehlerfreie Durchgänge für mehr Tempo.'));
+}
+function finishPass(){
+  take.stop();
+  if(!activeBar)return;
+  if(!dirty&&activeBar.indices.every(i=>outcomes.has(i))){
+    passes++;
+    const best=Math.round(clock.speed*100);
+    if(best>activeBar.best)updateBar(activeBar,{best});
+  }else passes=0;
+  const speed=nextRate(clock.speed,passes,rates());
+  if(speed!==clock.speed){passes=0;coachRate(speed);}
+  passes=Math.min(2,passes);
+  coachedBar.set({number:activeBar.number,passes,rate:speed});
+  dirty=false;outcomes.clear();
+}
+function recordTake(){
+  if(get(takeState)==='recording'||get(takeState)==='playing'){take.stop();return;}
+  if(!listener?.inputStream||bus||editor.video||!editor.map||editor.local.paused||mode!=='tempo'||!playing)
+    return setMessage(ui('Play a local backing with the microphone on to record.','Starte eine lokale Aufnahme mit eingeschaltetem Mikrofon.'));
+  setMessage('');take.record(listener.inputStream,editor.local,latency());
+}
 
 function rememberSong() {
   if (scoreFile&&score) void library?.remember(scoreFile,scoreId,trackIndex,backing,backingFile,
@@ -142,6 +221,10 @@ function rememberSong() {
 }
 
 function clearSong() {
+  if(get(activeStarter)){
+    activeStarter.set(undefined);
+    history.replaceState(null,'','practice.html');
+  }
   reading=undefined;
   version++;
   loadingScore = restore = scoreFile = backing = backingFile = undefined;
@@ -295,6 +378,7 @@ function playRecording(){
 
 function setPlaying(active: boolean) {
   if(active)exerciseDone.set(false);
+  if((!active&&get(takeState)==='recording')||(active&&get(takeState)==='playing'))take.stop();
   playing = active;
   focusPlay.set(active);
   if(!active)stopTracking();
@@ -321,6 +405,7 @@ function seekRecording(time: number) {
 }
 
 function reposition(seconds:number) {
+  take.stop();
   cancelCount?.();
   clock.reset();
   waiting = [];
@@ -357,6 +442,7 @@ editor.local.onpause = () => {
   stopAuto();
 };
 editor.local.onended = () => {
+  if(editor.map&&!editor.video&&editor.local.ended&&resumeFinalLoop())return;
   if(editor.map && !editor.video && mode!=='wait') showExerciseEnd();
   if (editor.map && !editor.video && tempo && listener) for (const event of tempo.end(clock.speed)) handleTempo(event);
 };
@@ -512,9 +598,9 @@ api.scoreLoaded.on((loaded) => {
   ranking.abort();
   score = loaded;
   fallbackTimeline=undefined;
-  annotateChords(loaded);
+  if(!get(activeStarter))annotateChords(loaded);
   const tracks = listTracks(loaded);
-  trackChoices.set(tracks);
+  trackChoices.set(get(activeStarter)?tracks.slice(0,1):tracks);
   const pending = loadingScore;
   loadingScore = undefined;
   const first = tracks.find(t => t.playable && t.index === pending?.song?.track) ?? tracks.find(t => t.playable);
@@ -600,7 +686,7 @@ api.beatMouseDown.on((beat) => {
 });
 
 function selectTrack(index: number, render: boolean): void {
-  loopRange.set({});streak.set(0);performanceResult.set(null);
+  take.clear();loopRange.set({});streak.set(0);performanceResult.set(null);
   exerciseDone.set(false);
   if (!score) return;
   stopAuto();
@@ -611,7 +697,7 @@ function selectTrack(index: number, render: boolean): void {
   targets = targetsFor(score, index);
   listener?.setFretboard(fretboard);
   waitSeeked=false;
-  practice = new WaitModePractice<Beat>(matcher, targets);
+  practice = new WaitModePractice<Beat>(matcher, targets,{onUnclear:()=>setVerdict(ui('Unclear attack · try again','Anschlag unklar · erneut spielen'),'warn')});
   buildTempo();
   if(editor.map) updateRecording();
   setVerdict('', '');
@@ -630,7 +716,7 @@ function buildTempo(): void {
   recordingPoints=[];
   const lookup = currentTimeline();
   if (!score || !lookup) {
-    played = [];
+    played = [];barHistory.set([]);bars=[];
     tempo = null;
     return;
   }
@@ -647,7 +733,15 @@ function buildTempo(): void {
     $('syncWarning').textContent = outside ? outside+tr(' Switch to MIDI for the full track.') : '';
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
   }
-  tempo = new TempoModePractice<Beat>(matcher, played, {allowChangeNoise: !!map,onTime:scalePage||mode==='rank' ? .09 : prefs.window/1000});
+  setupBars();
+  tempo = new TempoModePractice<Beat>(matcher, played, {
+    allowChangeNoise:!!map,onTime:scalePage||mode==='rank'?.09:prefs.window/1000,
+    neutralIfUnclear:()=>{
+      if(scalePage||mode!=='tempo'||bus)return false;
+      setVerdict(ui('Unclear attack · not scored','Anschlag unklar · ohne Wertung'),'warn');
+      return true;
+    }
+  });
   if (map && editor.audio.currentTime > 0) tempo.seek(editor.audio.currentTime);
   selectRanking();
   renderStatus();
@@ -744,7 +838,7 @@ const ranking = new Ranking();
 
 function selectRanking() {
   if (mode !== 'rank') return;
-  ranking.select(rankingKey(scoreTitle, trackIndex, clock.speed, !!bus, played));
+  ranking.select(rankingKey(get(activeStarter)?scoreId:scoreTitle, trackIndex, clock.speed, !!bus, played));
   renderRanking();
 }
 
@@ -811,12 +905,15 @@ function showDiagram(){
 
 function showNext(target: ScoreTarget | null | undefined, finished = false): void {
   const next = target ? short(target) : finished ? tr('Complete') : '–';
-  if (shownTarget === (target??undefined) && shownName===next) return;
+  if (!loopChanged&&shownTarget === (target??undefined) && shownName===next) return;
+  loopChanged=false;
   const sequence=mode==='wait'?targets:played;
   let after:ScoreTarget|undefined;
   if(target)for(let i=sequence.indexOf(target)+1;i<sequence.length;i++){
+    if(loop.b!==undefined&&sequence[i].time!>=loop.b)break;
     if(sequence[i].notes.length){after=sequence[i];break;}
   }
+  if(!after&&target&&loop.b!==undefined)after=sequence[upcomingIndex(sequence,loop.b+.1,loop)];
   nextName.set(after?short(after):'');
   shownName=next;
   shownTarget = target ?? undefined;
@@ -848,14 +945,18 @@ function logPractice(kind:'hit'|'miss'|'finish'|'perfect',hits=0,errors=0,partia
   }
   if(!listener||bus||measuring||demoRound||(!hits&&completed))return;
   const entry=library?.entry;
-  const href=entry?'practice.html?song='+encodeURIComponent(entry.key):scalePage?scaleLink:undefined;
-  logActivity(scalePage?$('exerciseName').innerText:get(scoreName),kind,href);
-  if(entry){
-    const value=songStats(entry.key);
+  const starter=get(activeStarter);
+  const key=starter?starterKey(starter.song,starter.part):entry?.key;
+  const href=starter?starterLink(starter.song,starter.part):
+    entry?'practice.html?song='+encodeURIComponent(entry.key):scalePage?scaleLink:undefined;
+  const title=starter?starter.song.title+' · '+ui(...partNames[starter.part]):get(scoreName);
+  logActivity(scalePage?$('exerciseName').innerText:title,kind,href);
+  if(key){
+    const value=songStats(key);
     const status=get(progress);
     const goal=status.total||1;
     const done=completed?goal:mode==='wait'?status.done+Number(kind==='hit'):status.done+1;
-    updateSong(entry.key,{last:Date.now(),progress:Math.min(100,Math.round(done*100/goal)),
+    updateSong(key,{last:Date.now(),progress:Math.min(100,Math.round(done*100/goal)),
       accuracy:completed?Math.round(hits*100/Math.max(1,hits+errors)):value.accuracy,
       best:Math.max(value.best,mode==='rank'&&completed?ranking.latest?.points??0:0)});
   }
@@ -886,8 +987,10 @@ function wrongText(target: ScoreTarget, heard: number[], missing: number[]): str
 }
 
 function handleTempo(event: TempoEvent<Beat>): void {
+  if('index' in event)recordBar(event.index,event.type==='hit'&&event.timing==='onTime');
+  if(event.type==='extra'&&activeBar)dirty=true;
   if(event.type==='hit'||event.type==='wrong'||event.type==='extra')logPractice(event.type==='hit'?'hit':'miss');
-  if(event.type==='missed')streak.set(0);
+  if(event.type==='missed'){streak.set(0);if(!scalePage)logPractice('miss');}
   const ms = (seconds: number) => `${seconds >= 0 ? '+' : '−'}${Math.abs(Math.round(seconds * 1000))} ms`;
   if (event.type === 'hit') {
     marks.set(event.index,{result:event.timing,offset:event.offset});
@@ -908,7 +1011,8 @@ function handleTempo(event: TempoEvent<Beat>): void {
     const expected=played.filter(t=>t.notes.length).length;
     if(mode==='rank')ranking.finish(event.stats,expected);
     const errors=wrong+missed+event.stats.extra;
-    if(total&&!get(loopRange).b)logPractice(errors+early+late?'finish':'perfect',onTime+early+late,errors,total!==expected);
+    if(loop.b!==undefined)return;
+    if(total)logPractice(errors+early+late?'finish':'perfect',onTime+early+late,errors,total!==expected);
     setVerdict(`${tr("Finished: ")}${onTime + early + late}${tr(" of ")}${total}${tr(" correct, including ")}${onTime}${tr(" on time.")}`, 'hit');
   }
   renderStatus();
@@ -926,9 +1030,9 @@ function renderLive(): void {
   requestAnimationFrame(renderLive);
   if (editor.map && playing) updateRecording();
   if(playing&&!scalePage&&mode==='tempo'){
-    const {a,b}=get(loopRange);
+    const {a,b}=loop;
     if(a!==undefined&&b!==undefined&&playhead()>=b-.025&&performance.now()-lastLoopJump>320){
-      lastLoopJump=performance.now();jumpTo(a);
+      lastLoopJump=performance.now();finishPass();jumpTo(a);
     }
   }
   if (flashUntil && performance.now() > flashUntil) {
@@ -940,13 +1044,13 @@ function renderLive(): void {
   heardNote.set(heard);
   level.set(frame?Math.max(0,Math.min(100,(frame.levelDb+60)/60*100)):0);
   if (mode !== 'wait') {
-    const song = songNow() ?? api.timePosition / 1000;
+    const song = songNow() ?? clock.fromMidi(api.timePosition);
     showUpcoming(song);
   }
 }
 
 function showUpcoming(song:number){
-  const upcoming = played.find((target) => target.notes.length > 0 && target.time! >= song - 0.05);
+  const upcoming = played[upcomingIndex(played,song,loop)];
   showNext(upcoming, played.length > 0 && !upcoming);
 }
 
@@ -971,6 +1075,14 @@ let attemptBpm = 0;
 function showBest(bpm=0) {
   try {
     const best = scaleBest(records, exercise, bpm);
+    if(bpm){
+      const key='fq.tempo.'+exercise;
+      const history=JSON.parse(localStorage.getItem(key)??'[]') as {date:number;bpm:number;label:string}[];
+      if(!history.length||bpm>history.at(-1)!.bpm){
+        history.push({date:Date.now(),bpm,label:$('exerciseName').innerText});
+        localStorage.setItem(key,JSON.stringify(history.slice(-120)));
+      }
+    }
     bestTempo.set(tr('Best tempo · ') + (best ? best.toLocaleString(document.documentElement.lang) + ' BPM' : '–'));
   } catch {
     bestTempo.set(tr('Best tempo · Storage unavailable'));
@@ -1040,7 +1152,7 @@ function repeatExercise(){
 
 function advance(){
   restart();
-  if(!scalePage)return location.assign('songs.html');
+  if(!scalePage)return location.assign(get(activeStarter)?'songs.html#starters':'songs.html');
   get(nextRoot)();
 }
 
@@ -1055,6 +1167,7 @@ api.playerStateChanged.on((event) => {
 api.playerFinished.on(() => {
   if (editor.map) return;
   finishedAt = performance.now();
+  if(resumeFinalLoop())return;
   if (tempo) for (const event of tempo.end(clock.speed)) handleTempo(event);
   finishRound();
   if(mode!=='wait' && repeatTimer===undefined) showExerciseEnd();
@@ -1062,12 +1175,12 @@ api.playerFinished.on(() => {
 
 api.playerPositionChanged.on((event) => {
   if (editor.map) return;
-  const song = event.currentTime / 1000;
+  const song = clock.fromMidi(event.currentTime);
   // Animation frames can be suspended while the audio clock continues.
   if(scalePage && mode!=='wait' && (document.hidden || event.isSeek)) showUpcoming(song);
   if (event.isSeek) {
     // At the end the player rewinds by itself; that must not wipe the results.
-    if (song < 0.05 && (performance.now() - finishedAt < 1500 || tempo?.results.every((result, index) => result !== null || played[index].notes.length === 0))) {
+    if (song < 0.05 && get(loopRange).b===undefined && (performance.now() - finishedAt < 1500 || tempo?.results.every((result, index) => result !== null || played[index].notes.length === 0))) {
       clock.reset();
       return;
     }
@@ -1129,7 +1242,7 @@ async function start(useSynth: boolean): Promise<void> {
   if (listener || useSynth) stop();
   setMessage('');
   try {
-    const options: ListenerOptions = { fretboard,deviceId:prefs.device };
+    const options: ListenerOptions = { fretboard,minLevelDb:prefs.threshold,deviceId:prefs.device };
     if (useSynth) {
       context = new AudioContext({ latencyHint: 'interactive' });
       bus = context.createGain();
@@ -1490,6 +1603,7 @@ function play(){
 }
 
 function changeSpeed(speed:number){
+  take.stop();
   cancelCount?.();
   attemptBpm = 0;
   clock.speed = speed;
@@ -1505,10 +1619,22 @@ function changeSpeed(speed:number){
 }
 
 let lastLoopJump=0;
-function playhead(){return editor.map?editor.audio.currentTime:api.timePosition/1000;}
+function playhead(){return editor.map?editor.audio.currentTime:clock.fromMidi(api.timePosition);}
 function jumpTo(time:number){
   if(editor.map)seekRecording(time);
-  else api.timePosition=time*1000;
+  else api.timePosition=clock.toMidi(time);
+}
+// An audio end event can arrive before the last animation frame, especially in a background tab.
+function resumeFinalLoop(){
+  const {a,b}=get(loopRange);
+  if(mode!=='tempo'||scalePage||a===undefined||b===undefined||b<=a)return false;
+  if(tempo&&listener)for(const e of tempo.end(clock.speed))handleTempo(e);
+  finishPass();
+  lastLoopJump=performance.now();
+  jumpTo(a);
+  if(editor.map)playRecording();
+  else api.play();
+  return true;
 }
 function markLoop(end:'a'|'b'){
   if(mode!=='tempo')return;
@@ -1528,7 +1654,8 @@ function reviewMistake(){
   jumpTo(a);setMessage('');
 }
 export const controls={
-  markLoop,reviewMistake,
+  markLoop,reviewMistake,trainBar,recordTake,clearTake:()=>take.clear(),
+  hearTake:()=>{pausePlayback();void take.replay();},
   markers:editor.markers,
   loadFile,selectAudio,loadExample,changeTrack,loadVideo,showDiagram,play,restart,
   repeatExercise,advance,changeSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
@@ -1538,6 +1665,10 @@ export const controls={
   microphone:()=>listener && !bus?stop():void start(false),
   synth:()=>bus?stop():void start(true),
   stopRound(){cancelRound();showExerciseEnd();},
+  muteBacking(index:number,muted:boolean){
+    if(get(activeStarter)&&score&&index>0&&score.tracks[index])
+      api.changeTrackMute([score.tracks[index]],muted);
+  },
   metronome(enabled:boolean){api.metronomeVolume=enabled?1:0;},
   countIn(enabled:boolean){api.countInVolume=enabled?1:0;}
 };
@@ -1580,8 +1711,18 @@ if (scalePage) {
       await selectAudio(audio);
     }
   });
-  const key=new URLSearchParams(location.search).get('song');
-  if(!key)loadExample();
+  const params=new URLSearchParams(location.search);
+  const key=params.get('song');
+  const starter=starterFromQuery(params);
+  if(starter&&!key){
+    const arrangement=starterScore(starter,api.settings);
+    arrangement.tracks[0].name=arrangement.subTitle=ui(...partNames[starter.part]);
+    if(arrangement.artist==='Traditional')arrangement.artist=ui('Traditional','Traditionell');
+    scoreId=starterKey(starter.song,starter.part);
+    activeStarter.set(starter);
+    setMode('tempo');
+    api.renderScore(arrangement);
+  } else if(!key)loadExample();
   else {
     try{
       const song=(await listSongs()).find(item=>item.key===key);

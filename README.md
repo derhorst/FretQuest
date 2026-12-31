@@ -34,8 +34,24 @@ round** previews a playing exercise and returns to your current step. Scoring
 waits for you to play each target, so you can practice the tab at your own pace.
 The preview stays off during recall exercises and level checks.
 
-Each level check lists three selected lessons. Finish one pass of each without
-mistakes or hints to earn the badge.
+Use **Find my level** for an optional placement check. It plays one exercise per
+level and recommends a starting point at the first mistake or hint. All lessons
+remain available. You can also follow the Rock, Blues, Acoustic, Fingerstyle and
+Lead routes. Each level check has three exercises. The boss performance adds
+two opening bars to the last study. Finish all three without mistakes or hints
+to earn the level badge.
+
+The lesson coach highlights likely missing notes and compares heard and expected
+pitches. Unclear attacks in free practice can prompt another try. Ranked runs
+and level checks retain stricter scoring. In longer playing lessons, repeated
+mistakes on one step add a short recovery round with three passes through that
+transition. Tap the BPM button for a metronome. Two mistakes slow the pulse by
+10 BPM and two clean rounds raise it by 5 BPM, between 35 and 120 BPM.
+
+Under **Theory & playing techniques**, compare the sound of two chords, then
+identify one by ear. Use standard tuning for the hammer-on, pull-off, slide and
+bend drills. These check the pitch contour. A microphone cannot confirm the
+physical motion or the exact finger used.
 
 **Home** links to your latest exercise and suggests drills based on past mistakes.
 Continuing opens the exercise from the beginning. Each daily challenge earns 10 XP
@@ -50,6 +66,30 @@ listening cue, identify the example and play it back. A correct quiz answer reve
 the actual notes, interval sizes or bass movement. Pause scoring to explore a hint on your guitar. Resume when ready.
 Open **Practice → Ear training** for adaptive rounds by topic. In **Rhythm echo**,
 listen to the clicks and tap back the rhythm. Timing starts with your first tap.
+
+## Personal sessions
+
+Choose 5, 10, 15 or 30 minutes on **Home → Today’s practice**. A session moves
+through a warm-up or due review, chord changes, the next lesson, ear training
+and a favorite or recently played song. If you have no saved songs or practice
+history, the plan suggests the starter song for your current level.
+The timer pauses in hidden tabs and while dialogs are open. Pause it manually
+to stay on a step. You can skip a block or resume from Home in the same tab.
+The chord block uses separate one-minute rounds. The 15-minute plan includes
+three different chord pairs. Past mistakes take priority, with open chords
+filling the remaining slots. The first correct chord starts each minute. Each
+pair gets its own score and fresh metronome. Completing the last round advances
+to the course. Resuming a session restarts the current minute.
+
+Difficult lessons return for review the next day. Clean reviews increase the
+interval up to 30 days.
+
+In **Settings → Audio and timing**, choose the input and run **Test signal level**.
+Mute the strings, then strum when prompted. A good reading sets the noise gate.
+Name your guitar to save the input, latency, threshold, tuning and capo together.
+Select the saved profile and save the settings to apply it. The display options
+include left-handed diagrams and a light theme. The full-screen button also
+provides a compact layout when the browser cannot enter native full screen.
 
 ## Practice modes
 
@@ -106,6 +146,37 @@ qualifies for a personal best. Fixed-tempo and scored rounds also qualify.
 and directions. Select a cell to load that exercise. Filter by the current variant
 to compare a specific direction, range or section.
 
+## Starter Songs
+
+Open **My songs → Starter Songs** to play without importing files. This collection
+opens by default in an empty library. Each course level also has an optional song
+after its level check. Choose a part in the collection or switch parts above the tab.
+
+- **Easy chords** scores the chord at each written change and allows additional strums.
+- **Melody** follows the lead line one note at a time.
+- **Advanced** uses a separate guitar pattern, such as alternating bass, syncopated
+  picking or muted power chords.
+
+Use **Audio** to mute your guide part, the second guitar, bass or drums individually.
+All four tracks use the same local alphaTab score, so changing the speed or looping
+a section keeps them together. No recording or sync analysis is required. The offline
+download includes the scores and instruments. Progress and rankings are separate
+for each arrangement. A favorite applies to the whole song.
+
+The instrumental studies are short guitar adaptations. The historical sources are
+
+- [Amazing Grace, tune NEW BRITAIN, The Southern Harmony, 1835](https://hymnary.org/hymn/SouH1835/8t)
+- [Oh! Susanna, Atwill edition, 1848](https://tile.loc.gov/storage-services/public/music/mussm2-sm1848-440920/mussm2-sm1848-440920.pdf#page=2)
+- [Jingle Bells, The One Horse Open Sleigh, 1857](https://tile.loc.gov/storage-services/public/music/mussm2-sm1857-620520/mussm2-sm1857-620520.pdf) with the Students’ Songs chorus variant (1880)
+- [Will the Circle Be Unbroken?, Kingdom Songs, 1921, no. 148](https://hymnary.org/hymn/KS1921/148)
+- [Greensleeves, Chappell, 1859](https://www.hymnsandcarolsofchristmas.com/Text/Chappell2/greensleeves.htm)
+- [Maple Leaf Rag, Stark, 1899](https://tile.loc.gov/storage-services/public/music/musihas-200033265/musihas-200033265.pdf#page=3), the first strain in C with both endings
+
+Switchyard Lights (rock), Riverbend Twelve (blues) and Iron Lantern (metal)
+are original FretQuest studies. The catalog and stable IDs live in
+`player/src/starter-songs.ts`, the lead sheets in `player/src/starter-parts.ts`
+and the arrangement generator in `player/src/starter-score.ts`.
+
 ## Play along with a song
 
 Open **My songs → Add song**. Drop a score and an optional recording together,
@@ -121,6 +192,19 @@ Use **Play** for the score, **Practice** for repeating sections and **Edit** for
 track and recording controls. In timed practice, press **A** at the start of a
 passage and **B** at the end. Use **Review mistake** to loop around the first
 timing or playing error. Leaving **Practice** clears the loop.
+
+In **Practice → Play in time**, the bar strip shows microphone results by
+occurrence, including repeats. Red indicates timing or playing errors. Pick a bar
+or one of the three most difficult spots to loop it. The coach starts at 60%
+or the closest available speed. Two complete, on-time passes raise the speed
+one step, up to 100%. The best clean speed is saved for each bar.
+
+To hear your own playing, start a local backing track with the microphone on,
+then choose **Record guitar**. Stop and use **Listen with backing**. The take
+stays in memory until you discard or replace it, load a different song or leave
+the page. Use headphones to avoid recording the backing through the microphone.
+This feature requires MediaRecorder and local audio. YouTube and MIDI playback
+do not support recording takes.
 
 Select a playable track. Its tuning and capo determine the fretboard. Generated
 chord names reflect sounding pitches. A G shape with a capo at fret 2 sounds like A.
@@ -234,9 +318,38 @@ Markers outside the video are omitted. Repeats use backward seeks, which can buf
 or start slightly off the beat. Updating a local analysis requires reapplying its
 template to the video.
 
+## Progress, device sync and offline practice
+
+Open **Progress & badges** or tap your XP. Set a minutes goal for the last
+seven days, compare the last 7 and 30 days with prior periods and review your
+skill accuracy. A skill badge needs 50 hits and 90% accuracy over 30 days.
+The tempo chart starts when you set a new personal best on a scale.
+
+Use **Settings → Profile & language → Export progress** on one device and
+**Progress → Device sync** on another to merge the JSON file. For optional
+WebDAV sync, use the same private HTTPS file ending in `.json` on each device.
+The server must allow the app origin via CORS, support GET and conditional PUT,
+allow Authorization, Content-Type, If-Match and If-None-Match headers and expose
+a strong ETag. Enter your app password when syncing. FretQuest does not save it.
+If another device changes the file during a sync, retry from the latest version.
+
+Transfers include lesson stars, reviews, practice statistics, bar results and
+rankings, which can include song titles. Scores, recordings, input profiles
+and sync markers stay local. The merge combines stars, keeps personal bests
+and takes the larger value for overlapping counters. This avoids counting a
+repeat import twice but may undercount independent practice on two devices
+on the same day. Sync runs only when requested.
+
+On HTTPS or localhost, enable **Settings → Profile & language → Enable offline
+practice** while online. Wait for confirmation before disconnecting. The browser
+caches the player, notation engine, lessons and sounds. Your saved songs remain
+in the browser library. YouTube and WebDAV require a connection. Use the
+browser's install option where available. To refresh after an update, close
+all FretQuest tabs and reopen the app online.
+
 ## Storage and matching
 
-Songs, tracks, recordings, high scores and sync markers stay in this browser profile
+By default, songs, tracks, recordings, high scores and sync markers stay in this browser profile
 and origin. Hostnames, protocols and ports matter. A local installation and GitHub
 Pages have separate libraries. Clearing site data removes local progress. Keep your
 original files. Removing a library entry deletes unused local copies while preserving

@@ -13,7 +13,8 @@
   import { chordTarget, shapes, strictMatcher } from '../src/chord-drill.ts';
   import { clearVoices, spoiled, strumSignal } from '../src/test-signal.ts';
 
-  import {Round,hardest,type Change} from '../src/chord-round.ts';
+  import {Round,hardest,historyKey,readChanges,parsePairs,type Change} from '../src/chord-round.ts';
+  import {currentSession,saveSession,sessionKey,nextBlock,runSession} from '../src/training.ts';
 
 
   import {onMount} from 'svelte';
@@ -29,6 +30,11 @@
   let seconds=$state(60), lit=$state(-1), gripText=$state('');
   let message=$state(''), kind=$state(''), warning=$state('');
   const query=new URLSearchParams(location.search);
+  const series=parsePairs(query.get('rounds'));
+  let inSeries=$state(series.length>0);
+  let plan=$state(series.length?currentSession():undefined);
+  let minute=$state(0);
+  let previousResult=$state('');
   const pair=query.get('pair')?.split(',');
   const anchor=query.get('anchor')==='1';
   if(pair?.length===2 && pair[0]!==pair[1] && pair.every(name=>shapes.has(name))){
@@ -40,11 +46,9 @@
   let bus=$state.raw<GainNode>();
   let context:AudioContext|undefined;
   let judge:WaitModePractice<string>|undefined;
-  const historyKey='guitar-detect.chords.v1.changes';
   let history:Change[]=[];
   try{
-    const saved=JSON.parse(records.getItem(historyKey)??'[]');
-    history=saved.filter((c:Change)=>shapes.has(c.from)&&shapes.has(c.to)&&c.from!==c.to);
+    history=readChanges(records.getItem(historyKey));
   }catch{ /* Start with an empty practice history. */ }
 
 
@@ -96,7 +100,9 @@
   let clickNode:OscillatorNode|undefined;
 
 
+  let flagged=$state<number[]>([]);
   function feedback(text:string,status=''){
+    if(status!=='miss')flagged=[];
     message=text;
     kind=status;
   }
@@ -139,7 +145,28 @@
     }else if(mode!=='single' && previous===a) name=b;
     return chordTarget(name,board,anchor);
   }
+  function leaveBlock(completed:boolean){
+    if(!plan)return;
+    const next=nextBlock(plan,completed);
+    if(next){
+      silence();
+      judge=undefined;
+      runSession(next);
+    }
+  }
+  function exitSeries(){
+    if(plan)sessionStorage.removeItem(sessionKey);
+    plan=undefined;
+    inSeries=false;
+    window.history.replaceState(null,'','chords.html?pair='+first+','+second);
+    reset();
+  }
   function reset(){
+    if(inSeries){
+      mode='pair';
+      duration='minute';
+      [first,second]=series[minute];
+    }
     pausedAt=undefined;focusPlay.set(false);stopTracking();
     silence();
     warning='';
@@ -155,7 +182,7 @@
     targets=a?[chordTarget(a,board,anchor),next(a)]:[];
     key=['guitar-detect.chords.v1.minute',mode,a,['pair','review'].includes(mode)?b:''].join('.');
     try{best=Number(records.getItem(key))||0;}catch{best=0;}
-    judge=listener && a?new WaitModePractice(strictMatcher(listener),targets):undefined;
+    judge=listener && a?new WaitModePractice(strictMatcher(listener),targets,round.timed?{}:{onUnclear:()=>feedback(ui('Unclear chord · try again','Akkord unklar · erneut spielen'))}):undefined;
     feedback(a&&listener?tr('Play the chord ')+a+tr(' to start.'):'');
     publish();
     tick();
@@ -181,6 +208,23 @@
         result+=tr(' · New record!');
       }catch{result+=tr(' · Could not save');}
     }
+    if(inSeries){
+      previousResult=a+' ↔ '+b+' · '+result;
+      if(minute+1<series.length){
+        minute++;
+        if(plan){
+          plan.left=(series.length-minute)*60;
+          saveSession(plan);
+        }
+        reset();
+        return;
+      }
+      if(plan){
+        leaveBlock(true);
+        return;
+      }
+      inSeries=false;
+    }
     feedback(result,'hit');
     publish();
   }
@@ -188,6 +232,7 @@
     if(tuningFrame(frame)){resetStrum();return;}
     if(strumNext(frame,advance,ended && !bus))return;
     if(!judge || ended || pausedAt!==undefined) return;
+    if(inSeries&&(document.hidden||document.querySelector('dialog[open]')))return;
     if(round.expired(performance.now())){tick();return;}
     for(const event of judge.process(frame)){
       if(event.type==='miss'){
@@ -195,6 +240,7 @@
         remember(1,false);
         const task=targets[0];
         const missing=task.positions.filter((_,i)=>event.missing.includes(task.notes[i]));
+        flagged=missing.map(p=>p.string);
         const help=missing.map(p=>tr('string ')+(board.strings-p.string)+' ('+stringLabel(board.midiAt(p.string,p.fret),p.string,board.strings,p.fret)+')');
         feedback(task.data+tr(' again · ')+(help.length?tr('Check ')+help.join(', '):tr('Mute the other strings.')),'miss');
       }else if(event.type==='hit'){
@@ -247,7 +293,7 @@
         bus=context.createGain();
         bus.connect(context.destination);
       }
-      const input=new GuitarListener({deviceId:prefs.device,fretboard:board,source:bus});
+      const input=new GuitarListener({minLevelDb:prefs.threshold,deviceId:prefs.device,fretboard:board,source:bus});
       input.on('frame',processFrame);
       input.on('error',error=>feedback(error.message,'miss'));
       if(test) await input.start();
@@ -283,6 +329,7 @@
   }
   onMount(()=>{
     pauseGame.set(pause);
+    if(plan)minute=Math.max(0,Math.min(series.length-1,series.length-Math.ceil(plan.left/60)));
     if(query.get('duration')==='free')duration='free';
     if(['mix','review','single'].includes(query.get('mode')??''))mode=query.get('mode')!;
     updateHistory();
@@ -293,12 +340,30 @@
   let configuring=$state(false);
 </script>
 
-<svelte:window onpageshow={e=>{if(e.persisted)reset()}}/>
+<svelte:window onpageshow={e=>{if(e.persisted){if(inSeries)plan=currentSession();reset();}}}/>
+<svelte:document onvisibilitychange={()=>{if(inSeries&&document.hidden)pause()}}/>
 <nav><strong>{tr("Practice chords")}</strong>
 {#if stats.hits&&!ended}<button onclick={()=>pausedAt===undefined?pause():resume()} aria-label={pausedAt===undefined?tr('Pause'):tr('Play')}>{pausedAt===undefined?'Ⅱ':'▶'}</button>{/if}<MicButton toggle={()=>start(false)}/></nav>
   <main>
     {#if !bus&&!ended}<MicPrompt required/>{/if}
     {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
+    {#if inSeries}
+      <section class="series" aria-live="polite">
+        <div class="seriesTop">
+          <strong>{plan?(plan.pos+1)+'/'+plan.blocks.length+' · ':''}{tr('Chord changes')} · {tr('Round')} {minute+1}/{series.length}</strong>
+          <div>
+            {#if plan}<button onclick={()=>leaveBlock(false)}>{ui('Skip block','Block überspringen')} ›</button>{/if}
+            <button onclick={exitSeries}>{plan?ui('End plan','Plan beenden'):ui('End series','Serie beenden')}</button>
+          </div>
+        </div>
+        <ol>
+          {#each series as change,i}
+            <li aria-current={i===minute?'step':undefined}>{i<minute?'✓ ':''}{change.join(' ↔ ')}</li>
+          {/each}
+        </ol>
+        {#if previousResult&&!stats.hits}<small>{previousResult}</small>{/if}
+      </section>
+    {:else}
     <button class="roundSetup" aria-expanded={configuring} onclick={()=>configuring=!configuring}>
       {ui('Round settings','Rundeneinstellungen')} · {duration==='minute'?'1:00':tr('Endless')} {configuring?'▴':'▾'}
     </button>
@@ -316,6 +381,7 @@
       <button id="reset" onclick={reset}>{tr("New round")}</button>
     </div>
 
+    {/if}
     <p id="empty" hidden={!!queue.length}>{tr('Play a chord change with the microphone first. Changes with the most mistakes will appear first.')}</p>
     <div class={["tempo",{pulse:lit>=0&&lit%2===0}]}>
       <strong id="clock" class={{warn:stats.timed && seconds<=10}}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</strong>
@@ -338,7 +404,7 @@
           {#if i}
             <GripDiagram {board} id="following" name={task.data} positions={task.positions}/>
           {:else}
-            <GripDiagram {board} id="diagram" name={task.data} positions={task.positions} bind:description={gripText}/>
+            <GripDiagram {board} id="diagram" {flagged} name={task.data} positions={task.positions} bind:description={gripText}/>
           {/if}
         </article>
       {/each}

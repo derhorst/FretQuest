@@ -97,6 +97,9 @@ export class GuitarListener {
     this.options = { ...options };
   }
 
+  /** Borrow the active input for a user-requested take. The listener owns its lifetime. */
+  get inputStream(): MediaStream | null { return this.stream; }
+
   get running(): boolean {
     return this.node !== null;
   }

@@ -135,8 +135,8 @@ html.noMotion *,html.noMotion *::after{animation:none!important;transition:none!
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 html.left :is(#neck,#board,.patternGrid){direction:rtl}
 html.left :is(#neck,#board,.patternGrid)>*{direction:ltr}
-html.left :is(#diagram,#following,#grip,#gripDiagram,.caption+span svg,.wholeNeck){transform:scaleX(-1)}
-html.left :is(#diagram,#following,#grip,#gripDiagram,.wholeNeck) text{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}
+html.left svg:is(#diagram,#following,#grip,#gripDiagram,.caption+span svg,.wholeNeck){transform:scaleX(-1)}
+html.left svg:is(#diagram,#following,#grip,#gripDiagram,.caption+span svg,.wholeNeck) text{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}
 html.noFingers :is(.patternFingers,.fingerKey){display:none}
 html:not(.debug) :is(.debug,details:has(#demo)){display:none}
 body:has(.shell) nav:not(.gameNav)>a[href="./"]{display:none}
@@ -189,3 +189,54 @@ html.left .string{right:0;left:auto}
  body:has(.shell) #note-game:has(.micPrompt) .cell{min-height:clamp(34px,4.9dvh,44px)}
  body:has(.shell) #note-game .string{padding-block:5px}
 }
+
+/* Focus preserves the exit and pause controls on short screens. */
+body.focused .shell{display:none}
+body.focused:has(.shell){--shell-height:0px;padding-bottom:0}
+body.focused #game article{margin-top:0;max-width:1080px;padding:10px 14px}
+body.focused #game :is(#tip,.coach,#path,#minute){display:none}
+body.focused #game h1{font-size:20px;margin-block:3px}
+body.focused #game #target{font-size:32px;margin:2px 0}
+body.focused #game .panel{margin-top:6px;gap:6px}
+body.focused #game :is(.patternKey,.patternFingers,#feedback:empty){display:none}
+body.focused #game .patternGrid .wire{height:clamp(25px,4.4dvh,38px)}
+body.focused #game .lessonScore{max-height:24dvh;min-height:88px}
+body.focused #game #grip{max-height:24dvh}
+body.focused #game .lessonTools{margin-bottom:0}
+body.focused #game #back{font-size:13px;padding:4px 10px}
+body.focused #learn-app nav{padding:5px 0}
+body.focused #game #scalePattern:not([hidden])~#play .panel>div:first-child{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px 12px}
+body.focused #game .panel p{margin:0}
+html.left .scaleThumb{transform:scaleX(-1)}
+@media(pointer:coarse) and (min-width:620px){
+ body :is(button,select,.options select,.rail a,.gameNav a){min-height:44px;min-width:44px}
+}
+@media(min-width:900px) and (max-height:820px){
+ body.focused #game article:has(#scalePattern:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+ body.focused #game article>:is(h1,.lessonTools,#result){grid-column:1/-1}
+}
+html.light{
+ color-scheme:light;--bg:#eff2fa;--panel:#fff;--line:#cbd2e5;--text:#182038;--muted:#525d78;
+ --accent:#6235bb;--good:#00695e;--gold:#91530b;--bad:#b21841;
+}
+html.light body{background:var(--bg);color:var(--text)}
+html.light body :is(.shell,.destinations,.games,dialog,.menu,article,.options,.lane,.list button,.selfCheck,.week,.review,.goals>a,.plan,.studio article,.roundResult,.quest,.gameNav,.roundSetup,.micPrompt,.controls select,.library,.song,.card,.panel,.practiceLinks a,.views,#sequence>span:not(.current),.loopTools,.session,.meter,.days):not(.hero){background:var(--panel)!important;color:var(--text)!important;border-color:var(--line)}
+html.light body :is(p,.sub,.lessonBrief,.courseMeta,.shell a,.shell button,.count,.lane small,.preferences label,summary,.week span,.rank,.day,.tip,.lessonTools button){color:var(--muted)!important}
+html.light body :is(input,textarea,select,button):not(:disabled,:where(#gripButton),.primary,.start,.cell,.selected,.current,.heat button,.worldToggle,.journey button){background:var(--panel)!important;color:var(--text)!important;border-color:var(--line)}
+html.light body :is(.selected,.current,.primary,.start,.play,.recommended,button[aria-pressed=true]:not(.heat button)){background:#e2d9ff!important;color:#361b77!important;border-color:var(--accent)!important}
+html.light body :is(button,a):hover{outline:2px solid var(--accent)}
+html.light body :is(.hero,#map header){--text:white;--muted:#e5e3fc;--accent:#d8bfff;--good:#7cf5d8;color:white;background-color:#211b3f}
+html.light body :is(.hero,#map header) :is(.primary,.play){background:#6febcf!important;color:#12333c!important}
+html.light body :is(.patternGrid,#neck,svg#grip,#gripDiagram,.wholeNeck){--muted:#e1e4ff;--text:#fff;--good:#68e9bd;--gold:#ffcf77;color:#fff}
+html.light body svg:is(#grip,#gripDiagram){background:#161b30;border-radius:12px}
+html.light body .patternGrid b.used{color:#121323}
+html.light body header:not(#map header){background:var(--panel);color:var(--text);border-color:var(--line)}
+html.light body #quickScales nav a:is([aria-current],:hover){background:#e2d9ff;color:#361b77}
+html.light body .status #next{color:var(--text)}
+html.light body :is(.status #nextString,#game #next,#note-game #next){color:#275ca2}
+html.light body .status .target{background:#eee9ff!important;border-color:#9675cc}
+html.light body #note-game :is(#tip,.next){color:#275ca2}
+html.light body #map header select#lessonLength{background:#282145!important;color:white!important}
+html.light body .journey button strong,html.light body .lane h2>strong{background:var(--panel);color:var(--text);border:2px solid #8271be}
+html.light body .journey .finished strong{background:#d4fcf0}
+html.light body .journey button:hover strong{background:#e8e4fa}

@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Round,hardest} from '../player/src/chord-round.ts';
+import {planSeconds,nextBlock,type Session} from '../player/src/training.ts';
+import {Round,hardest,chordPairs,parsePairs,readChanges} from '../player/src/chord-round.ts';
 
 test('first grip starts the timer, last millisecond counts, deadline does not',()=>{
   const r=new Round(true);
@@ -35,4 +36,38 @@ test('review prioritises direction with most errors',()=>{
   const easy={from:'C',to:'Em',errors:0,hits:5};
   const hard={from:'Em',to:'C',errors:4,hits:3};
   assert.deepEqual(hardest([easy,hard]),[hard,easy]);
+});
+
+test('each planned minute uses a different pair and the total duration stays unchanged',()=>{
+  assert.deepEqual(chordPairs([],3),[['Em','Am'],['C','G'],['D','A']]);
+  for(const length of [5,10,15,30]){
+    const seconds=planSeconds(length)[1];
+    const pairs=chordPairs([],seconds/60);
+    assert.equal(pairs.length*60,seconds);
+    assert.equal(new Set(pairs.map(p=>[...p].sort().join(','))).size,pairs.length);
+    assert.deepEqual(parsePairs(pairs.map(p=>p.join(',')).join('|')),pairs);
+  }
+  assert.deepEqual(parsePairs('C,C|D,G'),[]);
+  assert.deepEqual(parsePairs('C,Z'),[]);
+  assert.deepEqual(parsePairs(null),[]);
+});
+
+test('the most difficult direction wins, reverse pairs and invalid shapes are skipped',()=>{
+  const changes=readChanges(JSON.stringify([
+    {from:'D',to:'G',errors:2,hits:1},
+    {from:'G',to:'D',errors:7,hits:3},
+    {from:'D',to:'A',errors:4,hits:3},
+    {from:'X',to:'A',errors:12,hits:0},
+    {from:'Dm',to:'F',errors:0,hits:3}
+  ]));
+  assert.deepEqual(chordPairs(changes,3),[['G','D'],['D','A'],['Em','Am']]);
+  assert.deepEqual(readChanges('{'),[]);
+});
+
+test('a set of chord rounds counts as one block and hands off to the full course timer',()=>{
+  const blocks=planSeconds(15).map(seconds=>({name:'',label:'',href:'',seconds}));
+  const session:Session={blocks,pos:1,finished:1,paused:false,left:60};
+  assert.deepEqual(nextBlock(session,true),{...session,pos:2,left:240,finished:2});
+  assert.equal(nextBlock(session,false)?.finished,1);
+  assert.equal(nextBlock({...session,pos:4},true),undefined);
 });

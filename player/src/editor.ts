@@ -45,6 +45,7 @@ export class Editor {
   private preparing=false;
   private leadKey = '';
   private key = '';
+  get arrangementKey(){return this.map?this.key:'';}
   readonly matchProviders:MatchProvider[]=[localMatches];
   private profile?:Profile;
   private matchRevision=0;

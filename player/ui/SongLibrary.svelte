@@ -6,12 +6,17 @@
   import {onMount} from 'svelte';
   import {displaySong} from '../src/song-meta.ts';
   import {listSongs,removeSong,type Song} from '../src/song-store.ts';
+  import StarterSongs from './StarterSongs.svelte';
+  import {starters} from '../src/starter-songs.ts';
   import SongForm from './SongForm.svelte';
 
   let form:SongForm;
   let rows=$state.raw<Song[]>([]);
   let message=$state(tr('Loading library…'));
   let revision=0;
+  let hash=$state(location.hash);
+  let ready=$state(false);
+  const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
 
   let query=$state(''),sort=$state('last'),favorites=$state(false),tuning=$state(''),capo=$state('');
   const tunings=$derived([...new Set(rows.map(s=>s.details?.tuning).filter(Boolean))]);
@@ -36,6 +41,7 @@
       rows=data;
       message=data.length?'':tr('No saved songs yet. Add your first score.');
     }catch{if(id===revision)message=tr('Library unavailable. Check storage and connection.');}
+    finally{if(id===revision)ready=true;}
   }
 
   async function saved(song:Song,editing:boolean){
@@ -58,7 +64,7 @@
   }
 </script>
 
-<svelte:window onpageshow={event=>{if(event.persisted)void refresh();}}/>
+<svelte:window onhashchange={()=>hash=location.hash} onpageshow={event=>{if(event.persisted)void refresh();}}/>
 <SongForm bind:this={form} done={saved}/>
 <main id="library">
 
@@ -66,7 +72,14 @@
     <h1>My songs</h1>
     <button class="primary" id="addSong" onclick={()=>form.open()}>+ Add song</button>
   </div>
-  <p class="sub">Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.</p>
+  <nav class="shelves" aria-label={ui('Collections','Sammlungen')}>
+    <a href="#saved" aria-current={!showStarters?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
+    <a href="#starters" aria-current={showStarters?'page':undefined}>{ui('Starter Songs','Starter-Songs')} <span>{starters.length}</span></a>
+  </nav>
+  {#if showStarters}
+    <StarterSongs/>
+  {:else}
+  <p class="sub">{tr('Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.')}</p>
   {#if rows.length}
   <div class="tools">
     <input type="search" aria-label={ui('Search songs','Songs suchen')} placeholder={ui('Title or artist…','Titel oder Interpret…')} bind:value={query}/>
@@ -104,13 +117,18 @@
       </div>
     {/each}
   </div>
-  <p class="dropHint">Drop your score and recording here, together or separately</p>
-  <span id="dropError" role="alert"></span>
+  <p class="dropHint">{tr('Drop your score and recording here, together or separately')}</p>
   <a href="practice.html">{tr('Load example')}</a>
+  {/if}
+  <span id="dropError" role="alert"></span>
 </main>
 
 <style>
   main{max-width:980px;margin:0 auto;padding:24px 4vw}
+  .shelves{display:flex;gap:clamp(10px,4vw,36px);border-bottom:1px solid var(--line);margin:10px 0 18px;font-size:clamp(13px,3.8vw,16px)}
+  .shelves a{padding:10px 0;color:var(--muted);text-decoration:none;font-weight:650;border-bottom:3px solid transparent}
+  .shelves a[aria-current],.shelves a:hover{color:var(--good);border-color:currentColor}
+  .shelves span{display:inline-block;font-size:12px;background:var(--panel);padding:1px 6px;border-radius:10px}
   .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
   .tools input{flex:1;min-width:145px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
   .tools button[aria-pressed=true],b{color:var(--gold)}

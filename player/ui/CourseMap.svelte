@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Encore from './Encore.svelte';
+  import Studio from './Studio.svelte';
   import {tick} from 'svelte';
   import {ui,read} from '../src/profile.ts';
   import Midnight from './Midnight.svelte';
@@ -7,7 +9,7 @@
   import {grades, ordered, findLessons, nextLesson, lessonLocation} from '../src/lesson-map.ts';
   import {roundCount} from '../src/lesson-rounds.ts';
 
-  let {start,exam}: {start:(lesson:Lesson)=>void;exam:(grade:number)=>void} = $props();
+  let {start,exam,visible=true}: {visible?:boolean;start:(lesson:Lesson)=>void;exam:(grade:number)=>void} = $props();
   let progress = $state.raw<Progress>({});
   let query = $state('');
   let cards=$state(false);
@@ -27,6 +29,15 @@
     header?.querySelector<HTMLButtonElement>(number?'.modulePicker [aria-pressed=true]':'.worldToggle')?.focus({preventScroll:true});
     header?.scrollIntoView({block:'start'});
   }
+  const paths=[
+    ['Rock','chord1 chord3 beat1 rock2 technique1 rock1 barre2 scale2 blues1 phrase1'],
+    ['Blues','scale1 blues1 blues2 blues3 shuffle1 shuffle2 phrase1 phrase2 phrase3'],
+    [ui('Acoustic','Akustik'),'chord1 chord2 chord3 time2 chord4 open3 time3 time4 final1 study1'],
+    ['Fingerstyle','basics2 pick1 pick2 beat3 pick3 roll1 lines1 guide2 study2'],
+    [ui('Lead guitar','Leadgitarre'),'solo1 solo2 beat2 gym1 gym2 scale1 scale2 major3 major4 link1 link2 link3 link4 major9']
+  ];
+  let route=$state(-1);
+  let itinerary=$derived(route<0?[]:paths[route][1].split(' ').map(id=>ordered.find(l=>l.id===id)!));
   let topics = $state(false);
   let unfinished = $state(false);
   const lengthKey = 'guitar-detect.lessonLength.v1';
@@ -56,6 +67,7 @@
   }
   export function selection(){ return length; }
   export function following(lesson:Lesson,records:Progress){
+    if(route>=0)return itinerary.slice(itinerary.findIndex(l=>l.id===lesson.id)+1).find(l=>!unfinished||!records[l.id]);
     return nextLesson(lesson,topics,query,unfinished,records);
   }
   export function lengthText(lesson:Lesson,count=roundCount(lesson,length)){
@@ -79,7 +91,7 @@
   let done=$derived(course.filter(l=>progress[l.id]).length);
   let total=$derived(course.reduce((sum,l)=>sum+stars(progress[l.id]),0));
   let first=$derived(ordered.find(l=>!progress[l.id]));
-  let next=$derived((topics?ordered.find(l=>recommended(l,progress)&&!progress[l.id]):first)
+  let next=$derived(route>=0?(itinerary.find(l=>!progress[l.id])??itinerary[0]):(topics?ordered.find(l=>recommended(l,progress)&&!progress[l.id]):first)
     ??course.find(l=>progress[l.id]!==7)??course[0]);
 </script>
 
@@ -110,6 +122,30 @@
   <a href="ear.html">{tr('Ear training')} ↗</a>
   <a href="songs.html">{tr('My songs ↗')}</a>
 </div>
+{#if browsing&&route<0}
+<div class="journey" aria-label={ui('Level map','Levelkarte')}>
+ {#each grades as g,i}
+   {let count=$derived(g.lessons.filter(l=>progress[l.id]).length)}
+   <button style:--tone={g.tone} title={g.title} aria-label={g.title} onclick={()=>showLevel(i+1)} class={{finished:count===g.lessons.length}}>
+     <strong>{badges[i]?'🏅':i+1}</strong><small>{count}/{g.lessons.length}</small>
+   </button>
+ {/each}
+</div>
+{/if}
+<div class="routes">
+ <select aria-label={ui('Learning path','Lernpfad')} bind:value={route} onchange={()=>{query='';unfinished=false}}>
+  <option value={-1}>{ui('Full course','Gesamter Kurs')}</option>
+  {#each paths as p,i}<option value={i}>{p[0]}</option>{/each}
+ </select>
+ <button onclick={()=>exam(-1)}>{ui('Find my level','Einstufung starten')} →</button>
+</div>
+{#if visible}<Studio {visible}/>{/if}
+{#if route>=0}
+ <section class="lane" style:--tone={grades[route].tone}>
+   <h2>{paths[route][0]} · {itinerary.filter(l=>progress[l.id]).length}/{itinerary.length}</h2>
+   {@render lessonList(itinerary,itinerary)}
+ </section>
+{:else}
 <div class="filters">
   <div class="views">
     <button aria-pressed={!topics&&!cards} onclick={()=>{topics=false;cards=false;expanded=undefined;selected={}}}>{ui('Map','Karte')}</button>
@@ -177,17 +213,20 @@
       {#if !topics&&!query}
         <div class="exam">
           <div>
-            <strong>{ui('Level check','Levelprüfung')} {group.number}</strong>
+            <strong>⚔ {ui('Boss · Level check','Boss · Levelprüfung')} {group.number}</strong>
             <p>{group.exam.map(l=>l.title).join(' · ')}</p>
+            <p>{ui('The final performance adds two opening bars. Keep the pulse as you move into the study.','Das Finale beginnt mit zwei zusätzlichen Takten. Halte den Puls beim Übergang in die Etüde.')}</p>
           </div>
           <button class="checkpoint" onclick={()=>exam(group.number)}>⚑ {ui('Start check','Prüfung starten')} →</button>
         </div>
+        <Encore level={group.number}/>
       {/if}
       {/if}
     </section>
   {/each}
 </div>
 
+{/if}
 {#snippet lessonList(lessons:Lesson[],all:Lesson[])}
   <div class="list">
     {#each lessons as lesson (lesson.id)}
@@ -204,6 +243,14 @@
 {/snippet}
 
 <style>
+  .routes{display:flex;gap:8px;flex-wrap:wrap}
+  .routes select{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:9px;font:inherit}
+  .journey{display:flex;position:relative;justify-content:space-between;margin:18px 0 24px}
+  .journey:before{content:'';position:absolute;inset:23px 4% auto;border-top:3px dashed var(--line)}
+  .journey button{position:relative;display:grid;justify-items:center;gap:5px;color:var(--tone);border:0;background:none;padding:0;min-width:0}
+  .journey strong{border-radius:50%;border:2px solid currentColor;width:clamp(32px,8vw,48px);aspect-ratio:1;display:grid;place-items:center;background:var(--panel)}
+  .journey button:hover strong,.journey .finished strong{background:var(--tone);color:var(--bg)}
+  .journey small{font-size:11px}
   .world{scroll-margin-top:78px}
   .world h2{position:relative}
   .worldToggle::after{content:'';position:absolute;inset:0;cursor:pointer}

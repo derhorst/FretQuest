@@ -4,6 +4,7 @@ import {offerTuning} from './tuner.ts';
 import type {GuitarListener} from 'fretquest';
 
 export type MicState='off'|'starting'|'gesture'|'on'|'blocked'|'missing'|'busy'|'unavailable'|'insecure'|'device';
+export const signalQuality=writable<'idle'|'hot'|'quiet'|'ok'>('idle');
 export const micState=writable<MicState>('off');
 export const micHelp:Partial<Record<MicState,string>>={
   blocked:tr('Allow microphone access in your browser.'),
@@ -77,6 +78,14 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
 
 // Device removal and revoked browser permissions can end a live track.
 export function watchMic(input:Pick<GuitarListener,'on'>,stop:()=>void){
+  let last=0,peak=-100;
+  signalQuality.set('idle');
+  input.on('frame',f=>{
+    peak=Math.max(peak,f.levelDb);
+    if(f.time-last<.8)return;
+    signalQuality.set(peak>-4?'hot':peak< -70?'idle':peak< -48?'quiet':'ok');
+    peak=-100;last=f.time;
+  });
   input.on('inputEnded',()=>{
     stop();
     micState.set('missing');

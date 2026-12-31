@@ -137,6 +137,11 @@ class Attack {
     return this.everRight || (this.notes.length > 1 && this.provisional) ? 'right' : 'wrong';
   }
 
+  hasEvidence(){
+    return this.notes.length===1 ? this.wrongFrames>=3||this.heardNotes().some(n=> (this.heard.get(n)??0)>=3)
+      : this.heardNotes().length>0||this.missing.length<this.notes.length;
+  }
+
   /** What sounded instead, as far as it could be made out. */
   heardNotes(): number[] {
     if (this.notes.length === 1 && this.wrong !== null) return [this.wrong];
@@ -207,7 +212,10 @@ export type PracticeEvent<T = unknown> =
   | { type: 'finished'; time: number; hits: number; misses: number };
 
 /** `attemptWindow` defaults to 0.6 seconds here. */
-export type WaitModeOptions = JudgeOptions;
+export interface WaitModeOptions extends JudgeOptions {
+  /** Ignore an inconclusive attack and request another one without a penalty. */
+  onUnclear?:()=>void;
+}
 
 /**
  * Practice without a clock: the piece waits at each target until it has been played. Feed it
@@ -304,8 +312,13 @@ export class WaitModePractice<T = unknown> {
     if (verdict === 'right') {
       this.advance(frame, events);
     } else if (verdict === 'wrong') {
-      this.misses++;
       this.attack = null;
+      if(this.options.onUnclear&&!attack.hasEvidence()){
+        this.attempts--;
+        this.options.onUnclear();
+        return events;
+      }
+      this.misses++;
       const missing = target.notes.length === 1 ? [...target.notes] : attack.missing;
       events.push({ type: 'miss', index: this.position, target, time: frame.time, heard: attack.heardNotes(), missing });
     }
@@ -367,6 +380,8 @@ export interface TempoStats {
 }
 
 export interface TempoModeOptions extends JudgeOptions {
+  /** Optional, unranked practice only. Inconclusive attacks can be left unscored. */
+  neutralIfUnclear?:()=>boolean;
   /** Seconds around a target within which an attack counts as an attempt at it. Default 0.25. */
   window?: number;
   /** Seconds within which a right note is on time. Default 0.09. */
@@ -590,8 +605,9 @@ export class TempoModePractice<T = unknown> {
     const stray = this.stray!;
     const likeliest = [...stray.pitches].sort((a, b) => b[1] - a[1])[0];
     const heard = likeliest ? [likeliest[0]] : frame.notes.filter((note) => !note.ringing).map((note) => note.midi);
-    this.extras++;
     this.stray = null;
+    if(!heard.length&&this.options.neutralIfUnclear?.())return;
+    this.extras++;
     events.push({ type: 'extra', time: stray.songTime, heard });
   }
 
@@ -612,6 +628,7 @@ export class TempoModePractice<T = unknown> {
     const { judge, index, songTime } = this.attack!;
     this.attack = null;
     const target = this.targets[index];
+    if(verdict==='wrong'&&!judge.hasEvidence()&&this.options.neutralIfUnclear?.())return;
     this.resolve(index, verdict, songTime, speed, judge.heardNotes(), target.notes.length === 1 ? [...target.notes] : judge.missing, events);
   }
 

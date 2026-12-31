@@ -1,3 +1,4 @@
+import {skillFor} from './training.ts';
 import {day,dayKey,dailyXP} from './daily-goals.ts';
 export {day,dayKey,dailyXP} from './daily-goals.ts';
 import {writable} from 'svelte/store';
@@ -12,11 +13,11 @@ export function read<T>(key:string,fallback:T):T{
 export function save(key:string,value:unknown){
   try{localStorage.setItem('fq.'+key,JSON.stringify(value));return true;}catch{return false;}
 }
-export const defaults={device:'',tuning:'standard' as 'standard'|'dropD'|'halfStepDown'|'dadgad'|'openG',capo:0,left:false,
+export const defaults={guitar:'',threshold:-55,light:false,device:'',tuning:'standard' as 'standard'|'dropD'|'halfStepDown'|'dadgad'|'openG',capo:0,left:false,
   fingers:true,labels:'notes',motion:true,contrast:false,bpm:50,step:5,passes:2,window:90,debug:false};
 export const prefs={...defaults,...read('preferences',defaults)};
 export function stylePreferences(){
-  for(const [key,value] of Object.entries({left:prefs.left,noMotion:!prefs.motion,contrast:prefs.contrast,noFingers:!prefs.fingers,debug:prefs.debug}))
+  for(const [key,value] of Object.entries({light:prefs.light,left:prefs.left,noMotion:!prefs.motion,contrast:prefs.contrast,noFingers:!prefs.fingers,debug:prefs.debug}))
     document.documentElement.classList.toggle(key,value);
 }
 export const changed=writable(0);
@@ -39,6 +40,14 @@ export function track(label:string,kind:'hit'|'miss'|'finish'|'perfect',link?:st
   const now=Date.now(),d=day(),before=dailyXP(d);
   if(lastAt&&lastUrl===href&&now-lastAt<30000)d.ms+=Math.max(0,now-lastAt);
   lastAt=now;lastUrl=href;
+  if(kind==='hit'||kind==='miss'){
+    const skill=skillFor(href);
+    const key='skills.'+dayKey();
+    const counts=read<Record<string,{hits:number;errors:number}>>(key,{});
+    const line=counts[skill]??={hits:0,errors:0};
+    if(kind==='hit')line.hits++;else line.errors++;
+    save(key,counts);
+  }
   if(kind==='hit')d.hits++;
   else if(kind==='miss')d.errors++;
   else {d.drills++;if(kind==='perfect')d.perfect++;stopTracking();}

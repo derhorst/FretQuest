@@ -52,3 +52,11 @@ summary{cursor:pointer}
 #reviewLabel,#review{min-width:0;max-width:100%}
 progress[hidden]{display:none}
 @media(max-width:620px){.tempo{gap:9px;padding:8px}#boost{margin:0}#clock{font-size:21px}#beats i{width:9px;height:9px}}
+.series{margin:0 0 12px}
+.seriesTop,.series ol,.seriesTop div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.seriesTop{justify-content:space-between}
+.seriesTop button{font-size:13px;padding:7px 10px}
+.series ol{padding:0;list-style:none;margin:8px 0}
+.series li{padding:5px 10px;color:var(--muted);font-size:14px;border:1px solid var(--line);border-radius:12px}
+.series li[aria-current]{background:var(--panel);color:var(--good);border-color:currentColor;font-weight:700}
+.series small{color:var(--muted)}

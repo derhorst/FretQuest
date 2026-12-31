@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Sections from './Sections.svelte';
   import MicButton from './MicButton.svelte';
   import MicPrompt from './MicPrompt.svelte';
   import Result from './Result.svelte';
@@ -19,6 +20,7 @@
 </div>
  {#if $actions&&!$testSignal&&!$exerciseDone&&$playerView!=='edit'}<MicPrompt/>{/if}
  {#if !scales&&$playerView==='practice'}
+  <Sections/>
   <div class="loopTools">
     <small>{ui('Mark A and B during playback to repeat a section.','Setze A und B beim Abspielen, um den Abschnitt zu wiederholen.')}</small>
     <button onclick={()=> $actions.markLoop('a')}>A · {$loopRange.a?.toFixed(1)??ui('Start','Start')}</button>

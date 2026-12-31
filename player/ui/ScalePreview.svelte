@@ -11,7 +11,7 @@
   const width=$derived((grid.high-grid.low+1)*16);
 </script>
 
-<svg viewBox={`-1 -1 ${width+2} 57`} aria-hidden="true">
+<svg class="scaleThumb" viewBox={`-1 -1 ${width+2} 57`} aria-hidden="true">
   {#each Array(6) as _,i}
     <path d={`M${grid.low?0:16} ${5+i*9}H${width}`} stroke-width={0.65+i*.12}/>
   {/each}

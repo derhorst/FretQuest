@@ -697,3 +697,8 @@ body.scales .gameNav .scalesOnly{margin-left:auto}
  .gameNav .inner{gap:3px}
  .gameNav .full{padding-inline:7px}
 }
+body.immersive.hideTools.playing:not(:has(dialog[open])) .trainer{display:none}
+@media(max-width:720px){
+ body.playing:not(:has(dialog[open])) .trainer :is(small,.heat),body.playing .loopTools>small{display:none}
+ body.playing .trainer .tools{display:inline-flex}
+}

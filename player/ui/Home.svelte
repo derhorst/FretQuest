@@ -1,5 +1,7 @@
 <script lang="ts">
   import {day as dailyGoals,changed,ui} from '../src/profile.ts';
+  import {historyKey,readChanges,type Change} from '../src/chord-round.ts';
+  import Plan from './Plan.svelte';
   import Week from './Week.svelte';
   let revision=$state(0);
   import {onMount} from 'svelte';
@@ -10,11 +12,13 @@
   import Midnight from './Midnight.svelte';
 
   let today=$state(dailyGoals());
+  let changes=$state.raw<Change[]>([]);
   let progress=$state.raw<Progress>({});
   function refresh(){
     today=dailyGoals();revision++;changed.update(n=>n+1);
     try {
       progress=Object.fromEntries(course.map(l=>[l.id,Number(records.getItem('guitar-detect.learn.v1.'+l.id))&7]));
+      changes=readChanges(records.getItem(historyKey));
     } catch { /* The menu also works without storage. */ }
   }
   onMount(()=>{
@@ -51,6 +55,7 @@
   <a class="play" href={'learn.html?lesson='+encodeURIComponent(next.id)}>▶ {completed?tr('Next'):tr('Get started')}</a>
   <a class="path" href="learn.html">{tr('Learn guitar →')}</a>
 </section>
+<Plan {next} {changes} {progress}/>
 <div class="daily">
   <h2>{tr('Today’s challenges')}</h2>
   <small>{groups.filter(g=>g.value>=g.max).length} / 3 {tr('complete')}</small>
