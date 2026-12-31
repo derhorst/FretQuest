@@ -1,9 +1,13 @@
 <script lang="ts">
+  import MicButton from './MicButton.svelte';
+  import MicPrompt from './MicPrompt.svelte';
+  import {prefs,ui,track,focusPlay,pauseGame,stopTracking} from '../src/profile.ts';
+  import Result from './Result.svelte';
   import {tr} from '../src/i18n.ts';
   import {strumNext,resetStrum} from '../src/strum-next.ts';
   import {stringLabel} from '../src/string-label.ts';
   import {tuningFrame} from '../src/tuner.ts';
-  import {autoMic,openMic,cancelMicStart} from '../src/microphone.ts';
+  import {autoMic,openMic,cancelMicStart,watchMic} from '../src/microphone.ts';
   import {records,storeRecord} from '../src/shared.ts';
   import { Fretboard, GuitarListener, WaitModePractice, type Frame } from 'fretquest';
   import { chordTarget, shapes, strictMatcher } from '../src/chord-drill.ts';
@@ -20,7 +24,7 @@
   const names=[...shapes.keys()];
   let mode=$state('pair'), duration=$state('minute'), review=$state('');
   let first=$state('Em'), second=$state('C');
-  let mic:HTMLButtonElement, demo:HTMLButtonElement, advance:HTMLButtonElement;
+  let demo:HTMLButtonElement, advance:HTMLButtonElement;
   let changes=$state.raw<Change[]>([]);
   let seconds=$state(60), lit=$state(-1), gripText=$state('');
   let message=$state(''), kind=$state(''), warning=$state('');
@@ -72,6 +76,20 @@
   }
   const repeat=$derived(mode==='single' && stats.hits>0);
   let key='',best=$state(0),previousName='',a='',b='';
+  let pausedAt=$state<number>();
+  function pause(){
+    if(!listener||round.start===undefined||ended||pausedAt!==undefined)return;
+    pausedAt=performance.now();
+    silence();stopTracking();focusPlay.set(false);
+  }
+  function resume(){
+    if(pausedAt===undefined||round.start===undefined||!listener)return;
+    const delay=performance.now()-pausedAt;
+    round.start+=delay;lastChange+=delay;
+    pausedAt=undefined;focusPlay.set(true);
+    nextBeat=listener.audioContext!.currentTime;
+    timer=window.setInterval(tick,20);tick();
+  }
   let ended=$state(false), audible=$state(true);
   let lastChange=0;
   let timer:number|undefined,nextBeat=0,beat=0;
@@ -122,6 +140,7 @@
     return chordTarget(name,board,anchor);
   }
   function reset(){
+    pausedAt=undefined;focusPlay.set(false);stopTracking();
     silence();
     warning='';
     round=new Round(duration==='minute');
@@ -137,14 +156,21 @@
     key=['guitar-detect.chords.v1.minute',mode,a,['pair','review'].includes(mode)?b:''].join('.');
     try{best=Number(records.getItem(key))||0;}catch{best=0;}
     judge=listener && a?new WaitModePractice(strictMatcher(listener),targets):undefined;
-    feedback(!a?'':listener?tr('Play the chord ')+a+tr(' to start.'):tr('Start the microphone. Your first correct chord starts the round.'));
+    feedback(a&&listener?tr('Play the chord ')+a+tr(' to start.'):'');
     publish();
     tick();
+  }
+  function log(kind:Parameters<typeof track>[1]){
+    if(!bus)track(tr('Practice chords')+' · '+a+(mode==='single'?'':' → '+(mode==='mix'?'?':b)),kind,
+      'chords.html?'+new URLSearchParams({pair:a+','+b,mode,duration}));
   }
   function finish(){
     if(ended) return;
     silence();
     ended=true;
+    focusPlay.set(false);
+    if(round.hits)log(round.errors?'finish':'perfect');
+    updateHistory();
     judge=undefined;
     let result=tr('Time up · ')+round.score+tr(' Points · ')+round.errors+tr(' Mistakes');
     if(round.hits>1 && mode!=="single") result+=" · Ø "+((lastChange-round.start!)/1000/(round.hits-1)).toFixed(2).replace(".",",")+tr(" s per change");
@@ -161,11 +187,11 @@
   function processFrame(frame:Frame){
     if(tuningFrame(frame)){resetStrum();return;}
     if(strumNext(frame,advance,ended && !bus))return;
-    if(!judge || ended) return;
+    if(!judge || ended || pausedAt!==undefined) return;
     if(round.expired(performance.now())){tick();return;}
     for(const event of judge.process(frame)){
       if(event.type==='miss'){
-        round.miss();
+        round.miss();log('miss');
         remember(1,false);
         const task=targets[0];
         const missing=task.positions.filter((_,i)=>event.missing.includes(task.notes[i]));
@@ -174,7 +200,7 @@
       }else if(event.type==='hit'){
         const hit=round.hit(performance.now(),event.attempts);
         if(!hit){tick();return;}
-        remember(hit.extra,true);
+        remember(hit.extra,true);log('hit');focusPlay.set(true);
         lastChange=performance.now();
         previousName=targets[0].data;
         targets.shift();
@@ -202,8 +228,6 @@
     void context?.close();
     context=undefined;
     bus=undefined;
-    mic.textContent=tr('Start microphone');
-    mic.setAttribute('aria-pressed','false');
     demo.textContent=tr('Start test signal');
 
   }
@@ -215,22 +239,23 @@
       return;
     }
     stop();
-    mic.disabled=demo.disabled=test;
-    feedback(tr('Preparing input…'));
+    demo.disabled=test;
+    feedback(test?tr('Preparing input…'):'');
     try {
       if(test){
         context=new AudioContext();
         bus=context.createGain();
         bus.connect(context.destination);
       }
-      const input=new GuitarListener({fretboard:board,source:bus});
+      const input=new GuitarListener({deviceId:prefs.device,fretboard:board,source:bus});
       input.on('frame',processFrame);
       input.on('error',error=>feedback(error.message,'miss'));
       if(test) await input.start();
-      else if(!await openMic(input,mic)) return;
+      else {
+        if(!await openMic(input))return;
+        watchMic(input,()=>{stop();reset();});
+      }
       listener=input;
-      mic.textContent=test?tr('Start microphone'):tr('Stop microphone');
-      mic.setAttribute('aria-pressed',String(!test));
       demo.textContent=test?tr('Stop test signal'):tr('Start test signal');
 
       reset();
@@ -238,7 +263,7 @@
       stop();
       reset();
       feedback(test?tr('Could not start the test signal.'):tr('Microphone unavailable. Check your browser permissions.'),'miss');
-    } finally { mic.disabled=demo.disabled=false; }
+    } finally { demo.disabled=false; }
   }
 
   function simulate(wrong:boolean){
@@ -257,16 +282,27 @@
     reset();
   }
   onMount(()=>{
+    pauseGame.set(pause);
+    if(query.get('duration')==='free')duration='free';
+    if(['mix','review','single'].includes(query.get('mode')??''))mode=query.get('mode')!;
     updateHistory();
+    if(mode==='review'&&pair&&changes.some(c=>c.from===first&&c.to===second))review=first+'/'+second;
     reset();
     return autoMic(()=>void start(false),stop);
   });
+  let configuring=$state(false);
 </script>
 
 <svelte:window onpageshow={e=>{if(e.persisted)reset()}}/>
-<nav><a href="./">{tr("← Main menu")}</a><strong>{tr("Practice chords")}</strong><button id="mic" bind:this={mic} onclick={()=>start(false)}>{tr("Start microphone")}</button></nav>
+<nav><strong>{tr("Practice chords")}</strong>
+{#if stats.hits&&!ended}<button onclick={()=>pausedAt===undefined?pause():resume()} aria-label={pausedAt===undefined?tr('Pause'):tr('Play')}>{pausedAt===undefined?'Ⅱ':'▶'}</button>{/if}<MicButton toggle={()=>start(false)}/></nav>
   <main>
-    <div class="options">
+    {#if !bus&&!ended}<MicPrompt required/>{/if}
+    {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
+    <button class="roundSetup" aria-expanded={configuring} onclick={()=>configuring=!configuring}>
+      {ui('Round settings','Rundeneinstellungen')} · {duration==='minute'?'1:00':tr('Endless')} {configuring?'▴':'▾'}
+    </button>
+    <div class={["options",{expanded:configuring}]}>
       <label>{tr("Round")}<select id="duration" value={duration} onchange={e=>{duration=e.currentTarget.value; reset();}}><option value="minute">{tr("1 minute · high score")}</option><option value="free">{tr("Endless · unscored")}</option></select></label>
       <label>{tr("Exercise")}<select id="mode" value={mode} onchange={e=>{mode=e.currentTarget.value; if(mode==='review')updateHistory(true); reset();}}>
         <option value="pair">{tr("Chord changes")}</option>
@@ -281,7 +317,7 @@
     </div>
 
     <p id="empty" hidden={!!queue.length}>{tr('Play a chord change with the microphone first. Changes with the most mistakes will appear first.')}</p>
-    <div class="tempo">
+    <div class={["tempo",{pulse:lit>=0&&lit%2===0}]}>
       <strong id="clock" class={{warn:stats.timed && seconds<=10}}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</strong>
       <button id="click" aria-pressed={audible} onclick={()=>audible=!audible}>{audible?tr('Metronome on'):tr('Metronome off')}</button>
       <strong id="bpm">{stats.bpm} BPM</strong>
@@ -308,8 +344,10 @@
       {/each}
     </section>
     <div id="feedback" role="status" class={kind}>{message}</div>
-    <div class="finishButtons" id="roundActions" hidden={!ended}>
-      <button id="again" onclick={reset}>{tr('Repeat')}</button>
+    {#if ended}<Result hits={stats.hits} errors={stats.errors} detail={stats.score+tr(' Points')+' · '+stats.bpm+' BPM'}/>{/if}
+    <div class="finishButtons"  id="roundActions" hidden={!ended}>
+      {#if changes.some(c=>c.errors)}<button onclick={()=>{mode='review';updateHistory(true);reset()}}>{ui('Review mistakes','Fehler üben')}</button>{/if}
+      <button id="again"  onclick={reset}>{tr('Repeat')}</button>
       <button id="advance" bind:this={advance} onclick={advanceRound}>{tr('Next')}</button>
     </div>
     <p class="key"><FingerKey/><br>{tr('○ open · × mute · The same number on several strings indicates a barre.')}</p>

@@ -3,7 +3,7 @@
 body{min-height:100vh;background:var(--bg)}
 nav,main{width:min(1060px,94%);margin:auto}
 nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:16px 0}
-a,small,summary,#mic[aria-pressed=true]{color:var(--good)}
+a,small,summary{color:var(--good)}
 button,summary{font:inherit;font-weight:650;cursor:pointer}
 button{color:inherit;border:1px solid #393950;background:#1e1e30;border-radius:12px;padding:10px 15px}
 button:enabled:hover{border-color:var(--good);background:#263e53;color:white}
@@ -19,7 +19,7 @@ progress{display:block;width:100%;height:13px;accent-color:var(--good);margin:10
 #resume{margin:10px 8px 0 0}
 .list button{display:grid;text-align:left;gap:4px;padding:16px;border-left:4px solid var(--tone)}
 .list span{font-size:13px;font-weight:500;color:var(--muted)}
-.list button:enabled span:last-child,#reward,#notice{color:var(--gold)}
+.list button:enabled span:last-child,#reward{color:var(--gold)}
 .list button:disabled{border-left-color:var(--line)}
 .panel{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:15px;margin-top:18px}
 #grip{display:block;width:100%;max-width:400px;margin:auto;fill:var(--text);text-anchor:middle;dominant-baseline:middle;font-weight:bold}
@@ -138,4 +138,28 @@ nav strong{display:none}
   .lane .list{grid-template-columns:1fr}
   .list button:not(:last-child)::after{left:50%;top:100%;height:16px;width:0;border-left:2px dashed #66528a;border-top:none}
   #map header h1{max-width:100%}
+}
+#paths .world h2{margin-bottom:0}
+.worldToggle{padding:6px;min-width:36px;font-size:18px}
+.world .list{display:flex;flex-direction:column;align-items:center;position:relative;margin:22px auto;max-width:740px}
+.world .list:before{content:'';position:absolute;inset:0 auto 0 50%;border-left:3px dashed var(--tone);opacity:.45}
+.world .list button{width:62%;align-self:flex-start;border-radius:20px;box-shadow:0 6px 12px #08080d66}
+.world .list button:nth-child(even){align-self:flex-end}
+.world .list button::after{display:none}
+.world .list button.recommended{border-color:var(--accent);box-shadow:0 0 0 4px #a481ff28}
+.world .list button.completed span:last-child{color:var(--gold)}
+.checkpoint{display:block;margin:16px auto 0;border-color:var(--tone);color:var(--tone)}
+.lane>p{margin-top:12px}
+#overview:not([hidden]){margin-top:12px}
+@media(max-width:650px){
+ .world .list button{width:92%;padding:12px}
+ .world h2{gap:7px;font-size:16px}
+ .world h2 strong{display:none}
+ .views{flex-wrap:wrap}
+ .views button{padding:9px 5px}
+ .practiceLinks a:last-child{grid-column:1/-1}
+ #game article{padding:12px}
+ #game h1{font-size:24px}
+ #game #tip{font-size:14px}
+ #game .panel{margin-top:6px}
 }

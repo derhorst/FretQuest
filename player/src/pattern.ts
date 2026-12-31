@@ -1,3 +1,4 @@
+import {prefs} from './profile.ts';
 import {tr,translateMarkup} from './i18n.ts';
 import {scaleFinger} from './major-course.ts';
 import {fingerNames} from './fingering.ts';
@@ -7,12 +8,12 @@ import {roots} from './scales.ts';
 // Standard tuning, from the thickest to the thinnest string.
 const open=[40,45,50,55,59,64];
 const label=(pc:number)=>roots[pc].split(' ')[0];
-export function pattern(steps:string[]){
+export function pattern(steps:string[],tonic?:number){
   const points=steps.filter(s=>/^[1-6]\d{1,2}$/.test(s)).map(s=>{
     const string=6-Number(s[0]),fret=Number(s.slice(1));
     return {string,fret,pc:(open[string]+fret)%12};
   });
-  const root=points[0].pc;
+  const root=tonic??points[0].pc;
   const notes=new Set(points.map(p=>p.pc));
   const frets=points.map(p=>p.fret);
   const low=Math.min(...frets),high=Math.max(...frets);
@@ -22,7 +23,9 @@ export function pattern(steps:string[]){
     for(let fret=low;fret<=high;fret++){
       const pc=(open[string]+fret)%12;
       const sameString=points.filter(p=>p.string===string && p.fret>0).map(p=>p.fret);
-      const finger=fret===0 ? 0 : scaleFinger(fret,pressed.length?pressed:[1],sameString.length?sameString:[fret]);
+      // Large spans indicate a change of position. Use the local hand position.
+      const local=high-low>4 && sameString.length?sameString:pressed;
+      const finger=fret===0 ? 0 : scaleFinger(fret,local.length?local:[1],sameString.length?sameString:[fret]);
       cells.push({string,fret,pc,finger,root:pc===root,inScale:notes.has(pc),
         used:points.some(p=>p.string===string&&p.fret===fret)});
     }
@@ -30,8 +33,8 @@ export function pattern(steps:string[]){
   return {low,high,root,cells};
 }
 
-export function drawPattern(host:HTMLElement,steps:string[]){
-  const {low,high,root,cells}=pattern(steps);
+export function drawPattern(host:HTMLElement,steps:string[],tonic?:number){
+  const {low,high,root,cells}=pattern(steps,tonic);
   host.replaceChildren();
   const grid=document.createElement('div');
   grid.className='patternGrid';
@@ -57,7 +60,9 @@ export function drawPattern(host:HTMLElement,steps:string[]){
     const name=c.fret?label(c.pc):stringLabel(open[c.string],c.string,open.length);
     dot.style.setProperty('--finger',c.finger?'var(--finger-'+c.finger+')':'#e0e7f2');
     dot.dataset.finger=String(c.finger);
-    dot.textContent=c.fret?name+' '+c.finger:'○';
+    const interval=['1','♭2','2','♭3','3','4','♭5','5','♭6','6','♭7','7'][(c.pc-root+12)%12];
+    const text=prefs.labels==='intervals'?interval:prefs.labels==='fingers'&&prefs.fingers?'':name;
+    dot.textContent=c.fret?(text+(prefs.fingers?' '+c.finger:'')).trim():'○';
     dot.title=tr('string ')+string+(c.fret?tr(' · Fret ')+c.fret:'')+(c.root?tr(' · Root note'):'');
     dot.title+=' · '+name+' · '+(c.finger?fingerNames[c.finger]:tr('Open string'));
     dot.setAttribute('aria-label',dot.title);

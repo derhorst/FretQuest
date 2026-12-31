@@ -6,23 +6,26 @@ import {listenLabel,listenDisabled,recordingInfo,cursorLead} from './recording-c
 import {tr} from './i18n.ts';
 import {strumNext,resetStrum} from './strum-next.ts';
 import {stringLabel} from './string-label.ts';
-import {tuningFrame} from './tuner.ts';
+import {tuningFrame,tuningOffer} from './tuner.ts';
 import {markPattern} from './pattern.ts';
 import {estimatedScores,showChordLengths,shiftedAttack} from './text-score.ts';
 import {countIn,countPattern} from './count-in.ts';
-import {autoMic,openMic,cancelMicStart} from './microphone.ts';
+import {autoMic,openMic,cancelMicStart,watchMic} from './microphone.ts';
 import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from './recording-cursor.ts';
 import {importSong,scoreExtensions} from './import-score.ts';
 import {mountDrop} from './file-drop.ts';
 import {initRecords,records} from './shared.ts';
 import { showGrip } from './grip.ts';
+import {nextName,streak,boosted,performanceResult,loopRange,playerView} from './practice-state.ts';
+import {songDetails,updateSong,songStats} from './song-stats.ts';
+import {prefs,track as logActivity,focusPlay,pauseGame,stopTracking,ui} from './profile.ts';
 import { SongLibrary } from './song-library.ts';
-import type { Song, Backing } from './song-store.ts';
+import { listSongs, readSong, type Song, type Backing } from './song-store.ts';
 import { strumSignal, spoiled, clearVoices } from './test-signal.ts';
 import { $ } from './dom.ts';
 import {calibrationDots,calibrationText,heardNote,leaderboard,level,pauseMenu,progress,
-  songs,upcoming,verdict} from './practice-state.ts';
-import { mountScales, startBpm, goalBpm, stepBpm, nextRoot } from './scale-panel.ts';
+  upcoming,verdict} from './practice-state.ts';
+import { mountScales, recordScaleStart, startBpm, goalBpm, stepBpm, nextRoot } from './scale-panel.ts';
 import { nextScaleRound, perfectScale, scaleBest } from './scales.ts';
 import { Youtube, videoId } from './youtube.ts';
 import { fileId } from './file-id.ts';
@@ -60,7 +63,7 @@ const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: `${ASSETS}/font/`, enableLazyLoading: false },
   display: { staveProfile: alphaTab.StaveProfile.Tab },
   notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars },
-  ...(scalePage?compactNotation(alphaTab,narrowTab.matches):{}),
+  ...(scalePage?compactNotation(alphaTab,narrowTab.matches):matchMedia('(max-width:640px)').matches?compactNotation(alphaTab):{}),
   player: {
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
     soundFont: `${ASSETS}/soundfont/default.sf3`,
@@ -134,7 +137,8 @@ let backing: Backing | undefined;
 let backingFile: File | undefined;
 
 function rememberSong() {
-  if (scoreFile) void library?.remember(scoreFile,scoreId,trackIndex,backing,backingFile);
+  if (scoreFile&&score) void library?.remember(scoreFile,scoreId,trackIndex,backing,backingFile,
+    songDetails(fretboard.tuning,fretboard.uniformCapo??0,targets.filter(t=>t.notes.length).length,score.masterBars.length,score.tempo));
 }
 
 function clearSong() {
@@ -248,6 +252,10 @@ const scoreMarkers = new ScoreMarkers(editor, () => currentTimeline()?.masterBar
   return {x:bounds.visualBounds.x,y:bar.y,w:bar.x+bar.w-bounds.visualBounds.x,h:bar.h};
 });
 
+playerView.subscribe(()=>{
+  editor.refreshSync();
+  scoreMarkers.refresh();
+});
 
 function atStart() {
   return editor.map ? editor.audio.currentTime === 0 || editor.audio.ended : api.tickPosition === 0;
@@ -286,8 +294,10 @@ function playRecording(){
 }
 
 function setPlaying(active: boolean) {
-  if(active) exerciseDone.set(false);
+  if(active)exerciseDone.set(false);
   playing = active;
+  focusPlay.set(active);
+  if(!active)stopTracking();
   document.body.classList.toggle('playing', active);
   playLabel.set(active ? 'Pause' : tr('Play'));
 }
@@ -552,15 +562,19 @@ function restoreRecording(){
 }
 let startFromGrid=false;
 let demoRound=false;
+let waitSeeked=false;
 api.playerReady.on(() => {
   playDisabled.set(false);
   playLabel.set(tr('Play'));
-  if(startFromGrid){
+  startSelectedExercise();
+});
+function startSelectedExercise(){
+  if(startFromGrid && !get(tuningOffer) && !get(playDisabled)){
     startFromGrid=false;
     if((mode==='tempo' || (mode==='rank' && listener)) && !measuring) play();
-    else if(!listener) setMessage(tr('Enable the microphone or test signal to play along.'));
   }
-});
+}
+tuningOffer.subscribe(open=>{if(!open)startSelectedExercise();});
 let pressedBeat:Beat|null=null;
 api.beatMouseUp.on(beat=>{
   if(!beat || beat!==pressedBeat || !editor.map || mode!=='tempo') return;
@@ -579,12 +593,14 @@ api.beatMouseDown.on((beat) => {
   if (mode !== 'wait' || !practice) return;
   const index = targets.findIndex((target) => target.data === beat || target.tick === beat.absolutePlaybackStart);
   if (index < 0) return;
+  if(index!==practice.index)waitSeeked=true;
   practice.seek(index);
   renderStatus();
   placeCursor(false);
 });
 
 function selectTrack(index: number, render: boolean): void {
+  loopRange.set({});streak.set(0);performanceResult.set(null);
   exerciseDone.set(false);
   if (!score) return;
   stopAuto();
@@ -594,6 +610,7 @@ function selectTrack(index: number, render: boolean): void {
   fretboard = fretboardFor(track.staves[0]);
   targets = targetsFor(score, index);
   listener?.setFretboard(fretboard);
+  waitSeeked=false;
   practice = new WaitModePractice<Beat>(matcher, targets);
   buildTempo();
   if(editor.map) updateRecording();
@@ -630,7 +647,7 @@ function buildTempo(): void {
     $('syncWarning').textContent = outside ? outside+tr(' Switch to MIDI for the full track.') : '';
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
   }
-  tempo = new TempoModePractice<Beat>(matcher, played, {allowChangeNoise: !!map});
+  tempo = new TempoModePractice<Beat>(matcher, played, {allowChangeNoise: !!map,onTime:scalePage||mode==='rank' ? .09 : prefs.window/1000});
   if (map && editor.audio.currentTime > 0) tempo.seek(editor.audio.currentTime);
   selectRanking();
   renderStatus();
@@ -795,6 +812,12 @@ function showDiagram(){
 function showNext(target: ScoreTarget | null | undefined, finished = false): void {
   const next = target ? short(target) : finished ? tr('Complete') : '–';
   if (shownTarget === (target??undefined) && shownName===next) return;
+  const sequence=mode==='wait'?targets:played;
+  let after:ScoreTarget|undefined;
+  if(target)for(let i=sequence.indexOf(target)+1;i<sequence.length;i++){
+    if(sequence[i].notes.length){after=sequence[i];break;}
+  }
+  nextName.set(after?short(after):'');
   shownName=next;
   shownTarget = target ?? undefined;
   const pos=target?.positions?.length===1 ? target.positions[0] : undefined;
@@ -814,7 +837,33 @@ function showNext(target: ScoreTarget | null | undefined, finished = false): voi
 
 }
 
+function logPractice(kind:'hit'|'miss'|'finish'|'perfect',hits=0,errors=0,partial=false){
+  if(kind==='hit')streak.update(s=>s+1);
+  if(kind==='miss')streak.set(0);
+  const completed=kind==='finish'||kind==='perfect';
+  if(completed){
+    const title=partial?ui('Section complete','Abschnitt beendet'):kind==='perfect'?'':ui('Round complete','Runde beendet');
+    performanceResult.set({title,hits,errors,detail:mode==='rank'?ranking.message:scalePage?get(roundLabel):get(scoreName)});
+    if(partial){stopTracking();return;}
+  }
+  if(!listener||bus||measuring||demoRound||(!hits&&completed))return;
+  const entry=library?.entry;
+  const href=entry?'practice.html?song='+encodeURIComponent(entry.key):scalePage?scaleLink:undefined;
+  logActivity(scalePage?$('exerciseName').innerText:get(scoreName),kind,href);
+  if(entry){
+    const value=songStats(entry.key);
+    const status=get(progress);
+    const goal=status.total||1;
+    const done=completed?goal:mode==='wait'?status.done+Number(kind==='hit'):status.done+1;
+    updateSong(entry.key,{last:Date.now(),progress:Math.min(100,Math.round(done*100/goal)),
+      accuracy:completed?Math.round(hits*100/Math.max(1,hits+errors)):value.accuracy,
+      best:Math.max(value.best,mode==='rank'&&completed?ranking.latest?.points??0:0)});
+  }
+}
 function handleWait(event: PracticeEvent<Beat>): void {
+  if(event.type==='hit'||event.type==='miss')logPractice(event.type);
+  else logPractice(event.misses?'finish':'perfect',event.hits,event.misses,waitSeeked);
+  if(scalePage && event.type==='hit')recordScaleStart();
   if (event.type === 'hit') {
     setVerdict(`${tr("Correct: ")}${short(event.target as ScoreTarget)}${event.attempts > 1 ? tr(' (attempt {number})').replace('{number}',String(event.attempts)) : ''}`, 'hit');
     flash('hit');
@@ -837,6 +886,8 @@ function wrongText(target: ScoreTarget, heard: number[], missing: number[]): str
 }
 
 function handleTempo(event: TempoEvent<Beat>): void {
+  if(event.type==='hit'||event.type==='wrong'||event.type==='extra')logPractice(event.type==='hit'?'hit':'miss');
+  if(event.type==='missed')streak.set(0);
   const ms = (seconds: number) => `${seconds >= 0 ? '+' : '−'}${Math.abs(Math.round(seconds * 1000))} ms`;
   if (event.type === 'hit') {
     marks.set(event.index,{result:event.timing,offset:event.offset});
@@ -854,7 +905,10 @@ function handleTempo(event: TempoEvent<Beat>): void {
   } else {
     const { onTime, early, late, wrong, missed } = event.stats;
     const total = onTime + early + late + wrong + missed;
-    if (mode === 'rank') ranking.finish(event.stats, played.filter(t => t.notes.length).length);
+    const expected=played.filter(t=>t.notes.length).length;
+    if(mode==='rank')ranking.finish(event.stats,expected);
+    const errors=wrong+missed+event.stats.extra;
+    if(total&&!get(loopRange).b)logPractice(errors+early+late?'finish':'perfect',onTime+early+late,errors,total!==expected);
     setVerdict(`${tr("Finished: ")}${onTime + early + late}${tr(" of ")}${total}${tr(" correct, including ")}${onTime}${tr(" on time.")}`, 'hit');
   }
   renderStatus();
@@ -871,6 +925,12 @@ function flash(kind: 'hit' | 'miss'): void {
 function renderLive(): void {
   requestAnimationFrame(renderLive);
   if (editor.map && playing) updateRecording();
+  if(playing&&!scalePage&&mode==='tempo'){
+    const {a,b}=get(loopRange);
+    if(a!==undefined&&b!==undefined&&playhead()>=b-.025&&performance.now()-lastLoopJump>320){
+      lastLoopJump=performance.now();jumpTo(a);
+    }
+  }
   if (flashUntil && performance.now() > flashUntil) {
     $('cursor').classList.remove('hit', 'miss');
     flashUntil = 0;
@@ -904,7 +964,7 @@ function songNow(): number | null {
 }
 
 
-const adaptive = $<HTMLInputElement>('adaptive');
+const adaptive = new URLSearchParams(location.search).get('adaptive')!=='off';
 let exercise = '';
 let attemptBpm = 0;
 
@@ -918,7 +978,7 @@ function showBest(bpm=0) {
 }
 let round = { bpm: startBpm(), clean: 0, done: false };
 let repeatTimer: number | undefined;
-const training = () => scalePage && adaptive.checked && mode === 'tempo';
+const training = () => scalePage && adaptive && mode === 'tempo';
 
 function cancelRound() {
   clearTimeout(repeatTimer);
@@ -952,7 +1012,12 @@ function finishRound() {
   if (!expected) return;
   if (bpm && !bus && perfectScale(expected,tempo.stats)) showBest(bpm);
   if (!training() || demoRound) return;
+  const previousBpm=round.bpm;
   round = nextScaleRound(round.bpm, round.clean, expected, tempo.stats, goalBpm(), stepBpm());
+  if(round.bpm>previousBpm){
+    boosted.set(round.bpm);
+    setTimeout(()=>boosted.set(0),1600);
+  }
   showRound();
   if (round.done) return;
   loopPending.set(true);
@@ -975,7 +1040,7 @@ function repeatExercise(){
 
 function advance(){
   restart();
-  if(!scalePage)return $('openLibrary').click();
+  if(!scalePage)return location.assign('songs.html');
   get(nextRoot)();
 }
 
@@ -983,7 +1048,7 @@ api.playerStateChanged.on((event) => {
   if (editor.map) return;
   setPlaying(event.state === alphaTab.synth.PlayerState.Playing);
   clock.reset();
-  if (playing && !listener) setMessage(tr('Start the microphone or test signal for scoring.'));
+  if (playing && scalePage) recordScaleStart();
   if (!playing) stopAuto();
 });
 
@@ -1038,7 +1103,11 @@ function setMode(next: Mode): void {
   if (editor.map && (next === 'wait' || mode === 'wait')) stopPlayback();
   if (next === "rank") editor.cancelAnalysis();
   if (training() || (scalePage && next === 'tempo')) stopPlayback();
+  const previous=mode;
   mode = next;
+  if(mode!=='tempo')loopRange.set({});
+  if(previous!==next){streak.set(0);performanceResult.set(null);stopTracking();}
+  if(previous!==next&&score&&!scalePage&&prefs.window!==90)buildTempo();
   resetTrainer();
   $<HTMLSelectElement>('mode').value = next;
   listenDisabled.set(next==='wait');
@@ -1060,7 +1129,7 @@ async function start(useSynth: boolean): Promise<void> {
   if (listener || useSynth) stop();
   setMessage('');
   try {
-    const options: ListenerOptions = { fretboard };
+    const options: ListenerOptions = { fretboard,deviceId:prefs.device };
     if (useSynth) {
       context = new AudioContext({ latencyHint: 'interactive' });
       bus = context.createGain();
@@ -1071,13 +1140,14 @@ async function start(useSynth: boolean): Promise<void> {
     created.on('frame', onFrame);
     created.on('error', (error) => setMessage(error.message));
     if(useSynth) await created.start();
-    else if(!await openMic(created,$<HTMLButtonElement>('mic'))) return;
+    else {
+      if(!await openMic(created))return;
+      watchMic(created,stop);
+    }
     created.setFretboard(fretboard);
-    $('mic').setAttribute('aria-pressed',String(!useSynth));
     listener = created;
     resetRanking();
     clock.reset();
-    $('mic').textContent = useSynth ? tr('Start microphone') : tr('Stop microphone');
     testSignal.set(useSynth);
   } catch (error) {
     if (useSynth) stop();
@@ -1099,6 +1169,7 @@ function onFrame(frame: Frame): void {
     return;
   }
   if (mode === 'wait') {
+    if(document.querySelector('dialog[open]'))return;
     if (practice) for (const event of practice.process(frame)) handleWait(event);
     return;
   }
@@ -1126,7 +1197,6 @@ function stop(): void {
   resetStrum();
   cancelCount?.();
   cancelMicStart();
-  $('mic').setAttribute('aria-pressed','false');
   attemptBpm = 0;
   if (training()) { stopPlayback(); resetTrainer(); }
   if (mode === 'rank') {
@@ -1144,7 +1214,6 @@ function stop(): void {
   latest = null;
   clearVoices();
   clock.reset();
-  $('mic').textContent = tr('Start microphone');
   testSignal.set(false);
 }
 
@@ -1364,6 +1433,7 @@ function changeTrack(index:number){
 }
 
 function restart(){
+  streak.set(0);performanceResult.set(null);stopTracking();
   exerciseDone.set(false);
   cancelRound();
   stopAuto();
@@ -1374,6 +1444,7 @@ function restart(){
     marks.clear();
     drawMarks();
   } else {
+    waitSeeked=false;
     practice?.reset();
   }
   setVerdict('', '');
@@ -1407,6 +1478,7 @@ function play(){
     }
   }
   if (!playing && atStart()) {
+    streak.set(0);performanceResult.set(null);
     demoRound = false;
     attemptBpm = scalePage && listener && !bus && !measuring
       ? Math.round(startBpm() * clock.speed * 100) / 100 : 0;
@@ -1432,18 +1504,40 @@ function changeSpeed(speed:number){
   clock.reset();
 }
 
+let lastLoopJump=0;
+function playhead(){return editor.map?editor.audio.currentTime:api.timePosition/1000;}
+function jumpTo(time:number){
+  if(editor.map)seekRecording(time);
+  else api.timePosition=time*1000;
+}
+function markLoop(end:'a'|'b'){
+  if(mode!=='tempo')return;
+  const time=Math.max(0,playhead()),a=get(loopRange).a??0;
+  if(end==='a')loopRange.set({a:time});
+  else if(time>=a+.5){
+    loopRange.set({a,b:time});jumpTo(a);
+  }else return setMessage(ui('Set B at least half a second after A.','Setze B mindestens eine halbe Sekunde nach A.'));
+  setMessage('');
+}
+function reviewMistake(){
+  const miss=[...marks].find(([,mark])=>mark.result!=='onTime');
+  const at=miss&&played[miss[0]]?.time;
+  if(at===undefined)return setMessage(ui('No mistakes recorded yet.','Noch keine Fehler erkannt.'));
+  const a=Math.max(0,at-2);
+  loopRange.set({a,b:Math.min(at+2,editor.map?.duration??(played.at(-1)?.time??at)+.5)});
+  jumpTo(a);setMessage('');
+}
 export const controls={
+  markLoop,reviewMistake,
   markers:editor.markers,
   loadFile,selectAudio,loadExample,changeTrack,loadVideo,showDiagram,play,restart,
   repeatExercise,advance,changeSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
-  toggleSync:()=>editor.toggleSync(),
   saveLead:(value:number)=>editor.saveLead(value),
   detach:()=>editor.close(),
   changeMode:(value:string)=>setMode(value as Mode),
   microphone:()=>listener && !bus?stop():void start(false),
   synth:()=>bus?stop():void start(true),
   stopRound(){cancelRound();showExerciseEnd();},
-  adaptive(){stopPlayback();resetTrainer();},
   metronome(enabled:boolean){api.metronomeVolume=enabled?1:0;},
   countIn(enabled:boolean){api.countInVolume=enabled?1:0;}
 };
@@ -1460,8 +1554,11 @@ function pauseForMenu() {
 }
 
 pauseMenu.set(pauseForMenu);
+pauseGame.set(pauseForMenu);
+let scaleLink:string|undefined;
 if (scalePage) {
   mountScales(selection => {
+    scaleLink=selection.link;
     startFromGrid = selection.fromGrid;
     resetTrainer();
     setMessage('');
@@ -1473,9 +1570,8 @@ if (scalePage) {
     api.tex(selection.tex);
   });
 } else {
-  for(const id of ['file','newGP']) $<HTMLInputElement>(id).accept=scoreExtensions;
-  library = new SongLibrary(openScore);
-  songs.set(library);
+  $<HTMLInputElement>('file').accept=scoreExtensions;
+  library = new SongLibrary();
   mountDrop(async (file,audio)=>{
     if(file) {
       pauseForMenu();
@@ -1484,11 +1580,26 @@ if (scalePage) {
       await selectAudio(audio);
     }
   });
-  loadExample();
-
+  const key=new URLSearchParams(location.search).get('song');
+  if(!key)loadExample();
+  else {
+    try{
+      const song=(await listSongs()).find(item=>item.key===key);
+      if(!song)throw Error('Missing library entry');
+      const [file,audio]=await readSong(song);
+      await openScore(file,song,audio);
+    }catch{
+      setMessage(tr('Could not open song. Select the original files again.'));
+    }
+  }
 }
 renderLive();
 autoMic(()=>void start(false),stop);
+if(location.search==='?calibrate'){
+  const ready=tuningOffer.subscribe(open=>{
+    if(!open)queueMicrotask(()=>{ready();($('settings') as HTMLDialogElement).showModal();});
+  });
+}
 
 // For poking around in the console.
 Object.assign(window, {

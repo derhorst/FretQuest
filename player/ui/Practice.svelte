@@ -1,11 +1,14 @@
 <script lang="ts">
+  import PlayTools from './PlayTools.svelte';
+  import {ui} from '../src/profile.ts';
+  import {tr} from '../src/i18n.ts';
+  const scales=new URLSearchParams(location.search).has('scales');
   import {actions,loopPending,bestTempo,roundLabel,autoLabel,testSignal} from '../src/practice-state.ts';
   import {pauseMenu,startup} from '../src/practice-state.ts';
   import PlayerGrip from './PlayerGrip.svelte';
   import PlayerSettings from './PlayerSettings.svelte';
   import ScaleOptions from './ScaleOptions.svelte';
   import PersonalBests from './PersonalBests.svelte';
-  import SongLibrary from './SongLibrary.svelte';
   import SongSources from './SongSources.svelte';
   import PlayerTransport from './PlayerTransport.svelte';
   import Leaderboard from './Leaderboard.svelte';
@@ -14,7 +17,6 @@
   import PlayerSync from './PlayerSync.svelte';
   import ScoreView from './ScoreView.svelte';
 
-  let library:SongLibrary;
   let options=$state<ScaleOptions>();
   function show(id:string){
     $pauseMenu();
@@ -23,23 +25,23 @@
 </script>
 
 <PlayerGrip />
-<SongLibrary bind:this={library}/>
 <PersonalBests />
 <PlayerSettings />
 <ScaleOptions bind:this={options} />
 <nav class="gameNav" aria-label="Player navigation">
   <div class="inner">
-    <a class="home" href="./"><span aria-hidden="true">←</span> Main menu</a>
-    <button class="songOnly" id="openLibrary" onclick={()=>library.open()}>My songs</button>
+    {#if scales}<a class="home" href="scales.html">← {tr('Scales')}</a>{:else}<PlayTools/>{/if}
+
     <div class="scalesOnly"><button id="openRecords" onclick={()=>options?.showRecords()} aria-label="Personal bests">Best tempo<span> overview</span></button></div>
-    <button data-dialog="settings" onclick={()=>show('settings')} aria-haspopup="dialog" aria-label="Settings">⚙<span> Settings</span></button>
+    {#if scales}<button class="globalGear" onclick={()=>document.querySelector<HTMLButtonElement>('.shell .gear')?.click()} aria-label={tr('Settings')}>⚙</button>{/if}
+    <button data-dialog="settings"  onclick={()=>show('settings')} aria-haspopup="dialog" aria-label={ui("Playback settings","Wiedergabeeinstellungen")}>☷<span> {ui("Audio","Audio")}</span></button>
   </div>
 </nav>
 <div id="startup" role="status">{$startup}</div>
 <header>
   <div class="inner">
     <div class="scalesOnly exerciseLine">
-      <button data-dialog="exercise" onclick={()=>show('exercise')} aria-haspopup="dialog"><strong id="exerciseName">{options?.label()}</strong> <span>Change ▾</span></button>
+      <button onclick={()=>options?.customize()}><strong id="exerciseName">{options?.label()}</strong> <span>Change →</span></button>
       <strong id="scaleBest" role="status">{$bestTempo}</strong>
     <div id="trainer">
       <strong id="roundStatus" role="status">{$roundLabel}</strong>

@@ -10,6 +10,9 @@ function copy(path){
   cpSync(path,out+'/'+path,{recursive:true,filter:name=>!name.endsWith('.map')});
 }
 for(const name of ['dist','player/dist','player/theme.css','player/index.html']) copy(name);
+copy('player/songs.html');
+copy('player/scales.html');
+copy('player/ear.html');
 for(const page of ['chords','frets','practice','learn']){
   copy('player/'+page+'.html');
   copy('player/'+page+'.css');

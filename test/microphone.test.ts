@@ -44,3 +44,47 @@ test('activation click resumes the existing request and subsequent clicks can st
   button.dispatchEvent(new Event('click'));
   assert.equal(clicks,1);
 });
+
+test('permission and device failures give distinct prompts and retry clears the prompt',async t=>{
+  const {get}=await import('svelte/store');
+  const {micState}=await import('../player/src/microphone.ts');
+  t.after(replace(globalThis,'window',new EventTarget()));
+  t.after(cancelMicStart);
+  const button=new EventTarget() as HTMLButtonElement;
+  for(const [name,state] of Object.entries({
+    NotAllowedError:'blocked',NotFoundError:'missing',NotReadableError:'busy',
+    OverconstrainedError:'device',Error:'unavailable'
+  })){
+    const input={audioContext:null,start:async()=>{throw new DOMException('test',name);},stop(){}};
+    assert.equal(await openMic(input,button),false);
+    assert.equal(get(micState),state);
+  }
+  assert.equal(await openMic({audioContext:null,start:async()=>{},stop(){}},button),true);
+  assert.equal(get(micState),'on');
+  cancelMicStart();
+  assert.equal(get(micState),'off');
+});
+
+test('a disconnected input stops scoring and requests a new device',async t=>{
+  const {get}=await import('svelte/store');
+  const {micState,watchMic}=await import('../player/src/microphone.ts');
+  const input=new GuitarListener();
+  const track=Object.assign(new EventTarget(),{stop(){}});
+  class Suspended extends EventTarget {
+    state='suspended';
+    resume(){return Promise.resolve();}
+    close(){this.state='closed';}
+    createMediaStreamSource(){return {};}
+  }
+  t.after(replace(globalThis,'AudioContext',Suspended));
+  t.after(replace(navigator,'mediaDevices',{getUserMedia:async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]})}));
+  t.after(cancelMicStart);
+  let stopped=false;
+  watchMic(input,()=>{stopped=true;});
+  const opening=input.start();
+  await Promise.resolve();
+  track.dispatchEvent(new Event('ended'));
+  await assert.rejects(opening);
+  assert.equal(stopped,true);
+  assert.equal(get(micState),'missing');
+});

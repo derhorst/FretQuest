@@ -1,10 +1,12 @@
 <script lang="ts">
   import {tr} from '../src/i18n.ts';
+  import {nextName,streak,boosted} from '../src/practice-state.ts';
   import {actions,upcoming,progress,verdict,heardNote,level} from '../src/practice-state.ts';
 </script>
+{#if $boosted}{#key $boosted}<div class="boostToast">↑ {$boosted} BPM</div>{/key}{/if}
 <div class="status">
   <div class="target">
-    <h2>Coming up</h2>
+    <h2>{tr("Play now")} {#if $streak>1}🔥 {$streak}{/if}</h2>
     <button id="gripButton" onclick={()=> $actions?.showDiagram()} aria-haspopup="dialog" aria-label={tr("Show chord diagram · ")+$upcoming.name} title="Show chord diagram" disabled={!$upcoming.grip}>
       <svg width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="currentColor" aria-hidden="true">
         <path d="M2 3H18M2 10H18M2 17H18M2 3V20M7 3V20M13 3V20M18 3V20"/>
@@ -15,6 +17,10 @@
     <div id="nextString">{$upcoming.detail}</div>
   </div>
   <div>
+    <h2>{tr('Up next')}</h2>
+    <div class="big">{$nextName||'–'}</div>
+  </div>
+  <div class="heardCard">
     <h2>Heard</h2>
     <div id="heard" class={["big",{idle:!$heardNote}]}>{$heardNote || "–"}</div>
     <div class="bar"><div id="level" style:width={$level+"%"}></div></div>

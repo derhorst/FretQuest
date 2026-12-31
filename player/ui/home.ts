@@ -1,3 +1,5 @@
+import {mountShell} from './shell.ts';
+mountShell();
 import {mount} from 'svelte';
 import {language} from '../src/i18n.ts';
 import Home from './Home.svelte';

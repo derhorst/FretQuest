@@ -2,7 +2,8 @@
   import {tr} from '../src/i18n.ts';
   import {gridSelection,gridData} from '../src/scale-grid.ts';
   import {roots} from '../src/scales.ts';
-  let exact=$derived(!!$gridSelection?.current.segment);
+  let filter=$derived($gridSelection?.current.name??'Major');
+  let exact=$derived(!!($gridSelection?.current.segment || $gridSelection?.current.box));
   let grid=$derived.by(()=>{
     if(!$gridSelection)return;
     try{return gridData($gridSelection.current,exact);}catch{return;}
@@ -16,6 +17,17 @@
   <p id="recordsHint" class="sub">{grid?.hint??''}</p>
   <div id="matrix">
     {#if grid}
+      <div class="bestList">
+        <select aria-label={tr('Scale')} bind:value={filter}>
+          {#each grid.rows as row}<option value={row.name}>{tr(row.name)}</option>{/each}
+        </select>
+        {#each grid.rows.filter(r=>r.name===filter) as row}
+          {#each row.cells as cell,i}
+            {#if cell}<button onclick={()=>$gridSelection.start(i,row.name,cell.variant)}>{roots[i]} · {cell.value}{cell.record?' BPM':''}</button>
+            {:else}<span>{roots[i]} · {tr('N/A')}</span>{/if}
+          {/each}
+        {/each}
+      </div>
       <table>
         <thead><tr><th scope="col">{tr('Scale')}</th>{#each roots as root}<th scope="col">{root}</th>{/each}</tr></thead>
         <tbody>
@@ -41,3 +53,12 @@
   </div>
   <a class="home" href="./"><span aria-hidden="true">←</span> Main menu</a>
 </dialog>
+<style>
+  .bestList{display:none}
+  @media(max-width:700px){
+    #matrix table{display:none}
+    #matrix .bestList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:4px}
+    #matrix .bestList select{grid-column:1/-1}
+    #matrix .bestList button{width:auto;min-width:0;height:44px;font-size:14px}
+  }
+</style>

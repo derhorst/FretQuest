@@ -1,6 +1,8 @@
-import {hasVideo,reviewCount,repeatConflict,structureNotice,canUnpin,waveZoom,
+import {get} from 'svelte/store';
+import {playerView} from './practice-state.ts';
+import {reviewCount,repeatConflict,structureNotice,canUnpin,waveZoom,
   matchMessage,matchOptions} from './recording-controls.ts';
-import {recordingInfo,recordingTime,recordingStatus,detectedMeter,hasLocalRecording,syncVisible,cursorLead} from './recording-controls.ts';
+import {recordingInfo,recordingTime,recordingStatus,detectedMeter,cursorLead} from './recording-controls.ts';
 import {waveWidth,zoomScroll} from './wave-zoom.ts';
 import {tr} from './i18n.ts';
 import {fileId} from './file-id.ts';
@@ -426,7 +428,9 @@ export class Editor {
         catch { /* Older recordings can still be identified by their hash. */ }
       }
       this.repeats.update(this.map,events);
-      this.showSync(!restored);
+      // Open the editor for a new pairing. Restored pairs respect the chosen view.
+      if(!restored && get(playerView)!=='edit')playerView.set('edit');
+      else this.refreshSync();
       this.showSelected();
       this.changed();
       const profile:Profile={version:1,scoreId,recordingId:id,duration,
@@ -511,7 +515,7 @@ export class Editor {
     this.map = null;
     this.samples = new Float32Array(0);
     recordingInfo.set('');
-    this.showSync(false);
+    this.refreshSync();
     document.body.classList.remove('recording');
     if (hadAudio) this.changed();
   }
@@ -556,7 +560,7 @@ export class Editor {
     recordingStatus.set(text + ' · ' + auto.length + tr(' automatic · ') + (anchors.length-auto.length) + tr(' pinned'));
   }
   get canEditScore(){
-    return !!this.map && !this.original && !this.preparing && document.body.dataset.mode==='tempo';
+    return !!this.map && !this.original && !this.preparing && get(playerView)==='edit' && document.body.dataset.mode==='tempo';
   }
 
   selectScoreBar(index:number, jump=false){
@@ -580,14 +584,10 @@ export class Editor {
     try { localStorage.setItem(this.leadKey,String(value)); } catch { /* session only */ }
   }
 
-  toggleSync(){ this.showSync(!!el('syncPanel').hidden); }
-
-  private showSync(open:boolean){
+  refreshSync(){
+    const open=!!this.map && get(playerView)==='edit';
     el('syncPanel').hidden=!open;
-    syncVisible.set(open);
-    hasLocalRecording.set(!!this.map && !this.video);
     detectedMeter.set(this.map?.meter);
-    hasVideo.set(!!this.map && !!this.video);
     document.body.classList.toggle('compactVideo',!!this.video && !open);
     if(open && this.map){
       this.resize();

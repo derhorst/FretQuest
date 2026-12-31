@@ -76,3 +76,22 @@ test('record matrix recovers the fastest full variant and keeps fragment records
   assert.equal(bestVariant(storage,1,'Major').bpm,0);
   assert.equal(bestVariant(storage,0,'Dorisch').bpm,0);
 });
+
+import {scalePattern,boxesFor,rootTrip} from '../player/src/scales.ts';
+test('All movable patterns cover six strings and resolve to the tonic at the same fret',()=>{
+  for(const name of ['Major','Minor pentatonic'])for(let root=0;root<12;root++)for(const box of boxesFor(name)){
+    const steps=scalePattern(root,name,1,box);
+    assert.equal(new Set(steps.map(s=>s[0])).size,6);
+    if(name==='Minor pentatonic')assert.equal(steps.length,12);
+    const midi=steps.map(s=>[0,64,59,55,50,45,40][+s[0]]+Number(s.slice(1)));
+    const full=Array.from({length:midi.at(-1)!-midi[0]+1},(_,i)=>midi[0]+i);
+    assert.deepEqual(midi,full.filter(n=>scales.get(name)!.includes((n-root)%12)),name+' '+root+' '+box);
+    const run=rootTrip(steps,root);
+    assert.equal(run[0],run.at(-1));
+    assert.equal(midi[steps.indexOf(run[0])]%12,root);
+    const score=importer.ScoreLoader.loadAlphaTex(scaleTex(root,name,1,'both',60,undefined,box),new Settings());
+    const beats=score.tracks[0].staves[0].bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest);
+    assert.deepEqual(beats.map(b=>String(7-b.notes[0].string)+b.notes[0].fret),run);
+    assert.notEqual(scaleId(root,name,1,'both',undefined,box),scaleId(root,name,1,'both'));
+  }
+});

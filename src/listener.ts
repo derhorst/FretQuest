@@ -28,6 +28,8 @@ export interface ListenerEvents {
   noteend: TrackedNote;
   /** The held chord changed; null when it stopped. */
   chord: DetectedChord | null;
+  /** The active microphone was disconnected or access was revoked. */
+  inputEnded: void;
   error: Error;
 }
 
@@ -224,6 +226,13 @@ export class GuitarListener {
           throw new Error('Microphone start cancelled');
         }
         this.stream = stream;
+        for (const track of stream.getAudioTracks()) {
+          track.addEventListener('ended', () => {
+            if (this.stream !== stream) return;
+            this.stop();
+            this.emit('inputEnded', undefined);
+          }, { once: true });
+        }
         this.source = context.createMediaStreamSource(stream);
       }
 

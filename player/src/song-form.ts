@@ -1,7 +1,8 @@
 import {tr} from './i18n.ts';
 import {importSong} from './import-score.ts';
 import { fileId } from './file-id.ts';
-import { listTracks } from './score.ts';
+import {songDetails} from './song-stats.ts';
+import { listTracks,targetsFor,fretboardFor } from './score.ts';
 import { videoId } from './youtube.ts';
 import { readSong, songKey, type Song } from './song-store.ts';
 import { suggest, type Info } from './song-meta.ts';
@@ -20,7 +21,9 @@ export async function inspectSong(file:File|undefined,recording:File|undefined,p
   const score=bytes && await importSong(new Uint8Array(bytes),undefined,file?.name);
   const track=score && listTracks(score).find(t=>t.playable);
   const scoreId=bytes && await fileId(bytes);
-  const parsed=file && scoreId && track?{file,scoreId,track:track.index,trackName:track.name}:undefined;
+  const board=score&&track?fretboardFor(score.tracks[track.index].staves[0]):undefined;
+  const parsed=file && scoreId && track && score && board?{file,scoreId,track:track.index,trackName:track.name,
+    details:songDetails(board.tuning,board.uniformCapo??0,targetsFor(score,track.index).filter(t=>t.notes.length).length,score.masterBars.length,score.tempo)}:undefined;
   const info=suggest(score??{},tags,pasted?'':file?.name??'',recording?.name??'');
   if(!info.title && track)info.title=tr('Tablature');
   const message=file && !track?tr('No playable guitar track found.'):score && pasted?

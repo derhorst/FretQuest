@@ -1,5 +1,10 @@
 <script lang="ts">
-  import {actions,exerciseDone,playLabel,playDisabled} from '../src/practice-state.ts';
+  import MicButton from './MicButton.svelte';
+  import MicPrompt from './MicPrompt.svelte';
+  import Result from './Result.svelte';
+  import {loopRange,performanceResult,playerView} from '../src/practice-state.ts';
+  import {ui} from '../src/profile.ts';
+  import {actions,exerciseDone,playLabel,playDisabled,testSignal} from '../src/practice-state.ts';
   import {tr} from '../src/i18n.ts';
   const scales=new URLSearchParams(location.search).has('scales');
 </script>
@@ -9,10 +14,21 @@
     <label id="speedLabel">Tempo<select id="speed" onchange={e=>$actions?.changeSpeed(Number(e.currentTarget.value))}><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.75">75 %</option><option value="0.85">85 %</option><option value="1" selected>100 %</option></select></label>
     <button id="play" class="primary" disabled={$playDisabled} onclick={()=> $actions?.play()}>{$playLabel||tr("Loading sounds…")}</button>
   </div>
-  <button id="mic" onclick={()=> $actions?.microphone()} class="primary">Start microphone</button>
+  <MicButton toggle={()=> $actions?.microphone()} disabled={!$actions}/>
   <button id="restart" onclick={()=> $actions?.restart()}>Restart</button>
 </div>
-<div class="finishButtons" hidden={!$exerciseDone} id="exerciseEnd">
+ {#if $actions&&!$testSignal&&!$exerciseDone&&$playerView!=='edit'}<MicPrompt/>{/if}
+ {#if !scales&&$playerView==='practice'}
+  <div class="loopTools">
+    <small>{ui('Mark A and B during playback to repeat a section.','Setze A und B beim Abspielen, um den Abschnitt zu wiederholen.')}</small>
+    <button onclick={()=> $actions.markLoop('a')}>A · {$loopRange.a?.toFixed(1)??ui('Start','Start')}</button>
+    <button onclick={()=> $actions.markLoop('b')}>B · {$loopRange.b?.toFixed(1)??ui('End','Ende')}</button>
+    <button disabled={$loopRange.a===undefined} onclick={()=> $loopRange={}}>{ui('Clear loop','Schleife löschen')}</button>
+    <button onclick={()=> $actions.reviewMistake()}>{ui('Review mistake','Fehler üben')}</button>
+  </div>
+ {/if}
+ {#if $exerciseDone&&$performanceResult}<Result {...$performanceResult}/>{/if}
+<div class="finishButtons"  hidden={!$exerciseDone} id="exerciseEnd">
   <button id="repeatExercise" onclick={()=> $actions.repeatExercise()}>Repeat</button><button id="advance" title={scales?tr("Next root note"):tr("My songs")} onclick={()=> $actions.advance()}>Next</button>
 </div>
 <details class="scalesOnly" id="patternPanel" open><summary>Show or hide scale pattern</summary><div id="scalePattern"></div></details>

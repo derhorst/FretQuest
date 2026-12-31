@@ -23,8 +23,8 @@ function assignFile(id:string,file:File){
   $<HTMLInputElement>(id).files=transfer.files;
 }
 
-export function mountDrop(open:(score?:File,audio?:File)=>Promise<void>){
-  const form=$<HTMLDialogElement>('songEditor'), library=$<HTMLDialogElement>('library');
+export function mountDrop(open?:(score?:File,audio?:File)=>Promise<void>){
+  const form=document.querySelector<HTMLDialogElement>('#songEditor');
   let highlight:HTMLElement|undefined;
   function reset(){
     highlight?.classList.remove('fileHover');
@@ -34,7 +34,7 @@ export function mountDrop(open:(score?:File,audio?:File)=>Promise<void>){
     if(!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     event.dataTransfer.dropEffect='copy';
-    highlight=form.open?form:library.open?library:document.body;
+    highlight=form?.open?form:document.body;
     highlight.dataset.dropLabel=tr('Drop your score and recording here, together or separately');
     highlight.classList.add('fileHover');
   });
@@ -44,12 +44,12 @@ export function mountDrop(open:(score?:File,audio?:File)=>Promise<void>){
     reset();
     if(!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
-    const status=form.open?$('songError'):library.open?$('dropError'):$('message');
+    const status=form?.open?$('songError'):form?$('dropError'):$('message');
     try {
-      if(document.querySelector('dialog[open]:not(#library):not(#songEditor)')) return;
+      if(document.querySelector('dialog[open]:not(#songEditor)')) return;
       const {score,audio}=splitFiles(event.dataTransfer.files);
       status.textContent='';
-      if(!library.open && !form.open) return await open(score,audio);
+      if(!form) return await open?.(score,audio);
       if(!form.open) $('addSong').click();
       if($('songFiles').hidden) throw Error(tr('To import, please select “Add song”.'));
       if(score) assignFile('newGP',score);

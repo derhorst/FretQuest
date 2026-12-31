@@ -1,25 +1,32 @@
 <script lang="ts">
   import {tr} from '../src/i18n.ts';
-  import {pauseMenu,songs,startup} from '../src/practice-state.ts';
+  import {ui,forgetActivity} from '../src/profile.ts';
+  import {songStats,updateSong,synced} from '../src/song-stats.ts';
+  import {initRecords} from '../src/shared.ts';
+  import {onMount} from 'svelte';
   import {displaySong} from '../src/song-meta.ts';
-  import {listSongs,readSong,removeSong,type Song} from '../src/song-store.ts';
+  import {listSongs,removeSong,type Song} from '../src/song-store.ts';
   import SongForm from './SongForm.svelte';
-  let dialog:HTMLDialogElement;
+
   let form:SongForm;
   let rows=$state.raw<Song[]>([]);
-  let message=$state(''),busy=$state('');
+  let message=$state(tr('Loading library…'));
   let revision=0;
 
-  export function open(){
-    $pauseMenu();
-    dialog.showModal();
-    if($songs)void refresh();
+  let query=$state(''),sort=$state('last'),favorites=$state(false),tuning=$state(''),capo=$state('');
+  const tunings=$derived([...new Set(rows.map(s=>s.details?.tuning).filter(Boolean))]);
+  const capos=$derived([...new Set(rows.flatMap(s=>s.details?[s.details.capo]:[]))].sort((a,b)=>a-b));
+  const filtered=$derived(rows.map(song=>({song,...songStats(song.key),synced:synced(song)}))
+    .filter(r=>(!favorites||r.favorite)&&(!tuning||r.song.details?.tuning===tuning)&&
+      (!capo||String(r.song.details?.capo)===capo)&&
+      (displaySong(r.song)+' '+r.song.name).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+    .sort((a,b)=>sort==='title'?a.song.title.localeCompare(b.song.title):
+      sort==='best'?b.best-a.best:sort==='added'?b.song.updated-a.song.updated:b.last-a.last));
+  function favorite(song:Song,value:boolean){
+    updateSong(song.key,{favorite:value});rows=[...rows];
   }
-
-  $effect(()=>{
-    const library=$songs;
-    return library?.revision.subscribe(()=>{if(dialog.open)void refresh();});
-  });
+  onMount(()=>{void initRecords().then(refresh);});
+  const player=(song:Song)=>'practice.html?song='+encodeURIComponent(song.key);
 
   async function refresh(){
     const id=++revision;
@@ -31,22 +38,16 @@
     }catch{if(id===revision)message=tr('Library unavailable. Check storage and connection.');}
   }
 
-  async function load(song:Song,file?:File,audio?:File,editing=false){
-    if(editing){$songs.edited(song);return;}
-    busy=song.key;
-    try{
-      if(!file)[file,audio]=await readSong(song);
-      await $songs.load(file,song,audio);
-      dialog.close();
-    }catch{message=tr('Could not open song. Select the original files again.');}
-    finally{busy='';}
+  async function saved(song:Song,editing:boolean){
+    if(editing)await refresh();
+    else location.assign(player(song));
   }
 
   async function remove(song:Song){
     if(!confirm('„'+song.title+tr('” from “My songs”? Original files and markers will be kept.')))return;
     try{
       await removeSong(song);
-      $songs.removed(song);
+      forgetActivity(player(song));
       await refresh();
     }catch{message=tr('Removal failed.');}
   }
@@ -57,28 +58,74 @@
   }
 </script>
 
-<SongForm bind:this={form} done={load}/>
-<dialog bind:this={dialog} id="library" class="menu" aria-labelledby="libraryTitle">
-  <form method="dialog"><button>Close</button></form>
-  <h2 id="libraryTitle">My songs</h2>
-  <p class="sub">Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.</p>
-  <div id="songList">
-    {#if !$songs}{$startup || tr('Loading library…')}{:else}
-      {message}
-      {#each rows as song (song.key)}
-        <div>
-          <button disabled={!!busy} onclick={()=>load(song)}>
-            <strong>{displaySong(song)}</strong>
-            <span>{[song.name,song.trackName,source(song)].join(' · ')}</span>
-          </button>
-          <button disabled={!!busy} onclick={()=>form.open(song)}>{tr('Edit')}</button>
-          <button disabled={!!busy} onclick={()=>remove(song)}>{tr('Remove')}</button>
-        </div>
-      {/each}
-    {/if}
+<svelte:window onpageshow={event=>{if(event.persisted)void refresh();}}/>
+<SongForm bind:this={form} done={saved}/>
+<main id="library">
+
+  <div class="heading">
+    <h1>My songs</h1>
+    <button class="primary" id="addSong" onclick={()=>form.open()}>+ Add song</button>
   </div>
-  <button id="addSong" disabled={!$songs||!!busy} onclick={()=>form.open()}>+ Add song</button>
-  <p class="dropHint">Drop your score and recording here, together or separately<br>ASCII Tabs · Chord Sheets · ChordPro · Guitar Pro · Rocksmith CDLC (open PSARC with XML) · MusicXML / MXL · MIDI · TablEdit · Capella XML · alphaTex</p>
+  <p class="sub">Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.</p>
+  {#if rows.length}
+  <div class="tools">
+    <input type="search" aria-label={ui('Search songs','Songs suchen')} placeholder={ui('Title or artist…','Titel oder Interpret…')} bind:value={query}/>
+    <button aria-pressed={favorites} onclick={()=>favorites=!favorites}>{favorites?'★':'☆'} {ui('Favorites','Favoriten')}</button>
+    <select aria-label={ui('Sort','Sortierung')} bind:value={sort}>
+      <option value="last">{tr('Recently played')}</option><option value="title">{tr('Title')}</option>
+      <option value="added">{ui('Updated','Geändert')}</option><option value="best">{ui('High score','Bestpunktzahl')}</option>
+    </select>
+    <select aria-label={tr('Tuning')} bind:value={tuning}><option value="">{tr('Tuning')}</option>{#each tunings as t}<option value={t}>{t}</option>{/each}</select>
+    <select aria-label="Capo" bind:value={capo}><option value="">Capo</option>{#each capos as n}<option value={String(n)}>Capo {n}</option>{/each}</select>
+  </div>
+  {/if}
+  <div id="songList">
+    <p role="status">{message}</p>
+    {#if rows.length&&!filtered.length}<p>{ui('No matching songs.','Keine passenden Songs.')} <button onclick={()=>{query=tuning=capo='';favorites=false}}>{tr('Reset')}</button></p>{/if}
+    {#each filtered as row (row.song.key)}
+      {let song=$derived(row.song)}
+      <div>
+        <button class="art" style:--hue={parseInt(song.scoreId.slice(0,3),16)%360} aria-label={ui('Favorite','Favorit')+' · '+song.title} aria-pressed={row.favorite} onclick={()=>favorite(song,!row.favorite)}>
+          {song.title.slice(0,1).toUpperCase()}<b>{row.favorite?'★':'☆'}</b>
+        </button>
+        <a href={player(song)}>
+          <strong>{displaySong(song)}</strong>
+          <span>{song.trackName} · {source(song)} {song.backing?' · '+(row.synced?ui('Synced','Synchronisiert'):ui('No saved sync','Ohne gespeicherte Sync')):''}</span>
+          {#if song.details}
+            <span>{song.details.tuning} · Capo {song.details.capo} · {ui('Est. difficulty','Geschätzte Schwierigkeit')} {song.details.difficulty}/3</span>
+          {/if}
+          {#if row.last}
+            <span>{ui('Progress','Fortschritt')} {row.progress}% · {ui('Accuracy','Trefferquote')} {row.accuracy}% · {tr('Record · ')}{row.best||'–'}</span>
+            <progress max="100" value={row.progress} aria-label={tr('Progress')}></progress>
+          {/if}
+        </a>
+        <button onclick={()=>form.open(song)}>{tr('Edit')}</button>
+        <button onclick={()=>remove(song)}>{tr('Remove')}</button>
+      </div>
+    {/each}
+  </div>
+  <p class="dropHint">Drop your score and recording here, together or separately</p>
   <span id="dropError" role="alert"></span>
-  <a class="home" href="./">← Main menu</a>
-</dialog>
+  <a href="practice.html">{tr('Load example')}</a>
+</main>
+
+<style>
+  main{max-width:980px;margin:0 auto;padding:24px 4vw}
+  .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+  .tools input{flex:1;min-width:145px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+  .tools button[aria-pressed=true],b{color:var(--gold)}
+  #songList button.art{position:relative;display:grid;place-items:center;min-height:0;width:78px;height:78px;border:0;border-radius:13px;font-size:30px;font-weight:800;background:repeating-radial-gradient(circle at 120% 104%,transparent 0 6px,#ffffff1f 7px 8px),linear-gradient(140deg,hsl(var(--hue) 50% 35%),#34265a)}
+  .art b{position:absolute;right:4px;bottom:2px;font-size:18px}
+  progress{width:min(300px,100%)}
+  .heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
+  h1{margin:0;font-size:clamp(26px,4vw,36px);letter-spacing:-.04em}
+  #songList{margin:26px 0}
+  #songList>div{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:10px 16px}
+  #songList a{flex:1;min-width:0;padding:10px 0;overflow-wrap:anywhere;color:var(--text);text-decoration:none}
+  #songList a:hover{color:var(--good)}
+  .dropHint{margin:24px 0;line-height:1.7}
+  @media(max-width:600px){
+    #songList>div{flex-wrap:wrap}
+    #songList a{flex-basis:calc(100% - 90px)} .tools select{max-width:100%}
+  }
+</style>

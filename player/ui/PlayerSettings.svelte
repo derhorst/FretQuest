@@ -1,13 +1,12 @@
 <script lang="ts">
   import {actions,testSignal} from '../src/practice-state.ts';
   import {tr} from '../src/i18n.ts';
-  import LanguagePicker from './LanguagePicker.svelte';
+  import {ui} from '../src/profile.ts';
   let settings:HTMLDialogElement;
 </script>
 <dialog bind:this={settings} id="settings" class="menu" aria-labelledby="settingsTitle">
   <form method="dialog"><button>Done</button></form>
-  <h2 id="settingsTitle">Settings</h2>
-  <LanguagePicker />
+  <h2 id="settingsTitle">{ui("Playback settings","Wiedergabeeinstellungen")}</h2>
   <fieldset><legend>Audio and timing</legend>
       <label class="check"><input id="countIn" onchange={e=>$actions?.countIn(e.currentTarget.checked)} type="checkbox" checked /> Count-in</label>
       <label class="check backing"><input id="metronome" onchange={e=>$actions?.metronome(e.currentTarget.checked)} type="checkbox" /> Metronome</label>

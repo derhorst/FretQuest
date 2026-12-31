@@ -282,7 +282,7 @@ body:not(.video) #guide {display:none}
 #guideSource {max-width:min(100%,480px)}
 #guide label {max-width:100%}
 #guidePreview {font-variant-numeric:tabular-nums}
-body.video #analyze, body:not(.video) #compactVideo {display:none}
+body.video #analyze {display:none}
 body.video .sheet {max-height:46vh;overflow-y:auto}
 body.compactVideo #syncPanel, body.compactVideo #audioInfo,
 body.compactVideo #videoBox .sub {display:none}
@@ -355,7 +355,6 @@ button:not(:disabled):hover,.file:hover,select:hover {border-color:var(--accent)
 button:disabled {opacity:.65}
 button.primary {background:var(--good);color:var(--bg);border-color:transparent;font-weight:750}
 button.primary:not(:disabled):hover {filter:brightness(1.12)}
-#mic {background:#7252df;color:white}
 #play {min-width:132px}
 #play::before {content:'▶';margin-right:8px;font-size:12px}
 body.playing #play::before {content:'Ⅱ'}
@@ -418,9 +417,7 @@ summary {cursor:pointer}
   .gameNav button[data-dialog] {font-size:20px;line-height:1;min-width:42px;min-height:42px}
 }
 #libraryStatus {color:var(--good);font-size:13px}
-#songList {max-height:55vh;overflow:auto}
 #songList>div {display:flex;align-items:center;gap:8px;margin:10px 0}
-#songList button:first-child {flex:1;min-width:0;text-align:left;overflow-wrap:anywhere}
 #songList span {display:block;color:var(--muted);font-size:13px;margin-top:4px}
 #songList button:last-child {color:var(--bad);font-size:12px}
 
@@ -533,8 +530,7 @@ summary {cursor:pointer}
 
 #recordingSummary {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
 #recordingSummary:has(#audioInfo:not(:empty)) {margin-bottom:10px}
-#toggleSync {font-size:14px;min-height:32px;padding:5px 12px}
-#toggleSync[hidden],#compactVideo[hidden],#syncPanel[hidden] {display:none}
+#syncPanel[hidden] {display:none}
 
 /* Keep the fretboard in view. Only the notation scrolls for long repeats. */
 body.scales {display:flex;flex-direction:column;height:100dvh}
@@ -600,7 +596,7 @@ body.scales .patternKey,body.scales .patternFingers {margin:5px auto;line-height
   body.scales .playLine :is(button,select){padding-inline:7px;font-size:12px}
   body.scales #restart {margin-left:0}
   body.scales .exerciseLine button span {display:none}
-  body.scales .exerciseLine button::after {content:' ▾'}
+  body.scales .exerciseLine button::after {content:' →'}
   body.scales .exerciseLine button {padding-inline:6px}
 }
 @media(max-height:760px) and (max-width:600px),(max-height:430px){
@@ -625,4 +621,79 @@ body.scales .patternKey,body.scales .patternFingers {margin:5px auto;line-height
   body.scales .status .bar {margin:2px 0}
   body.scales .status .breakdown {font-size:10px}
   body.scales .playLine {margin-top:3px;row-gap:3px}
+}
+
+/* The player keeps the score mounted while changing tool sets. */
+body:has(.gameNav){--nav-height:52px}
+body:not(.scales) .gameNav{top:var(--shell-height)}
+body:not(.scales) header{top:calc(var(--shell-height) + var(--nav-height))}
+.gameNav .inner{padding-block:5px;flex-wrap:nowrap;gap:6px}
+.gameNav button[aria-pressed=true]{background:#342954;color:#e3d6ff;border-color:#9679d1}
+.gameNav button.full{margin-left:auto;font-size:21px;padding:3px 11px}
+body[data-view]:not([data-view=edit]) :is(.sources,#youtubeForm,#barTools){display:none}
+body[data-view=play] :is(#speedLabel,#recordingSummary:not(:has(#audioInfo:not(:empty)))){display:none}
+body[data-view=edit] header{position:static}
+body:not([data-mode=tempo]) .loopTools{display:none}
+.loopTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body:not(.scales) header .inner{padding-block:7px}
+body:not(.scales) .playLine{margin-top:0}
+body:not(.scales) .status{grid-template-columns:1fr .85fr .9fr 2fr;gap:8px;margin-top:7px}
+body:not(.scales) .status>div{height:84px;min-height:0;padding:9px}
+body:not(.scales) .status .big{font-size:23px}
+body:not(.scales) .status .target{padding-right:30px}
+.status #nextString{font-size:12px}
+.status .bar{margin:4px 0}
+body.scales .heardCard{display:none}
+body.scales .gameNav .inner{justify-content:space-between}
+body.scales .gameNav{position:static}
+body.scales:has(.shell){padding-bottom:0}
+body.scales .shell,body.immersive .shell{display:none}
+body.immersive{--shell-height:0px;padding-bottom:0!important}
+body.immersive.hideTools.playing:not(:has(dialog[open])) :is(.gameNav,.playLine,.sources,.loopTools,.micPrompt){display:none}
+body.immersive.hideTools.playing header{top:0}
+.boostToast{position:fixed;top:38%;left:50%;transform:translateX(-50%);z-index:20;font-size:24px;color:var(--good);padding:16px 24px;border-radius:20px;background:#171529;box-shadow:0 6px 40px #0006;pointer-events:none;animation:boost 1.6s ease both}
+@keyframes boost{0%{opacity:0;transform:translate(-50%,20px)}20%,70%{opacity:1}100%{opacity:0;transform:translate(-50%,-40px)}}
+@media(max-width:850px){
+  body:not(.scales) .status{grid-template-columns:1fr .9fr 1.5fr;gap:5px}
+  body:not(.scales) .status>div:last-child{grid-column:auto}
+  body:not(.scales) .status>div{padding:6px;height:80px}
+  body:not(.scales) .status .heardCard{display:none}
+  body:not(.scales) .status .big{font-size:19px}
+  body:not(.scales) .status h2{font-size:10px;letter-spacing:0}
+  .status #progressText,.status #nextString,.status .verdict,.status .breakdown{font-size:11px}
+  body:not(.scales) .status .target{padding-right:6px}
+  #gripButton svg{width:12px}
+  #gripButton{padding-right:4px}
+  .gameNav .inner{min-height:0;gap:4px}
+  .gameNav button.viewTab{font-size:13px;padding:6px}
+  body:not(.scales) #mode{max-width:128px}
+  body:not(.scales) #play{min-width:76px}
+  body:not(.scales) .playLine>label{font-size:0;gap:0}
+  body:not(.scales) .inner{padding-inline:8px}
+  body:not(.scales) .playLine button{padding-inline:6px;font-size:12px}
+  body:not(.scales) .sheet{border-radius:11px}
+  body:not(.scales) .gameNav{position:static}
+  body:not(.scales):not([data-view=edit]) header{position:sticky;top:var(--shell-height)}
+  body:not(.scales) .jumpHint{display:none}
+  body:not(.scales) .legend{font-size:11px}
+  #records{width:96vw;padding:16px}
+}
+@media(max-height:500px){
+  body:not(.scales):not([data-view=edit]) header{position:static}
+  body:not(.scales) .status>div{height:66px}
+}
+.loopTools{align-items:center}
+.loopTools small{color:var(--muted)}
+body.scales .globalGear{min-width:34px;padding:4px}
+body.scales .gameNav .inner{justify-content:flex-start}
+body.scales .gameNav .scalesOnly{margin-left:auto}
+@media(min-width:851px) and (min-height:780px){
+ body.scales:not(.playing) .shell{display:block}
+ body.scales:not(.playing) .globalGear{display:none}
+}
+@media(max-width:370px){
+ body.scales .gameNav button,body.scales .home{font-size:12px;padding-inline:5px}
+ body.scales #openRecords{white-space:nowrap}
+ .gameNav .inner{gap:3px}
+ .gameNav .full{padding-inline:7px}
 }

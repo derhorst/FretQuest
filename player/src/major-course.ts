@@ -1,23 +1,10 @@
 import {tr} from './i18n.ts';
-import {scales} from './scales.ts';
+import {positionNotes,rootTrip} from './scales.ts';
 
 // G major in five overlapping CAGED positions. On adjacent strings the
 // same pitch can occur twice. Keep one position for a continuous run.
-const opens=[40,45,50,55,59,64];
-const intervals=scales.get('Major')!;
 export function majorBox(low:number,high:number){
-  const pitches=new Map<number,string>();
-  opens.forEach((open,i)=>{
-    for(let fret=low;fret<=high;fret++){
-      const midi=open+fret;
-      if(intervals.includes((midi-7)%12))pitches.set(midi,String(6-i)+fret);
-    }
-  });
-  const ordered=[...pitches].sort(([a],[b])=>a-b);
-  const root=ordered.findIndex(([midi])=>midi%12===7);
-  const steps=ordered.map(([,step])=>step);
-  // Start at the lowest tonic, cover the whole position, then resolve.
-  return [...steps.slice(root),...steps.slice(0,-1).reverse(),...steps.slice(1,root+1)];
+  return rootTrip(positionNotes(7,'Major',low,high),7);
 }
 const boxes=[[2,5],[4,8],[7,10],[9,13],[12,16]].map(([lo,hi])=>majorBox(lo,hi));
 export const octave=boxes[0].slice(0,8);

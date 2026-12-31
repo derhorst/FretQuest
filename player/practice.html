@@ -4,6 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>FretQuest – Play along</title>
+    <script>if(location.search==="?scales" && !location.hash)location.replace("scales.html");</script>
+    <script>if(location.hash==="#library" && !new URLSearchParams(location.search).has("scales"))location.replace("songs.html");</script>
     <script type="importmap">
       {
         "imports": {

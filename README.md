@@ -1,16 +1,19 @@
 # FretQuest
 
-[Open FretQuest](https://derhorst.github.io/FretQuest/) · [Guided course](https://derhorst.github.io/FretQuest/player/learn.html) · [My songs](https://derhorst.github.io/FretQuest/player/practice.html#library)
+[Open FretQuest](https://derhorst.github.io/FretQuest/) · [Guided course](https://derhorst.github.io/FretQuest/player/learn.html) · [My songs](https://derhorst.github.io/FretQuest/player/songs.html)
 
 FretQuest is a browser-based guitar trainer and a TypeScript library for detecting notes,
 chords and attacks. Use a microphone or audio interface to practice, or try the on-screen
-exercises without an instrument. The interface defaults to English. Choose German on the
-home page or under **Settings → Language**. Changing the language reloads the page.
+exercises without an instrument. The interface defaults to English. Choose German
+under **Settings → Profile & language**. Changing the language reloads the page.
 
 ## First session
 
-1. Open **Learn guitar** and allow microphone access. Use headphones so the microphone
-   picks up your guitar without the backing track. You can tune before you begin.
+1. Open **Learn guitar** and choose a lesson. Microphone access starts with the
+   exercise. Allow access in your browser. A green microphone icon indicates an
+   active input. Select it to turn the microphone off or on. Use headphones so
+   the microphone picks up your guitar without the backing track. You can tune
+   before you begin.
 2. Select a lesson by level or topic. Every lesson is available from the start.
    The course covers open chords, rhythm, fingerpicking, CAGED shapes, scales,
    ear training, blues and jazz harmony.
@@ -20,10 +23,23 @@ home page or under **Settings → Language**. Changing the language reloads the 
 4. Repeat the lesson or advance to the next one. Where the strum shortcut is available,
    mute the strings until the prompt appears, then strum firmly to continue.
 
+Use **Map** to expand a level or **By topic** to explore the course in a different
+order. A level check samples the first, middle and last lesson of a level. Complete
+all three without mistakes or hints to earn the badge.
+
+**Home** links to your latest exercise and suggests drills based on past mistakes.
+Continuing opens the exercise from the beginning. Each daily challenge earns 10 XP
+once per day. Each 500 XP advances your profile by one level. The weekly chart
+estimates practice time from intervals between attempts in the same exercise,
+excluding gaps of 30 seconds or longer. You can export your progress as JSON under
+**Settings → Profile & language**. The export excludes sheet music and recordings.
+
 The 14 ear training lessons cover open strings, pitch direction, intervals, melodic
 contours, short phrases, chord qualities, chord changes and arpeggios. Read the
 listening cue, identify the example and play it back. A correct quiz answer reveals
 the actual notes, interval sizes or bass movement. Pause scoring to explore a hint on your guitar. Resume when ready.
+Open **Practice → Ear training** for adaptive rounds by topic. In **Rhythm echo**,
+listen to the clicks and tap back the rhythm. Timing starts with your first tap.
 
 ## Practice modes
 
@@ -58,6 +74,11 @@ The test signal does not affect either record.
 
 ### Practice scales
 
+Start from a recent exercise, choose a common scale or open **Scale patterns**.
+The neck overview shows five positions for major and minor pentatonic scales.
+Choose a single position or connect two adjacent positions. Use **Settings → Display**
+to label notes by pitch, interval or finger number.
+
 Choose a root, scale, octave range and direction. The fretboard shows the whole
 pattern, root notes, suggested fingers and the current and upcoming notes.
 Enable **Repeat section** to practice selected scale degrees for several passes.
@@ -82,6 +103,15 @@ select files separately, paste tabs or enter a YouTube link. Check the title and
 artist before saving. FretQuest first looks for score metadata, then audio tags
 and filenames. You can edit the library entry later.
 
+Star a song on its cover and filter your library by favorites, tuning or capo.
+The difficulty estimate uses tempo and playable targets per bar. Open older entries
+once to populate their track details.
+
+Use **Play** for the score, **Practice** for repeating sections and **Edit** for
+track and recording controls. In timed practice, press **A** at the start of a
+passage and **B** at the end. Use **Review mistake** to loop around the first
+timing or playing error. Leaving **Practice** clears the loop.
+
 Select a playable track. Its tuning and capo determine the fretboard. Generated
 chord names reflect sounding pitches. A G shape with a capo at fret 2 sounds like A.
 Chord names supplied by the score are preserved. Click a chord for the diagram.
@@ -98,7 +128,7 @@ earn 50. Wrong or missed targets earn zero. Extra attacks cost 25 points.
 The score cannot fall below zero. Rankings depend on the song, note sequence,
 track, speed and input type. Simulated input has its own leaderboard.
 
-**Settings** includes count-in, metronome, track muting and latency compensation.
+**Playback settings** includes count-in, metronome, track muting and latency compensation.
 With an external recording or video, starting from the beginning gives a one-bar
 count-in when enabled. Resuming from pause starts immediately. Synthesized backing
 track options apply to MIDI playback. Opening a menu pauses playback.
@@ -139,7 +169,8 @@ Repeat calibration after changing your input or output device.
 
 ### Sync a local recording
 
-1. Select **Open recording**. MP3, FLAC and Ogg depend on the browser's audio decoder.
+1. Choose **Edit** to see the waveform and sync markers. To add audio, select
+   **Open recording**. MP3, FLAC and Ogg depend on the browser's audio decoder.
    A new score and recording pair starts analysis automatically. Saved pairs reuse
    their existing markers. Choose **Sync automatically** to run the analysis again.
 2. Listen while watching the waveform. Drag a bar number to its first beat or
@@ -410,7 +441,8 @@ private IPv4 address. Open `https://192.168.1.42:4173/player/` on the target dev
 Trust the local CA only on devices you manage. Never share the CA private key.
 The LAN server serves an allowlist and keeps the last successful build during edits.
 
-Under **Settings → Debug and test signal**, replace the microphone with simulated
+Enable test controls under **Settings → Debug and test signal** and save.
+Open **Playback settings** in the player to replace the microphone with simulated
 input. Auto-play normally evaluates simulated MIDI attacks directly in timed modes.
 Enable **Test audio detection** to pass synthetic audio through the detector.
 This is useful for checking the complete AudioWorklet path without an instrument.
@@ -421,6 +453,7 @@ This is useful for checking the complete AudioWorklet path without an instrument
 | --- | --- |
 | `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
 | `player/ui/` | Svelte screens, navigation, dialogs, tuner and practice controls |
+| `player/src/profile.ts` and `daily-goals.ts` | Preferences, activity history, recommendations and daily rewards |
 | `player/src/course.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
 | `player/src/score.ts` | alphaTab tracks, targets, chord labels and repeats |
 | `player/src/main.ts`, `clock.ts` and `calibration.ts` | Playback, scoring, time mapping and calibration |

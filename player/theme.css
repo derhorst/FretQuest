@@ -127,3 +127,65 @@ body nav a[href="./"]:hover,body .home:hover{background:#392d57}
 body .patternGrid .wire{background:#262535}
 body .patternGrid b.after:not(.now){outline-style:dashed}
 body .patternGrid b.now{box-shadow:0 0 16px var(--finger)}
+
+:root{--shell-height:64px}
+html{scroll-padding-top:var(--shell-height)}
+html.contrast{--muted:#e3defd;--line:#827da1;--accent:#d8bfff;--bad:#ff9cad;--bg:#06060c}
+html.noMotion *,html.noMotion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+html.left :is(#neck,#board,.patternGrid){direction:rtl}
+html.left :is(#neck,#board,.patternGrid)>*{direction:ltr}
+html.left :is(#diagram,#following,#grip,#gripDiagram,.caption+span svg,.wholeNeck){transform:scaleX(-1)}
+html.left :is(#diagram,#following,#grip,#gripDiagram,.wholeNeck) text{transform-box:fill-box;transform-origin:center;transform:scaleX(-1)}
+html.noFingers :is(.patternFingers,.fingerKey){display:none}
+html:not(.debug) :is(.debug,details:has(#demo)){display:none}
+body:has(.shell) nav:not(.gameNav)>a[href="./"]{display:none}
+body:has(.shell) nav:not(.gameNav):has(#mic){padding-block:7px;top:var(--shell-height)}
+@media(max-width:850px){
+  :root{--shell-height:48px}
+  body:has(.shell:not(.playing)){padding-bottom:calc(68px + env(safe-area-inset-bottom))}
+  body:has(.shell) nav:has(#mic)>strong{display:block;font-size:15px}
+}
+@media(max-height:500px){body:has(.shell.playing){--shell-height:0px}}
+
+/* Common in-game state */
+html body :is(.quest,#scroll,#stage,.options)[hidden]{display:none}
+body:has(.shell.playing) :is(#chords-app,#note-game) .options{display:none}
+body:has(.shell.playing) :is(#chords-app,#note-game) nav{position:static}
+body:has(.shell.playing) .tempo.pulse{box-shadow:0 0 0 2px var(--good) inset}
+.tempo{transition:box-shadow .16s}
+body:has(.shell.playing) :is(.quest #clock,.tempo #clock){font-size:clamp(28px,5vw,46px);font-variant-numeric:tabular-nums}
+body :is(.hit,.miss,.success,.error,.early,.late):not(.mark){animation:feedbackIn .2s ease-out}
+@keyframes feedbackIn{from{filter:brightness(1.7);transform:translateY(-2px)}to{filter:none;transform:none}}
+@media(max-width:650px){
+ body:has(.shell) :is(#chords-app,#note-game) main{padding:8px 10px}
+ body:has(.shell) .options{gap:6px}
+ body:has(.shell) .options select{font-size:13px;padding:7px;min-height:36px}
+ body:has(.shell) #chords-app article{padding:8px 4px}
+ body:has(.shell) #stage{gap:7px}
+ body:has(.shell) #chords-app #feedback{font-size:16px}
+ body:has(.shell) #note-game .quest{padding:10px}
+}
+.resumeGame{background:var(--good);color:var(--bg);width:100%;margin-bottom:10px;font-weight:bold}
+html.left .string{right:0;left:auto}
+@media(max-width:600px){
+ body:has(.shell) nav:has(#mic) #mic{font-size:12px;padding:8px}
+ body:has(.shell) nav:has(#mic)>strong{font-size:14px}
+ body:has(.shell) #note-game .options,body:has(.shell) #chords-app .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+ body:has(.shell) .options :is(label,select){min-width:0;width:100%}
+ body:has(.shell.playing) :is(#note-game,#chords-app) .options{display:none}
+ body:has(.shell) #note-game .cell{min-height:clamp(34px,5.6dvh,44px)}
+ body:has(.shell) #note-game #neck{grid-template-columns:56px repeat(var(--frets),minmax(42px,1fr))}
+ body:has(.shell) #note-game #reset{grid-column:span 2;display:none}
+ body:has(.shell) #note-game:has(.resumeGame) #reset{display:block}
+}
+.roundSetup{display:none}
+@media(max-width:650px){
+ body:has(.shell:not(.playing)) .roundSetup{display:block;width:100%;margin-bottom:8px;min-height:40px;font-size:13px}
+ body:has(.shell) :is(#note-game,#chords-app) .options:not(.expanded){display:none}
+ body:has(.shell) #note-game .options.expanded #reset{display:block}
+}
+@media(max-width:600px){
+ body:has(.shell) #note-game:has(.micPrompt) .cell{min-height:clamp(34px,4.9dvh,44px)}
+ body:has(.shell) #note-game .string{padding-block:5px}
+}

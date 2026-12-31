@@ -1,11 +1,12 @@
 <script lang="ts">
+  import {scoreExtensions} from '../src/import-score.ts';
   import {flushSync} from 'svelte';
   import {tr} from '../src/i18n.ts';
   import {songInfo} from '../src/song-meta.ts';
   import {saveSong,type Song} from '../src/song-store.ts';
   import type {ParsedSong} from '../src/song-form.ts';
 
-  let {done}:{done:(entry:Song,file:File,sound:File|undefined,editing:boolean)=>Promise<void>}=$props();
+  let {done}:{done:(entry:Song,editing:boolean)=>Promise<void>}=$props();
   let dialog:HTMLDialogElement;
   let gp:HTMLInputElement,audio:HTMLInputElement,video:HTMLInputElement,paste:HTMLTextAreaElement;
   let existing=$state.raw<Song>();
@@ -70,7 +71,7 @@
       await saveSong(entry,file,sound);
       if(request!==version || !dialog.open)return;
       dialog.close();
-      await done(entry,file,sound,!!existing);
+      await done(entry,!!existing);
     }catch(error){
       if(request===version)message=error instanceof Error?error.message:tr('Save failed. Please check browser memory.');
     }finally{saving=false;}
@@ -81,7 +82,8 @@
   <form onsubmit={submit} id="songForm">
     <div id="songFiles" hidden={!!existing}>
       <div class="dropHint">Drop score and recording here</div>
-      <label>Score file<input type="file" id="newGP" bind:this={gp} onchange={()=>refresh('score')}></label>
+      <small>ASCII Tabs · Chord Sheets · ChordPro · Guitar Pro · CDLC (open PSARC + XML) · MusicXML / MXL · MIDI · TablEdit · Capella XML · alphaTex</small>
+      <label>Score file<input type="file" id="newGP" accept={scoreExtensions} bind:this={gp} onchange={()=>refresh('score')}></label>
       <label>Paste tabs or chords<textarea id="songText" bind:this={paste} oninput={()=>refresh('paste')} rows="6" wrap="off" spellcheck="false" maxlength="500000" placeholder="ASCII tab, chord sheet or ChordPro"></textarea></label>
       <span class="sub">Paste six tab lines or a chord sheet. Use bar lines to group chords. Aligned lyrics preserve bar spacing. Otherwise each chord gets one bar. Sync starts automatically with a recording.</span>
       <label>Recording (optional)<input type="file" id="newAudio" bind:this={audio} onchange={()=>refresh('audio')} accept="audio/*,.ogg,.flac"></label>

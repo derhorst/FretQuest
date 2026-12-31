@@ -1,8 +1,6 @@
 import {writable} from 'svelte/store';
 import type {Ranking} from './ranking.ts';
-import type {SongLibrary} from './song-library.ts';
 
-export const songs=writable<SongLibrary>();
 export const libraryStatus=writable('');
 export const startup=writable('');
 export const upcoming=writable({name:'–',detail:'',idle:true,grip:false});
@@ -32,3 +30,9 @@ export const scoreName=writable('');
 export const tuningLabel=writable('');
 export const trackChoices=writable<{name:string;index:number;playable:boolean}[]>([]);
 export const selectedTrack=writable(0);
+export const nextName=writable('');
+export const streak=writable(0);
+export const performanceResult=writable<{title:string;hits:number;errors:number;detail:string}|null>(null);
+export const loopRange=writable<{a?:number;b?:number}>({});
+export const playerView=writable<'play'|'practice'|'edit'>('play');
+export const boosted=writable(0);

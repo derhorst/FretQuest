@@ -14,6 +14,7 @@ export interface Song {
   trackName: string;
   backing?: Backing;
   updated: number;
+  details?:import('./song-stats.ts').SongDetails;
 }
 
 export function songKey(scoreId: string, backing?: Backing) {

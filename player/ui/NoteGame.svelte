@@ -1,28 +1,32 @@
 <script lang="ts">
+  import MicButton from './MicButton.svelte';
+  import MicPrompt from './MicPrompt.svelte';
+  import {prefs,ui,track,focusPlay,pauseGame,stopTracking} from '../src/profile.ts';
+  import Result from './Result.svelte';
   import {onMount} from 'svelte';
   import NoteBoard from './NoteBoard.svelte';
   import {tr} from '../src/i18n.ts';
   import {strumNext,resetStrum} from '../src/strum-next.ts';
   import {stringLabel} from '../src/string-label.ts';
   import {tuningFrame} from '../src/tuner.ts';
-  import {autoMic,openMic,cancelMicStart} from '../src/microphone.ts';
+  import {autoMic,openMic,cancelMicStart,watchMic} from '../src/microphone.ts';
   import {records,storeRecord} from '../src/shared.ts';
   import {Fretboard,GuitarListener,WaitModePractice,noteName,pitchClassName,type TuningName} from 'fretquest';
   import {makeDeck,reward,secondsLeft,ROUND_SIZE,type Spot} from '../src/fret-quiz.ts';
 
   const ranges=['1-5','6-10','1-12','13-17'];
   const label=(midi:number)=>pitchClassName(midi%12).replace('#','♯');
-  let mic:HTMLButtonElement, advance:HTMLButtonElement, scroll:HTMLDivElement;
+  let advance:HTMLButtonElement, scroll:HTMLDivElement;
   let listener:GuitarListener|undefined, judge:WaitModePractice|undefined;
-  let tuning=$state<TuningName>('standard'), pool=$state('natural'), selectedRange=$state(ranges[0]);
+  let tuning=$state<TuningName>(prefs.tuning), pool=$state('natural'), selectedRange=$state(ranges[0]);
   let duration=$state('minute');
   let timed=$derived(duration==='minute');
   let single=$derived(!['natural','all'].includes(pool));
   let range=$derived(single?'1-12':selectedRange);
   let [low,high]=$derived(range.split('-').map(Number));
-  let board=$derived(new Fretboard({tuning}));
+  let board=$derived(new Fretboard({tuning,capo:prefs.capo}));
   let open=$derived(board.openNotes());
-  let key=$derived(['guitar-detect.frets.v1',tuning,pool,range].join('.')+(timed?'.minute':''));
+  let key=$derived(['guitar-detect.frets.v1',tuning,pool,range].join('.')+(timed?'.minute':'')+(prefs.capo?'.capo'+prefs.capo:''));
   let deck=$state.raw<Spot[]>([]);
   let index=$state(0), points=$state(0), best=$state(0), left=$state(60);
   let locked=$state(false), finished=$state(false), newBest=$state(false), saveFailed=$state(false);
@@ -41,14 +45,29 @@
     marks={};
     locked=hinted=false;
     errors=0;
-    feedback(timed && started===undefined?tr('The first attempt starts the minute. Play the note or tap the fret.'):listener?tr('Play the note or tap the fret.'):tr('Tap a fret or start the microphone.'));
+    feedback(timed && started===undefined?tr('The first attempt starts the minute. Play the note or tap the fret.'):tr('Play the note or tap the fret.'));
     prepareJudge();
   }
   function clearTimers(){
     clearTimeout(timer);
     clearInterval(countdown);
   }
+  let pausedAt=$state<number>(),reviewing=false;
+  function pause(){
+    if(finished||pausedAt!==undefined||!$focusPlay)return;
+    pausedAt=performance.now();clearInterval(countdown);stopTracking();focusPlay.set(false);
+  }
+  function resume(){
+    if(pausedAt===undefined)return;
+    if(started!==undefined){started+=performance.now()-pausedAt;countdown=window.setInterval(tick,100);}
+    pausedAt=undefined;focusPlay.set(true);
+  }
+  let mistakes=$state(0),streak=$state(0),missed=$state.raw<Spot[]>([]);
+  function log(kind:Parameters<typeof track>[1]){
+    track(tr('Find notes')+' · '+range,kind,'frets.html?'+new URLSearchParams({range:selectedRange,pool,tuning,duration}));
+  }
   function reset(){
+    pausedAt=undefined;reviewing=false;focusPlay.set(false);stopTracking();mistakes=streak=0;missed=[];
     clearTimers();
     resetStrum();
     started=undefined;
@@ -65,10 +84,12 @@
     if(finished) return;
     if(locked) index++;
     finished=locked=true;
+    focusPlay.set(false);
+    if(index)log(mistakes?'finish':'perfect');
     clearTimers();
     judge=undefined;
     if(timed) feedback(tr('Time up · ')+index+tr(' challenges solved'),'success');
-    newBest=points>best;
+    newBest=!reviewing&&points>best;
     if(newBest){
       best=points;
       try { storeRecord(key,String(best)); } catch { saveFailed=true; }
@@ -79,7 +100,8 @@
     if(!left) finish();
   }
   function acceptAttempt(){
-    if(locked) return false;
+    if(locked||pausedAt!==undefined) return false;
+    focusPlay.set(true);
     if(timed){
       if(started===undefined){
         started=performance.now();
@@ -98,6 +120,8 @@
     judge=undefined;
     const gain=reward(errors,hinted);
     points+=gain;
+    streak=errors||hinted?0:streak+1;
+    if(!hinted)log('hit');
     mark(current,'correct');
     feedback(tr('Correct! ')+noteName(current.midi,{octave:false})+tr(' · Fret ')+current.fret+' · +'+gain,'success');
     if(!timed && index+1===ROUND_SIZE) return finish();
@@ -110,16 +134,27 @@
   function miss(text:string){
     if(!acceptAttempt()) return;
     errors++;
+    fault();
     feedback(text,'error');
   }
   function choose(spot:Spot){
-    if(locked) return;
+    if(locked||pausedAt!==undefined) return;
     if(spot.string===current.string && spot.fret===current.fret) return hit();
     mark(spot,'wrong');
     miss(noteName(spot.midi,{octave:false})+(spot.string!==current.string?tr(' · Check the highlighted string.'):tr(' · Try a different fret.')));
   }
+  function fault(){
+    log('miss');mistakes++;streak=0;
+    if(!missed.includes(current))missed=[...missed,current];
+  }
+  function review(){
+    const items=missed;
+    duration='ten';reset();reviewing=true;
+    deck=Array.from({length:ROUND_SIZE},(_,i)=>items[i%items.length]);ask();
+  }
   function hint(){
     if(!acceptAttempt()) return;
+    if(!hinted)fault();
     hinted=true;
     mark(current,'hint');
     feedback(noteName(current.midi,{octave:false})+tr(' is at fret ')+current.fret+tr('. Play or tap the answer.'));
@@ -134,19 +169,17 @@
     cancelMicStart();
     listener?.stop();
     listener=judge=undefined;
-    mic.textContent=tr('Start microphone');
-    mic.setAttribute('aria-pressed','false');
     audio='';
-    if(!locked && !hinted) feedback(tr('Tap a fret or start the microphone.'));
+    if(!locked && !hinted) feedback(tr('Play the note or tap the fret.'));
   }
   async function toggleMic(){
     if(listener) return stopMic();
-    mic.disabled=true;
-    const input=new GuitarListener({fretboard:board});
+    audio='';
+    const input=new GuitarListener({deviceId:prefs.device,fretboard:board});
     input.on('frame',frame=>{
       if(tuningFrame(frame)){resetStrum();return;}
       if(strumNext(frame,advance,listener===input && finished))return;
-      if(listener!==input || !judge || locked) return;
+      if(listener!==input || !judge || locked || pausedAt!==undefined) return;
       for(const event of judge.process(frame)){
         if(event.type==='hit') hit();
         if(event.type==='miss') miss(event.heard.length?tr('Heard: ')+event.heard.map(n=>noteName(n)).join(' ')+tr('. Try again.'):tr('No clear note. Play one string at a time.'));
@@ -154,33 +187,43 @@
     });
     input.on('error',error=>{ audio=error.message; });
     try {
-      if(!await openMic(input,mic)) return;
+      if(!await openMic(input)) return;
       listener=input;
       input.setFretboard(board);
       prepareJudge();
-      mic.textContent=tr('Stop microphone');
-      mic.setAttribute('aria-pressed','true');
-      audio=tr('Microphone active · Checking pitch and octave. The microphone cannot identify the exact string.');
+      watchMic(input,()=>{pause();stopMic();});
       if(!locked && !hinted) feedback(tr('Play the note or tap the fret.'));
     } catch {
       input.stop();
       audio=tr('Microphone unavailable. Check your browser permissions or tap to play.');
-    } finally { mic.disabled=false; }
+    }
   }
+  const params=new URLSearchParams(location.search);
+  if(ranges.includes(params.get('range')??''))selectedRange=params.get('range')!;
+  if(/^(natural|all|[0-9]|1[01])$/.test(params.get('pool')??''))pool=params.get('pool')!;
+  if(params.get('duration')==='ten')duration='ten';
+  if(['standard','dropD','halfStepDown','dadgad','openG'].includes(params.get('tuning')??''))tuning=params.get('tuning') as TuningName;
   reset();
   onMount(()=>{
-    autoMic(()=>void toggleMic(),stopMic);
-    return ()=>{clearTimers();stopMic()};
+    pauseGame.set(pause);
+    const dispose=autoMic(()=>void toggleMic(),stopMic);
+    return ()=>{clearTimers();dispose()};
   });
+  let configuring=$state(false);
 </script>
 
 <nav>
-  <a href="./">{tr('← Main menu')}</a>
+  {#if $focusPlay||pausedAt!==undefined}<button onclick={()=>pausedAt===undefined?pause():resume()} aria-label={pausedAt===undefined?tr('Pause'):tr('Play')}>{pausedAt===undefined?'Ⅱ':'▶'}</button>{/if}
   <strong>{tr('Find notes')}</strong>
-  <button id="mic" bind:this={mic} onclick={toggleMic}>{tr('Start microphone')}</button>
+  <MicButton toggle={toggleMic}/>
 </nav>
 <main>
-  <div class="options">
+  {#if !$focusPlay&&!finished}<MicPrompt/>{/if}
+  {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
+  <button class="roundSetup" aria-expanded={configuring} onclick={()=>configuring=!configuring}>
+      {ui('Round settings','Rundeneinstellungen')} · {timed?'1:00':tr('10 challenges · no time limit')} {configuring?'▴':'▾'}
+    </button>
+    <div class={["options",{expanded:configuring}]}>
     <label>{tr('Round')}
       <select id="duration" value={duration} onchange={e=>{duration=e.currentTarget.value;reset()}}>
         <option value="minute">{tr('1 minute')}</option>
@@ -208,9 +251,12 @@
     </label>
     <button id="reset" onclick={reset}>{tr('New round')}</button>
   </div>
-  <section class="quest">
+  {#if finished}
+    <Result title={newBest?tr('New record!'):''} hits={index} errors={mistakes} detail={points+tr(' Points')}/>
+  {/if}
+  <section class="quest" hidden={finished}>
     <div aria-live="polite">
-      <div id="number">{timed?solved+tr(' solved'):finished?tr('10 / 10 solved'):tr('Challenge ')+(index+1)+' / '+ROUND_SIZE}{saveFailed?tr(' · Could not save'):''}</div>
+      <div id="number">{#if streak>1}🔥 {streak} · {/if}{#if prefs.capo}Capo {prefs.capo} · {/if}{timed?solved+tr(' solved'):finished?tr('10 / 10 solved'):tr('Challenge ')+(index+1)+' / '+ROUND_SIZE}{saveFailed?tr(' · Could not save'):''}</div>
       <h1 id="question">{finished?(newBest?tr('New record!'):tr('Round complete!')):label(current.midi)}</h1>
       <div id="position">{finished?points+(timed?tr(' points in 60 seconds'):tr(' of 1,000 points')):stringName(current.string)+tr(' · Fret ')+range.replace('-','–')}</div>
       <div id="upcoming">{finished?'':next?tr('Up next ')+label(next.midi)+' · '+stringName(next.string):timed?'':tr('Last challenge')}</div>
@@ -219,18 +265,19 @@
     <div class="points"><strong id="points">{points}{tr(' Points')}</strong><div id="best">{tr('Record · ')}{best||'–'}</div></div>
   </section>
   <progress max={timed?60:ROUND_SIZE} value={timed?left:solved} aria-label={timed?tr('Seconds remaining'):tr('Solved')}></progress>
-  <div id="scroll" bind:this={scroll}>
+  <div hidden={finished} id="scroll" bind:this={scroll}>
     <NoteBoard {open} {low} {high} active={finished?-1:current.string} {marks} {choose}/>
   </div>
   <div class="actions">
     <span id="feedback" role="status" class={kind}>{message}</span>
     <button id="hint" hidden={locked} onclick={hint}>{tr('Show answer')}</button>
     <div class="finishButtons" id="roundActions" hidden={!finished}>
-      <button id="again" onclick={reset}>{tr('Repeat')}</button>
+       {#if missed.length}<button onclick={review}>{ui('Review mistakes','Fehler üben')}</button>{/if}
+      <button id="again"  onclick={reset}>{tr('Repeat')}</button>
       <button id="advance" bind:this={advance} onclick={nextRound}>{tr('Next')}</button>
     </div>
   </div>
-  <p id="audio" role="status">{audio}</p>
+  {#if audio}<p id="audio" role="status">{audio}</p>{/if}
     <details><summary>{tr('How to play')}</summary>
       <p>{tr('The thinnest string is at the top. Find the requested note on the highlighted string. Single-note exercises use all twelve frets.')}</p>
       <p>{tr('Play a single note with the microphone on, or tap a fret. The microphone checks pitch and octave. It cannot tell which string produced the same pitch.')}</p>

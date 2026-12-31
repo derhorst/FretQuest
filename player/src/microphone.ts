@@ -1,15 +1,40 @@
 import {tr} from './i18n.ts';
+import {get,writable} from 'svelte/store';
 import {offerTuning} from './tuner.ts';
 import type {GuitarListener} from 'fretquest';
+
+export type MicState='off'|'starting'|'gesture'|'on'|'blocked'|'missing'|'busy'|'unavailable'|'insecure'|'device';
+export const micState=writable<MicState>('off');
+export const micHelp:Partial<Record<MicState,string>>={
+  blocked:tr('Allow microphone access in your browser.'),
+  missing:tr('Connect a microphone or audio interface.'),
+  device:tr('Choose an available input in Settings.'),
+  busy:tr('Close other apps using your microphone.'),
+  insecure:tr('Open FretQuest via HTTPS or localhost to use your mic.'),
+  unavailable:tr('Check the microphone and browser permissions.'),
+  starting:tr('Confirm microphone access in your browser.'),
+};
+function micFailure(error:unknown):MicState{
+  if(globalThis.isSecureContext===false)return 'insecure';
+  switch((error as Error)?.name){
+    case 'NotAllowedError':case 'SecurityError':return 'blocked';
+    case 'NotFoundError':return 'missing';
+    case 'OverconstrainedError':return 'device';
+    case 'NotReadableError':case 'AbortError':return 'busy';
+    default:return 'unavailable';
+  }
+}
 
 let pending: {cancel:()=>void}|undefined;
 export function cancelMicStart(){
   pending?.cancel();
+  micState.set('off');
 }
 
 // Autoplay policies can leave resume() pending until the next interaction.
 // Reuse the original context and permission request on that interaction.
-export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioContext'>,button:HTMLButtonElement){
+export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioContext'>,
+  button=document.getElementById('mic') as HTMLButtonElement){
   cancelMicStart();
   const events=new AbortController();
   const options={capture:true,signal:events.signal};
@@ -17,41 +42,45 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
     pending=undefined;
     events.abort();
     input.stop();
-    button.disabled=false;
   }};
   pending=task;
-  button.textContent=tr('Starting microphone…');
-  button.disabled=false;
-  const start=input.start();
-  const context=input.audioContext;
-  function resume(){
-    if(context?.state==='suspended') void context.resume().catch(()=>{});
-  }
-  function showState(){
-    if(pending===task) button.textContent=context?.state==='suspended'?tr('Enable microphone'):tr('Starting microphone…');
-  }
-  showState();
-  context?.addEventListener('statechange',showState,options);
-  function resumeElsewhere(event:Event){
-    if(event.target!==button) resume();
-  }
-  window.addEventListener('pointerup',resumeElsewhere,options);
-  window.addEventListener('keydown',resumeElsewhere,options);
-  button.addEventListener('click',event=>{
-    event.stopImmediatePropagation();
-    resume();
-  },options);
+  micState.set('starting');
   try{
+    const start=input.start();
+    const context=input.audioContext;
+    function resume(){
+      if(context?.state==='suspended')void context.resume().catch(()=>{});
+    }
+    function showState(){
+      if(pending===task)micState.set(context?.state==='suspended'?'gesture':'starting');
+    }
+    showState();
+    context?.addEventListener('statechange',showState,options);
+    window.addEventListener('pointerup',resume,options);
+    window.addEventListener('keydown',resume,options);
+    button.addEventListener('click',event=>{
+      event.stopImmediatePropagation();
+      resume();
+    },options);
     await start;
-    return pending===task;
+    if(pending!==task)return false;
+    micState.set('on');
+    return true;
   }catch(error){
-    if(pending!==task) return false;
-    button.textContent=tr('Start microphone');
-    throw error;
+    if(pending===task)micState.set(micFailure(error));
+    return false;
   }finally{
     events.abort();
-    if(pending===task) pending=undefined;
+    if(pending===task)pending=undefined;
   }
+}
+
+// Device removal and revoked browser permissions can end a live track.
+export function watchMic(input:Pick<GuitarListener,'on'>,stop:()=>void){
+  input.on('inputEnded',()=>{
+    stop();
+    micState.set('missing');
+  });
 }
 
 export function autoMic(start:()=>void,stop:()=>void){
@@ -66,8 +95,7 @@ export function autoMic(start:()=>void,stop:()=>void){
     },{once:true,...options});
   };
   window.addEventListener('pagehide',()=>{
-    restore=!!pending || document.getElementById('mic')?.getAttribute('aria-pressed')==='true';
-    cancelMicStart();
+    restore=!!pending || get(micState)==='on';
     stop();
   },options);
   window.addEventListener('pageshow',event=>{if(event.persisted && restore) launch();},options);

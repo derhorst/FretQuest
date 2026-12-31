@@ -1,3 +1,4 @@
+import {prefs} from './profile.ts';
 import {tr} from './i18n.ts';
 import {stringLabel} from './string-label.ts';
 import { fingering, fingerNames, fingerSymbol, handPosition, type GripNote } from './fingering.ts';
@@ -45,7 +46,7 @@ export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretb
     else {
       const fill=finger===undefined?'var(--muted)':'var(--finger-'+finger+', var(--muted))';
       draw('circle',{cx,cy:y,r:13,fill});
-      draw('text',{x:cx,y,fill:'#0c1020','font-weight':800},finger===undefined?'?':fingerSymbol(finger));
+      if(prefs.fingers)draw('text',{x:cx,y,fill:'#0c1020','font-weight':800},finger===undefined?'?':fingerSymbol(finger));
     }
     const name=stringLabel(open+pos.fret,i,board.strings,pos.fret);
     draw('text',{x:right+23,y,fill:'var(--good)'},name);

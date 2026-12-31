@@ -1,18 +1,21 @@
 <script lang="ts">
+  import {micState,micHelp} from '../src/microphone.ts';
+  import {prefs} from '../src/profile.ts';
   import {TUNINGS,parseNote,type Frame,type TuningName} from 'fretquest';
   import {tr} from '../src/i18n.ts';
   import {stringLabel} from '../src/string-label.ts';
   import {tuningOffer,finishTuning,listenForTuning,presets,reading} from '../src/tuner.ts';
 
   let dialog=$state<HTMLDialogElement>();
-  let tuning=$state(false),received=$state(false),active=$state(false),pending=$state(false);
-  let preset=$state<TuningName>('standard');
+  let tuning=$state(false);
+  const pending=$derived($micState==='starting');
+  let preset=$state<TuningName>(location.pathname.endsWith('frets.html')?prefs.tuning:'standard');
   const notes=$derived(TUNINGS[preset].map(n=>parseNote(n)));
   const labels=$derived(notes.map((n,i)=>stringLabel(n,i,notes.length)));
   let manual=$state(-1),last=-1,stable=0,update=-Infinity;
   let checked=$state<number[]>([]);
   let pitch=$state(''),name=$state(''),good=$state(false),position=$state(50);
-  const ready=$derived(received || active);
+  const ready=$derived($micState==='on');
 
   function reset(){
     stable=0;
@@ -29,7 +32,6 @@
   }
   function hear(frame:Frame){
     if(!tuning)return;
-    received=true;
     if(frame.time<update)update=-Infinity;
     if(frame.time-update<.05)return;
     update=frame.time;
@@ -49,17 +51,9 @@
 
   $effect(()=>{
     if(!$tuningOffer||!dialog)return;
-    const mic=document.getElementById('mic')!;
-    const status=()=>{
-      active=mic.getAttribute('aria-pressed')==='true';
-      pending=mic.textContent===tr('Starting microphone…')||mic.textContent===tr('Enable microphone');
-    };
-    status();
-    const observer=new MutationObserver(status);
-    observer.observe(mic,{childList:true,attributes:true,characterData:true,subtree:true});
     const stop=listenForTuning(hear);
     dialog.showModal();
-    return ()=>{observer.disconnect();stop();};
+    return stop;
   });
 </script>
 
@@ -89,11 +83,11 @@
         <div id="tunePitch">{pitch||tr('Waiting for a note…')}</div>
       </div>
       <p id="tuneStatus" role="status">
-        {#if !ready}{pending?tr('Preparing microphone…'):tr('Allow microphone access in your browser.')}
+        {#if !ready}{pending?tr('Preparing microphone…'):micHelp[$micState]??tr('Enable microphone')}
         {:else if checked.length===notes.length}{tr('All strings in tune!')}
         {:else}{checked.length}{tr(' of ')}{notes.length}{tr(' strings tuned · A = 440 Hz')}{/if}
       </p>
-      <button id="tuneRetry" hidden={ready||pending} onclick={()=>document.getElementById('mic')?.click()}>{tr('Restart microphone')}</button>
+      <button id="tuneRetry" hidden={ready||pending||$micState==='insecure'} onclick={()=>document.getElementById('mic')?.click()}>{tr('Restart microphone')}</button>
     </div>
     <div class="tuneActions">
       <button id="tuneGo" onclick={()=>{if(tuning)dialog?.close();else tuning=true;}}>
