@@ -9,15 +9,15 @@ import {read as loadProgress,save as saveProgress} from '../progress/profile.ts'
 import {compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
 import {videoFormOpen,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
-  autoLabel,testSignal,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
-import {listenLabel,listenDisabled,recordingInfo,cursorLead} from '../sync/recording-controls.ts';
+  autoLabel,testSignal,scoreDetails,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
+import {listenLabel,listenDisabled,recordingInfo,recordingDuration,cursorLead} from '../sync/recording-controls.ts';
 import {tr} from '../i18n/i18n.ts';
 import {strumNext,resetStrum} from '../audio/strum-next.ts';
 import {stringLabel} from '../shared/string-label.ts';
 import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
 import {markPattern} from '../scales/pattern.ts';
 import {estimatedScores,showChordLengths,shiftedAttack} from '../notation/text-score.ts';
-import {countIn,countPattern} from '../audio/count-in.ts';
+import {countIn,recordingCountPattern} from '../audio/count-in.ts';
 import {autoMic,openMic,cancelMicStart,watchMic} from '../audio/microphone.ts';
 import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from '../sync/recording-cursor.ts';
 import {importSong,scoreExtensions} from '../notation/import-score.ts';
@@ -68,7 +68,10 @@ const narrowTab=matchMedia('(max-width:350px)');
 const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: notationAsset('font/'), enableLazyLoading: false },
   display: { staveProfile: alphaTab.StaveProfile.Tab },
-  notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars },
+  notation: {
+    rhythmMode: alphaTab.TabRhythmMode.ShowWithBars,
+    elements:new Map([[alphaTab.NotationElement.ScoreTitle,false],[alphaTab.NotationElement.ScoreArtist,false]])
+  },
   ...(scalePage?compactNotation(alphaTab,narrowTab.matches):matchMedia('(max-width:640px)').matches?compactNotation(alphaTab):{}),
   player: {
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
@@ -265,10 +268,10 @@ let cancelCount: (()=>void) | undefined;
 
 function beginCount(){
   const map=editor.map;
-  const bar=currentTimeline()?.masterBars[0]?.masterBar;
-  if(!map || !bar || !score || !map.bars[1]) return playRecording();
-  const length=map.media(map.bars[1].time)-map.media(map.bars[0].time);
-  const pattern=countPattern(bar.timeSignatureNumerator,bar.timeSignatureDenominator,length,clock.speed,score.tempo || 120);
+  const bars=currentTimeline()?.masterBars;
+  if(!map || !bars || !score)return playRecording();
+  const pattern=recordingCountPattern(map,bars,editor.audio.currentTime,clock.speed,score.tempo || 120);
+  if(!pattern)return playRecording();
   const ctx=new AudioContext({latencyHint:'interactive'});
   let silence: (()=>void) | undefined;
   const clear=()=>{
@@ -281,7 +284,7 @@ function beginCount(){
   const cancel=()=>{
     clear();
     stopAuto();
-    if(mode==='rank') {ranking.abort();renderRanking();}
+    if(mode==='rank' && atStart()) {ranking.abort();renderRanking();}
   };
   cancelCount=cancel;
   const display=(beat:number)=>{
@@ -305,6 +308,7 @@ function beginCount(){
 }
 
 export const editor = new Editor(() => {
+  recordingDuration.set(editor.map?.duration ?? 0);
   if(score && showChordLengths(score,editor.map)) api.render();
   cancelCount?.();
   ranking.abort();
@@ -364,7 +368,7 @@ function togglePlayback() {
   if (!editor.audio.paused) return editor.audio.pause();
   if (measuring) cancelMeasuring();
   if (editor.audio.ended) editor.audio.currentTime = 0;
-  if(atStart() && !scalePage && $<HTMLInputElement>('countIn').checked) return beginCount();
+  if(!scalePage && $<HTMLInputElement>('countIn').checked) return beginCount();
   playRecording();
 }
 
@@ -554,12 +558,12 @@ async function selectAudio(file:File){
   const pending=reading??loadingScore;
   if(pending){
     pending.audio=file;
-    setMessage(file.name+tr(' Score · Loading notes…'));
+    setMessage(tr('Loading notes…'));
     return;
   }
   if(!score){
     restore={audio:file};
-    setMessage(file.name+tr(' Score · Loading notes…'));
+    setMessage(tr('Loading notes…'));
     return;
   }
   await openAudio(file);
@@ -603,8 +607,8 @@ api.scoreLoaded.on((loaded) => {
   const pending = loadingScore;
   loadingScore = undefined;
   const first = tracks.find(t => t.playable && t.index === pending?.song?.track) ?? tracks.find(t => t.playable);
-  scoreTitle = [loaded.title, loaded.artist].filter(Boolean).join(' – ') || tr('Untitled');
-  scoreName.set(scoreTitle);
+  scoreDetails.set({title:loaded.title||(!loaded.artist?tr('Untitled'):''),artist:loaded.artist||''});
+  scoreTitle=get(scoreName);
   if (pending?.song) library?.select(pending.song);
   if (!first) {
     targets = [];

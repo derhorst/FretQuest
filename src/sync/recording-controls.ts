@@ -3,6 +3,7 @@ import {tr} from '../i18n/i18n.ts';
 import type {Meter} from './meter.ts';
 
 export const recordingInfo=writable('');
+export const recordingDuration=writable(0);
 export const recordingStatus=writable('');
 export const recordingTime=writable('');
 export const listenLabel=writable(tr('Listen'));

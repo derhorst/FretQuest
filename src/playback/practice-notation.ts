@@ -12,7 +12,7 @@ export function compactNotation(at:typeof AlphaTab,narrow=false){
     },
     notation:{
       rhythmMode:at.TabRhythmMode.ShowWithBars,
-      elements:new Map([element.ScoreTitle,element.GuitarTuning,element.TrackNames,
+      elements:new Map([element.ScoreTitle,element.ScoreArtist,element.GuitarTuning,element.TrackNames,
         element.ChordDiagrams,element.EffectTempo].map(key=>[key,false] as const))
     }
   };

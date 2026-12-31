@@ -1,12 +1,13 @@
 import {get} from 'svelte/store';
-import {playerView} from '../playback/practice-state.ts';
+import {playerView,scoreName} from '../playback/practice-state.ts';
 import {reviewCount,repeatConflict,structureNotice,canUnpin,waveZoom,
   matchMessage,matchOptions} from './recording-controls.ts';
 import {recordingInfo,recordingTime,recordingStatus,detectedMeter,cursorLead} from './recording-controls.ts';
 import {waveWidth,zoomScroll} from './wave-zoom.ts';
 import {tr} from '../i18n/i18n.ts';
 import {fileId} from '../library/file-id.ts';
-import {fingerprint,scorePrint} from './fingerprint.ts';
+import {scorePrint} from './fingerprint.ts';
+import {RecordingAudio} from './recording-audio.ts';
 import {bestMatches,type Match,type Profile,type MatchProvider} from './matching.ts';
 import {indexMatch,localMatches} from './match-store.ts';
 import {records,storeRecord} from '../progress/shared.ts';
@@ -17,7 +18,7 @@ import { VideoGuide } from './assistant.ts';
 import { project, type Template } from './guide.ts';
 import type { Youtube } from './youtube.ts';
 import type { EventNote } from './align.ts';
-import { TimeMap, peaks, type Bar } from './sync.ts';
+import { TimeMap, type Bar } from './sync.ts';
 
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
@@ -35,12 +36,12 @@ export class Editor {
   get audio(){return this.video?.readyState ? this.video : this.local;}
   onVideoClosed = ()=>{};
   map: TimeMap | null = null;
-  private samples:Float32Array = new Float32Array(0);
+  private samples?:Float32Array;
+  private loadingWave=false;
   private guide:VideoGuide;
   private active?:Template;
   private repeats:RepeatPanel;
-  private original?:{map:TimeMap;samples:Float32Array;fileUrl:string;plan:PracticeVersion};
-  private file?:File;
+  private original?:{map:TimeMap;fileUrl:string;plan:PracticeVersion};
   private events:EventNote[]=[];
   private preparing=false;
   private leadKey = '';
@@ -51,7 +52,8 @@ export class Editor {
   private matchRevision=0;
   private generation = 0;
   private worker?: Worker;
-  private source?: {pcm:Blob; events:EventNote[]; id:string; estimated:boolean};
+  private source?:RecordingAudio;
+  private pendingProfile?:{profile:Profile;first:boolean};
   private handles: {bar:number; x:number; left:number; right:number}[] = [];
   private drag: {offset:number; start:number; moved:boolean} | null = null;
   private changed: () => void;
@@ -252,18 +254,16 @@ export class Editor {
     this.repeats.state('busy',tr('Preparing practice version…'));
     try {
       let url='';
-      const samples=extendedSamples(this.samples,this.map.duration,plan.replays);
       if(!this.video){
-        if(!this.file) throw Error(tr('Please reopen the recording.'));
-        const bytes=await this.file.arrayBuffer();
+        if(!this.source) throw Error(tr('Please reopen the recording.'));
+        const bytes=await this.source.file.arrayBuffer();
         if(generation!==this.generation) return;
         const buffer=await new OfflineAudioContext(2,1,44100).decodeAudioData(bytes);
         if(generation!==this.generation) return;
         const wave=practiceWave(buffer,plan.replays);
         url=URL.createObjectURL(wave);
       }
-      this.original={map:this.map,samples:this.samples,fileUrl:this.local.src,plan};
-      this.samples=samples;
+      this.original={map:this.map,fileUrl:this.local.src,plan};
       plan.map.meter=this.map.meter;
       this.map=plan.map;
       if(this.video) this.video.setReplays(plan.replays);
@@ -285,7 +285,6 @@ export class Editor {
     if(!this.original) return;
     this.audio.pause();
     this.map=this.original.map;
-    this.samples=this.original.samples;
     if(this.video) this.video.setReplays([]);
     else {
       URL.revokeObjectURL(this.local.src);
@@ -297,6 +296,7 @@ export class Editor {
   }
 
   private refreshPlayback(){
+    this.samples=undefined;
     view.scrollLeft=0;
     this.resize();
     this.showSelected();
@@ -311,7 +311,7 @@ export class Editor {
     if (this.map) this.status(tr('Analysis canceled'));
   }
 
-  private analyze() {
+  private async analyze() {
     this.matchRevision++;
     const map = this.map;
     if (!map || !this.source || document.body.dataset.mode === 'rank') return;
@@ -322,8 +322,9 @@ export class Editor {
       this.cancelAnalysis();
       this.status(message);
     };
+    let worker:Worker|undefined;
     try {
-      const worker = this.worker = new Worker(new URL('./dist/sync-worker.js',document.baseURI),{type:'module'});
+      worker = this.worker = new Worker(new URL('./dist/sync-worker.js',document.baseURI),{type:'module'});
       analyzing.set(true);
       this.status(tr('Starting analysis…'));
       worker.onerror = ()=>{if(worker===this.worker) fail(tr('Could not start analysis.'));};
@@ -338,8 +339,14 @@ export class Editor {
           tr('Chord matching · ')+data.adjusted+tr(' markers adjusted'));
         this.restoreVersion();
       };
-      worker.postMessage({...this.source, bars:map.bars, duration:map.duration, fixed});
-    } catch { fail(tr('Analysis unavailable.')); }
+      const source=this.source;
+      const {pcm,sound}=await source.analysis();
+      if(worker!==this.worker || source!==this.source)return;
+      this.finishProfile(sound);
+      if(!this.profile)throw Error('Missing recording profile');
+      worker.postMessage({pcm,id:this.profile.recordingId,estimated:source.estimated,
+        events:this.events,bars:map.bars,duration:map.duration,fixed});
+    } catch { if(worker===this.worker)fail(tr('Analysis unavailable.')); }
   }
 
   async load(file: File, scoreId: string, bars: Bar[], events: EventNote[], estimated=false) {
@@ -348,7 +355,7 @@ export class Editor {
     const generation = ++this.generation;
     this.preparing=false;
     if(!this.original) this.repeats.state('idle');
-    recordingInfo.set(tr('Calculating waveform…'));
+    recordingInfo.set(tr('Loading recording…'));
     const audio = new Audio();
     const url = URL.createObjectURL(file);
     try {
@@ -359,26 +366,21 @@ export class Editor {
       audio.src = url;
       const [bytes] = await Promise.all([file.arrayBuffer(), metadata]);
       const id = await fileId(bytes);
-      const decoded = await new OfflineAudioContext(1,1,22050).decodeAudioData(bytes);
+      const source=new RecordingAudio(file,estimated);
+      const duration=await source.duration(audio.duration);
       if (generation !== this.generation) return;
-      const duration = Number.isFinite(audio.duration) ? audio.duration : decoded.duration;
       if (!(duration > 0)) throw new Error('Duration');
       if(this.original){
         URL.revokeObjectURL(this.original.fileUrl);
         this.original=undefined;
       }
-      this.file=file;
-      this.samples = peaks(decoded);
-      const mono = new Float32Array(decoded.length);
-      for (let c=0;c<decoded.numberOfChannels;c++) {
-        const channel=decoded.getChannelData(c);
-        for (let i=0;i<mono.length;i++) mono[i]+=channel[i]/decoded.numberOfChannels;
-      }
-      this.source = {pcm:new Blob([mono]),events,id,estimated};
+      this.source=source;
+      this.samples=undefined;
+      this.loadingWave=false;
       this.local.pause();
       if (this.local.src) URL.revokeObjectURL(this.local.src);
       this.local.src = url;
-      this.attach(scoreId,id,bars,duration,file.name,events,fingerprint(mono));
+      this.attach(scoreId,id,bars,duration,file.name,events);
       return id;
     } catch {
       if (generation === this.generation) recordingInfo.set(tr('File not readable. Please select a browser supported audio format.'));
@@ -387,7 +389,7 @@ export class Editor {
     }
   }
 
-  attach(scoreId:string,id:string,bars:Bar[],duration:number,name:string,events:EventNote[],sound:Int8Array=new Int8Array()) {
+  attach(scoreId:string,id:string,bars:Bar[],duration:number,name:string,events:EventNote[]) {
       this.events=events;
       this.repeats.state('idle');
       this.key = 'guitar-detect.sync.v1.' + scoreId + '.' + id;
@@ -398,7 +400,7 @@ export class Editor {
       cursorLead.set(Number.isFinite(lead)?Math.max(-250,Math.min(250,lead)):40);
       barSelect.replaceChildren(...bars.map(b=>new Option(b.label)));
       input('zoom').value = '0';
-      recordingInfo.set(name + ' · ' + stamp(duration));
+      recordingInfo.set('');
       let restored=false;
       document.body.classList.add('recording');
       this.active=undefined;
@@ -429,20 +431,31 @@ export class Editor {
         catch { /* Older recordings can still be identified by their hash. */ }
       }
       this.repeats.update(this.map,events);
+      this.profile=undefined;
+      this.pendingProfile={first,profile:{version:1,scoreId,recordingId:id,duration,
+        title:get(scoreName),structure:scorePrint(bars,events),sound:new Int8Array()}};
+      matchMessage.set('');
+      matchOptions.set([]);
       // Open the editor for a new pairing. Restored pairs respect the chosen view.
       if(!restored && get(playerView)!=='edit')playerView.set('edit');
       else this.refreshSync();
       this.showSelected();
       this.changed();
-      const profile:Profile={version:1,scoreId,recordingId:id,duration,
-        title:el('title').textContent??'',structure:scorePrint(bars,events),sound};
-      this.profile=profile;
-      this.indexCurrent();
       // A reset saves an empty array. Start locally without waiting for match providers.
-      if(first && !this.video) this.analyze();
-      void this.suggest(profile,this.map,first);
+      if(this.video) this.finishProfile();
+      else if(first) void this.analyze();
       if(!first || this.video) this.restoreVersion();
       return first;
+  }
+
+  private finishProfile(sound?:Int8Array){
+    if(!this.pendingProfile || !this.map)return;
+    const {profile,first}=this.pendingProfile;
+    this.pendingProfile=undefined;
+    if(sound)profile.sound=sound;
+    this.profile=profile;
+    this.indexCurrent();
+    void this.suggest(profile,this.original?.map??this.map,first);
   }
 
   private indexCurrent(){
@@ -492,13 +505,14 @@ export class Editor {
     matchOptions.set([]);
     matchMessage.set('');
     this.profile=undefined;
+    this.pendingProfile=undefined;
     this.matchRevision++;
     this.cancelAnalysis();
     this.source = undefined;
     if(this.original?.fileUrl) URL.revokeObjectURL(this.original.fileUrl);
     this.original=undefined;
     this.events=[];
-    this.file=undefined;
+    this.loadingWave=false;
     this.preparing=false;
     this.repeats.state('idle');
     this.active=undefined;
@@ -514,7 +528,7 @@ export class Editor {
     this.local.removeAttribute('src');
     this.local.load();
     this.map = null;
-    this.samples = new Float32Array(0);
+    this.samples=undefined;
     recordingInfo.set('');
     this.refreshSync();
     document.body.classList.remove('recording');
@@ -653,8 +667,28 @@ export class Editor {
     return Math.max(0, Math.min(1,x / surface.clientWidth)) * this.map!.duration;
   }
   center(seconds:number) { view.scrollLeft = this.x(seconds) - view.clientWidth/2; }
+  private async loadWaveform(source:RecordingAudio){
+    const visible=()=>source===this.source && !el('syncPanel').hidden && view.clientWidth>0;
+    this.loadingWave=true;
+    if(this.pendingProfile)matchMessage.set(tr('Loading recording…'));
+    try {
+      const [samples,{sound}]=await Promise.all([source.waveform(visible),source.analysis()]);
+      if(source!==this.source)return;
+      this.finishProfile(sound);
+      if(!samples || !visible())return;
+      const original=this.original;
+      this.samples=original ? extendedSamples(samples,original.map.duration,original.plan.replays) : samples;
+      this.draw();
+    }catch{
+      if(source===this.source && this.pendingProfile)matchMessage.set(tr('Analysis unavailable.'));
+      if(visible())this.status(tr('Analysis unavailable.'));
+    }finally{
+      if(source===this.source)this.loadingWave=false;
+    }
+  }
   private resize() {
-    if (!this.map || !view.clientWidth) return;
+    if (!this.map || el('syncPanel').hidden || !view.clientWidth) return;
+    if(this.source && !this.samples && !this.loadingWave)void this.loadWaveform(this.source);
     const slider=input('zoom');
     const limit=waveWidth(view.clientWidth,this.map.duration,Infinity);
     slider.max=String(Math.log2(limit/view.clientWidth));
@@ -677,10 +711,11 @@ export class Editor {
   }
   private draw(preview?:number) {
     const map = this.map;
-    if (!map || !view.clientWidth) return;
+    if (!map || el('syncPanel').hidden || !view.clientWidth) return;
     const ctx = canvas.getContext('2d')!;
     const w = view.clientWidth, left = view.scrollLeft;
-    const step = this.samples.length / surface.clientWidth;
+    const samples=this.samples;
+    const step = (samples?.length??0) / surface.clientWidth;
     ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
     ctx.clearRect(0,0,w,140);
     if(this.video) {
@@ -699,9 +734,9 @@ export class Editor {
       }
     }
     ctx.fillStyle = '#64cfbf';
-    for (let i=0;this.samples.length && i<w;i++) {
+    for (let i=0;samples && i<w;i++) {
       let peak=0;
-      for(let j=Math.floor((left+i)*step);j<Math.min(this.samples.length,(left+i+1)*step);j++) peak=Math.max(peak,this.samples[j]);
+      for(let j=Math.floor((left+i)*step);j<Math.min(samples.length,(left+i+1)*step);j++) peak=Math.max(peak,samples[j]);
       ctx.fillRect(i,81-peak*40,1,1+peak*80);
     }
     ctx.font = '12px system-ui';

@@ -1,6 +1,8 @@
 * {
   box-sizing: border-box;
 }
+/* Loading a long score should not shift the centered toolbar sideways. */
+html {scrollbar-gutter:stable}
 header {
   position: sticky;
   top: var(--nav-height);
@@ -96,7 +98,7 @@ h2 {
 .verdict.warn {
   color: var(--accent);
 }
-body[data-mode='wait'] #transport {
+body[data-mode='wait']:not(:has(#startup:not(:empty))) #transport {
   display: none;
 }
 label.check {
@@ -284,7 +286,7 @@ body:not(.video) #guide {display:none}
 #guidePreview {font-variant-numeric:tabular-nums}
 body.video #analyze {display:none}
 body.video .sheet {max-height:46vh;overflow-y:auto}
-body.compactVideo #syncPanel, body.compactVideo #audioInfo,
+body.compactVideo #syncPanel,
 body.compactVideo #videoBox .sub {display:none}
 body.compactVideo #videoFrame {width:min(100%,360px)}
 body.compactVideo header {position:static}
@@ -299,7 +301,6 @@ body.practiceRepeat #structureInfo, body[data-mode="rank"] #repeatPanel {display
 #wave { display:block; height:140px; position:sticky; left:0; touch-action:none; cursor:crosshair; }
 #wavePosition { position:absolute; top:0; bottom:0; width:2px; background:white; pointer-events:none; }
 #audioTime { font-variant-numeric:tabular-nums; font-weight:650; }
-#audioInfo { overflow-wrap:anywhere; }
 #syncPanel .controls { align-items:center; gap:7px; }
 #syncPanel label { display:flex; align-items:center; gap:6px; }
 #syncPanel button { padding:6px 9px; }
@@ -474,7 +475,6 @@ summary {cursor:pointer}
   background:var(--tint);border:3px dashed var(--good);border-radius:8px;
   color:var(--good);font-size:clamp(18px,3vw,32px);font-weight:bold
 }
-#startup:not(:empty){padding:12px;color:var(--gold);text-align:center;overflow-wrap:anywhere}
 #marks .mark {
   pointer-events:auto;cursor:help;z-index:2;padding:0;min-width:0;min-height:0;
   box-sizing:border-box;border-radius:50%;
@@ -530,8 +530,6 @@ summary {cursor:pointer}
 #waveTools :is(#zoomIn,#zoomOut) {font-size:20px;line-height:1;min-width:36px}
 #waveView {overflow-anchor:none}
 
-#recordingSummary {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
-#recordingSummary:has(#audioInfo:not(:empty)) {margin-bottom:10px}
 #syncPanel[hidden] {display:none}
 
 /* Keep the fretboard in view. Only the notation scrolls for long repeats. */
@@ -540,7 +538,7 @@ body.scales header,body.scales .gameNav {position:static;flex:none}
 body.scales main {margin:0 auto;width:100%;display:flex;flex-direction:column;min-height:144px;padding-block:6px 10px;flex:1}
 body.scales .sheet {overflow:auto;overflow-anchor:none;min-height:0}
 body.scales main>.sub {font-size:0;min-height:0;line-height:1;text-align:right}
-body.scales main>.sub :is(#title,#tuning,.jumpHint){display:none}
+body.scales main>.sub :is(#tuning,.jumpHint){display:none}
 body.scales .legend {font-size:12px}
 body.scales[data-mode=wait] main>.sub {display:none}
 body.scales #patternPanel {margin-top:5px}
@@ -633,12 +631,13 @@ body:not(.scales) header{top:calc(var(--shell-height) + var(--nav-height))}
 .gameNav button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent)}
 .gameNav button.full{margin-left:auto;font-size:21px;padding:3px 11px}
 body[data-view]:not([data-view=edit]) :is(.sources,#youtubeForm,#barTools){display:none}
-body[data-view=play] :is(#speedLabel,#recordingSummary:not(:has(#audioInfo:not(:empty)))){display:none}
+body[data-view=play] #speedLabel{display:none}
 body[data-view=edit] header{position:static}
 body:not([data-mode=tempo]) .loopTools{display:none}
 .loopTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 body:not(.scales) header .inner{padding-block:7px}
 body:not(.scales) .playLine{margin-top:0}
+body[data-view=edit] .playLine{margin-top:8px}
 body:not(.scales) .status{grid-template-columns:1fr .85fr .9fr 2fr;gap:8px;margin-top:7px}
 body:not(.scales) .status>div{height:84px;min-height:0;padding:9px}
 body:not(.scales) .status .big{font-size:23px}
@@ -682,7 +681,10 @@ body.immersive.hideTools.playing header{top:0}
 }
 @media(max-height:500px){
   body:not(.scales):not([data-view=edit]) header{position:static}
-  body:not(.scales) .status>div{height:66px}
+  body:not(.scales) .status>div{height:66px;padding-block:4px}
+  body:not(.scales) .status h2{margin-bottom:1px}
+  body:not(.scales) .status .big{font-size:19px}
+  body:not(.scales) .status .bar{margin-block:2px;height:5px}
 }
 .loopTools{align-items:center}
 .loopTools small{color:var(--muted)}

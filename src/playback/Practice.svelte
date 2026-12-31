@@ -5,7 +5,7 @@
   import {tr} from '../i18n/i18n.ts';
   const scales=new URLSearchParams(location.search).has('scales');
   import {actions,loopPending,bestTempo,roundLabel,autoLabel,testSignal} from './practice-state.ts';
-  import {pauseMenu,startup} from './practice-state.ts';
+  import {pauseMenu} from './practice-state.ts';
   import PlayerGrip from './PlayerGrip.svelte';
   import PlayerSettings from './PlayerSettings.svelte';
   import ScaleOptions from '../scales/ScaleOptions.svelte';
@@ -38,7 +38,6 @@
     <button data-dialog="settings"  onclick={()=>show('settings')} aria-haspopup="dialog" aria-label={ui("Playback settings","Wiedergabeeinstellungen")}>☷<span> {ui("Audio","Audio")}</span></button>
   </div>
 </nav>
-<div id="startup" role="status">{$startup}</div>
 <header>
   <div class="inner">
     <div class="scalesOnly exerciseLine">

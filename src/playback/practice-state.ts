@@ -1,4 +1,5 @@
-import {writable} from 'svelte/store';
+import {derived,writable} from 'svelte/store';
+import {displaySong,type Info} from '../library/song-meta.ts';
 import type {Ranking} from './ranking.ts';
 
 export const activeStarter=writable<import('../library/starter-songs.ts').StarterSelection|undefined>();
@@ -27,7 +28,8 @@ export const roundLabel=writable('');
 export const bestTempo=writable('');
 export const autoLabel=writable('');
 export const testSignal=writable(false);
-export const scoreName=writable('');
+export const scoreDetails=writable<Info>({title:'',artist:''});
+export const scoreName=derived(scoreDetails,displaySong);
 export const tuningLabel=writable('');
 export const trackChoices=writable<{name:string;index:number;playable:boolean}[]>([]);
 export const selectedTrack=writable(0);

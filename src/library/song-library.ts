@@ -1,7 +1,7 @@
 import {tr} from '../i18n/i18n.ts';
 import {get} from 'svelte/store';
-import {scoreName,trackChoices,libraryStatus} from '../playback/practice-state.ts';
-import { displaySong } from './song-meta.ts';
+import {scoreDetails,scoreName,trackChoices,libraryStatus} from '../playback/practice-state.ts';
+import {songInfo} from './song-meta.ts';
 import { saveSong, songKey, type Song, type Backing } from './song-store.ts';
 
 export class SongLibrary {
@@ -11,7 +11,7 @@ export class SongLibrary {
 
   select(song:Song) {
     this.current=song;
-    scoreName.set(displaySong(song));
+    scoreDetails.set(songInfo(song));
   }
 
   clear() {
