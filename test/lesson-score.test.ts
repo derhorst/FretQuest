@@ -21,13 +21,14 @@ test('the score spans the entire exercise, with named rounds and no cursor steps
   assert.equal(bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest).length,part.labels.length);
   assert.equal(lessonScore([...rounds,{...repair,recall:true}],board),undefined);
 });
-test('Lesson tabs match every required attack and never reveal recall tasks',()=>{
-  let count=0;
+test('all guided sequences have exact tabs except ear and recall tasks',()=>{
   for(const lesson of course){
     const part=lessonScore(lesson,board);
-    if(lesson.recall||lesson.id.startsWith('ear'))assert.equal(part,undefined);
-    if(!part)continue;
-    count++;
+    if(lesson.recall||lesson.id.startsWith('ear')){
+      assert.equal(part,undefined,lesson.id);
+      continue;
+    }
+    assert.ok(part,lesson.id);
     const score=at.importer.ScoreLoader.loadAlphaTex(part.tex,new at.Settings());
     const bars=score.tracks[0].staves[0].bars;
     const beats=bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest);
@@ -36,10 +37,21 @@ test('Lesson tabs match every required attack and never reveal recall tasks',()=
       const target=courseTarget(step,board);
       assert.deepEqual(beats[i].notes.map(n=>[n.string-1,n.fret]).sort(),
         target.positions.map(p=>[p.string,p.fret]).sort(),lesson.id+' '+step);
+      if(lesson.id.startsWith('gym'))assert.equal(beats[i].notes[0].isHammerPullDestination,i%2===1);
     });
     if(lesson.id==='beat3')assert.equal(score.masterBars[0].timeSignatureNumerator,6);
   }
-  assert.ok(count>=20);
+});
+test('E major and E minor shows the changing order across rounds with no extra rests',()=>{
+  const rounds=lessonRounds(course.find(l=>l.id==='open2')!,'standard').map(r=>r.lesson);
+  const part=lessonScore(rounds,board)!;
+  assert.equal(part.free,true);
+  assert.deepEqual(part.labels,rounds.flatMap(r=>r.steps));
+  assert.deepEqual(part.labels.slice(4,10),['E','Em','Em','Em','E','E']);
+  const score=at.importer.ScoreLoader.loadAlphaTex(part.tex,new at.Settings());
+  const beats=score.tracks[0].staves[0].bars.flatMap(b=>b.voices[0].beats);
+  assert.equal(beats.length,part.labels.length);
+  assert.deepEqual(beats.map(b=>b.notes.find(n=>n.string===4)!.fret),part.labels.map(name=>name==='E'?1:0));
 });
 test('First play-along pairs a bass note and chord in each measure',()=>{
   const part=lessonScore(course.find(l=>l.id==='final1')!,board)!;
