@@ -10,8 +10,7 @@ button:hover,a:hover{border-color:var(--accent)}
 .options{align-items:end;margin-bottom:16px}
 label:not([hidden]){display:grid;gap:4px;font-size:13px;color:var(--muted)}
 select{font-size:15px}
-#reset,#best{margin-left:auto}
-#best{color:var(--gold)}
+#best{margin-left:auto;color:var(--gold)}
 progress{width:100%;height:13px;accent-color:var(--good);margin:5px 0 12px}
 #stage{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 article{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;text-align:center;padding:12px}

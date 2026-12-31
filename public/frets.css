@@ -10,7 +10,6 @@ button:hover,a:hover{border-color:var(--accent)}
 .options{align-items:end;margin:10px 0 24px}
 label{display:grid;gap:4px;font-size:13px;color:var(--muted)}
 select{font-size:15px}
-#reset{margin-left:auto}
 .quest{background:var(--tint);border:1px solid var(--accent);border-radius:8px;padding:20px 26px;justify-content:space-between}
 #number{letter-spacing:.1em;text-transform:uppercase;font-size:12px;color:var(--accent);font-weight:bold}
 h1{font-size:clamp(28px,5vw,50px);margin:0;letter-spacing:-.04em}

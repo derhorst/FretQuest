@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MicButton from '../shared/MicButton.svelte';
+  import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
   import Result from '../shared/Result.svelte';
@@ -56,6 +56,7 @@
     clearInterval(countdown);
   }
   let pausedAt=$state<number>(),reviewing=false;
+  const inRound=$derived($focusPlay||pausedAt!==undefined);
   function pause(){
     if(finished||pausedAt!==undefined||!$focusPlay)return;
     pausedAt=performance.now();clearInterval(countdown);stopTracking();focusPlay.set(false);
@@ -70,14 +71,18 @@
     track(tr('Find notes')+' · '+range,kind,'frets.html?'+new URLSearchParams({range:selectedRange,pool,tuning,duration}));
   }
   function reset(){
-    pausedAt=undefined;reviewing=false;focusPlay.set(false);stopTracking();mistakes=streak=0;missed=[];
+    reviewing=false;
+    deck=makeDeck(open,low,high,pool);
+    restart();
+  }
+  function restart(){
+    pausedAt=undefined;focusPlay.set(false);stopTracking();mistakes=streak=0;missed=[];
     clearTimers();
     resetStrum();
     started=undefined;
     finished=newBest=saveFailed=false;
     left=60;
     listener?.setFretboard(board);
-    deck=makeDeck(open,low,high,pool);
     try { best=Number(records.getItem(key))||0; } catch { best=0; }
     index=points=0;
     if(scroll) scroll.scrollLeft=0;
@@ -152,8 +157,9 @@
   }
   function review(){
     const items=missed;
-    duration='ten';reset();reviewing=true;
-    deck=Array.from({length:ROUND_SIZE},(_,i)=>items[i%items.length]);ask();
+    duration='ten';reviewing=true;
+    deck=Array.from({length:ROUND_SIZE},(_,i)=>items[i%items.length]);
+    restart();
   }
   function hint(){
     if(!acceptAttempt()) return;
@@ -215,11 +221,9 @@
   let configuring=$state(false);
 </script>
 
-<nav>
-  {#if $focusPlay||pausedAt!==undefined}<button onclick={()=>pausedAt===undefined?pause():resume()} aria-label={pausedAt===undefined?tr('Pause'):tr('Play')}>{pausedAt===undefined?'Ⅱ':'▶'}</button>{/if}
-  <strong>{tr('Find notes')}</strong>
-  <MicButton toggle={toggleMic}/>
-</nav>
+<ExerciseNav title={tr('Find notes')} microphone={toggleMic}
+  restart={inRound?restart:undefined} newRound={finished?undefined:reset}
+  paused={pausedAt!==undefined} pause={inRound?(pausedAt===undefined?pause:resume):undefined}/>
 <main>
   {#if !$focusPlay&&!finished}<MicPrompt/>{/if}
   {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
@@ -252,7 +256,6 @@
         <option value="dadgad">DADGAD</option><option value="openG">Open G</option>
       </select>
     </label>
-    <button id="reset" onclick={reset}>{tr('New round')}</button>
   </div>
   {#if finished}
     <Result title={newBest?tr('New record!'):''} hits={index} errors={mistakes} detail={points+tr(' Points')}/>

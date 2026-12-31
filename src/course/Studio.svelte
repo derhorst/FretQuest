@@ -1,6 +1,7 @@
 <script lang="ts">
  import {onDestroy} from 'svelte';
  import {ui,prefs,track} from '../progress/profile.ts';
+ import {tr} from '../i18n/i18n.ts';
  import {GuitarListener,Fretboard} from 'fretted';
  import {playExample} from './listening.ts';
  import {courseTarget} from './course-target.ts';
@@ -21,6 +22,11 @@
  let index=$state(0),mode=$state<Move>('hammer'),status=$state(''),hits=$state(0);
  let listening=$state(false),open=$state(location.hash==='#studio'),answer=$state(''),challenge=$state(-1);
  let listener:GuitarListener|undefined,controller:AbortController|undefined;
+ const judge=new Contour();
+ function restart(){
+   judge.reset();
+   status='';hits=0;
+ }
  function stop(){
    listener?.stop();listener=undefined;listening=false;
    controller?.abort();controller=undefined;
@@ -36,8 +42,7 @@
  }
  async function listen(){
    stop();
-   status='';hits=0;
-   const judge=new Contour();
+   restart();
    const input=listener=new GuitarListener({deviceId:prefs.device,minLevelDb:prefs.threshold});
    listening=true;
    input.on('frame',f=>{
@@ -71,11 +76,12 @@
     <p role="status">{answer}</p>
   </article>
   <article>
-   <select aria-label={ui('Technique','Technik')} bind:value={mode} onchange={()=>{stop();status='';hits=0}}>
+   <select aria-label={ui('Technique','Technik')} bind:value={mode} onchange={()=>{stop();restart()}}>
     <option value="hammer">Hammer-on</option><option value="pull">Pull-off</option><option value="slide">Slide</option><option value="bend">Bend</option>
    </select>
    <p>{instructions[mode]}</p>
    <button onclick={()=>listening?stop():listen()}>{listening?ui('Stop','Stopp'):ui('Start microphone','Mikrofon starten')}</button> {hits} ✓
+   {#if listening}<button type="button" onclick={restart}>{tr('Restart')}</button>{/if}
    <p role="status">{status}</p>
    <small>{ui('Checks the pitch movement on one string in standard tuning. Finger motion cannot be verified.','Prüft den Tonhöhenverlauf in Standardstimmung. Die Fingerbewegung ist nicht messbar.')}</small>
   </article>

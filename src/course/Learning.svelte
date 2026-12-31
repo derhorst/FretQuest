@@ -1,6 +1,6 @@
 <script lang="ts">
   import Encore from './Encore.svelte';
-  import MicButton from '../shared/MicButton.svelte';
+  import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
   import Result from '../shared/Result.svelte';
@@ -30,7 +30,6 @@
     }
     if(following)start(following);else map();
   }
-  $effect(()=>{focusPlay.set(phase==='play'||phase==='overview')});
   import LessonScore from './LessonScore.svelte';
   import {lessonScore} from './lesson-score.ts';
   import {onMount,tick} from 'svelte';
@@ -63,8 +62,10 @@
   let courseMap:ReturnType<typeof CourseMap>;
   let patternHost:HTMLElement;
   let listener:GuitarListener|undefined,judge:WaitModePractice|undefined;
-  let phase=$state<'map'|'overview'|'play'|'result'>('map');
+  let phase=$state<'map'|'overview'|'play'|'paused'|'result'>('map');
   const active=$derived(phase==='play');
+  const preview=$derived(phase==='overview'||phase==='paused');
+  $effect(()=>{focusPlay.set(active||preview)});
   let lesson=$state.raw<Lesson>(course[0]);
   let rounds=$state.raw<ReturnType<typeof lessonRounds>>([]);
   let quiz=$state.raw<Question[]>([]);
@@ -217,7 +218,7 @@
   }
   function overview(){
     cancelPlayback();stopTracking();
-    phase='overview';
+    phase=active?'paused':'overview';
     judge=undefined;
     window.scrollTo(0,0);
   }
@@ -230,18 +231,20 @@
     show();
     listen();
   }
-  function start(l:Lesson,repeat=false){
+  function start(l:Lesson,mode:'new'|'repeat'|'restart'='new'){
     notationFailed=false;
     cancelPlayback();
     resetStrum();
+    stopTracking();
     if(phase==='map'){
       returnY=window.scrollY;
       disposeMic=autoMic(()=>void connect(),stop);
     }
-    if(repeat&&bonus)rounds=rounds.slice(0,-1);
-    trouble.clear();roundErrors=cleanRounds=0;bpm=80;bonus=false;pulse=false;
-    if(!repeat){
-      stopTracking();
+    // Keep the original questions and variations, without the previous attempt's repair round.
+    if(mode!=='new'&&bonus)rounds=rounds.slice(0,-1);
+    trouble.clear();roundErrors=cleanRounds=0;bpm=80;bonus=false;
+    if(mode!=='restart')pulse=false;
+    if(mode==='new'){
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
       rounds=lessonRounds(l,examLevel?'short':hub?['short','standard','intensive'][adaptive]:courseMap.selection());
       if(hub&&adaptive<2)for(const r of rounds)for(const q of r.quiz){
@@ -253,6 +256,7 @@
 
     selectRound(0);
     errors=hints=firstTry=streak=0;
+    l=lesson;
     if(!examLevel){
       const url=new URL(location.href);
       url.searchParams.set('lesson',l.id);url.hash='';
@@ -260,7 +264,6 @@
     }
     byHand=false;
     feedback=strikeText=strikeKind='';
-    l=lesson;
     patternSteps=['major3','major4','major9'].includes(l.id)?majorLessons[1][2].split(' '):l.steps;
     scaleFrets=(/^(scale|bridge|major|link)/.test(l.id)||l.id==='blues1')?
       patternSteps.filter(step=>/^\d/.test(step)).map(step=>Number(step.slice(1))):[];
@@ -268,9 +271,8 @@
     path=(hub?l.path:tr('Level ')+level+' · '+ui('Module','Modul')+' '+number+' · '+position+'/'+unit.lessons.length)
       +' · '+courseMap.lengthText(lesson,rounds.length);
 
-    if(scaleFrets.length||['solo3','solo4'].includes(l.id)){overview();return;}
-    l=lesson;
-    patternSteps=[];
+    if(!scaleFrets.length&&!['solo3','solo4'].includes(l.id))patternSteps=[];
+    else if(mode!=='restart'){overview();return;}
     begin();
     window.scrollTo(0,0);
   }
@@ -497,11 +499,10 @@
   });
 </script>
 
-<nav hidden={phase==='map'}>
-  <strong>{hub?tr('Ear training'):tr('Learn guitar')}</strong>
-  {#if active}<button onclick={()=>$pauseGame()} aria-label={tr('Pause')}>Ⅱ</button>{/if}
-  <MicButton toggle={()=>{if(listener)stop();else{touch=false;void connect();}}}/>
-</nav>
+<ExerciseNav title={hub?tr('Ear training'):tr('Learn guitar')} hidden={phase==='map'}
+  restart={active||phase==='paused'?()=>start(lesson,'restart'):undefined}
+  pause={active?$pauseGame:undefined}
+  microphone={()=>{if(listener)stop();else{touch=false;void connect();}}}/>
 <main>
   {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt/>{/if}
   <section id="map" hidden={phase!=='map'||hub}><CourseMap bind:this={courseMap} visible={phase==='map'&&!hub} {start} {exam}/></section>
@@ -537,9 +538,9 @@
           </div>
         {/if}
       {/if}
-      <div id="scalePattern" bind:this={patternHost} hidden={phase!=='overview'&&!(active&&usePattern)}></div>
-      <div id="overview" hidden={phase!=='overview'}>
-        {#if lesson.id==='major4'&&!index}
+      <div id="scalePattern" bind:this={patternHost} hidden={!preview&&!(active&&usePattern)}></div>
+      <div id="overview" hidden={!preview}>
+        {#if lesson.id==='major4'&&phase==='overview'}
           <div id="phrase">
             <p>{tr('Four notes for your phrase')}</p>
             <div id="tones">
@@ -552,7 +553,7 @@
           </div>
         {/if}
         <button class="primary" id="begin"  disabled={lesson.id==='major4'&&choices.length!==4} onclick={begin}>
-          {index?tr('Keep practicing →'):tr('Start exercise →')}
+          {phase==='paused'?tr('Keep practicing →'):tr('Start exercise →')}
         </button>
       </div>
       <div id="play" hidden={!active}>
@@ -667,7 +668,7 @@
         {/if}<p id="summary">{summary}</p>
         <p id="destination">{following?tr('Up next · ')+following.title:examLevel<0?grades[examStep].lessons[0].title:hub?tr('Ear training'):tr('Back to practice plan')}</p>
         <div class="finishButtons">
-          <button id="again" onclick={()=>start(lesson,true)}>{tr('Repeat')}</button>
+          <button id="again" onclick={()=>start(lesson,'repeat')}>{tr('Repeat')}</button>
           <button id="continueLesson" bind:this={continueButton} class="primary" onclick={advance}>{tr('Next')}</button>
         </div>
       </div>

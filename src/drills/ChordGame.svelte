@@ -1,5 +1,5 @@
 <script lang="ts">
-  import MicButton from '../shared/MicButton.svelte';
+  import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
   import Result from '../shared/Result.svelte';
@@ -169,7 +169,7 @@
       duration='minute';
       [first,second]=series[minute];
     }
-    pausedAt=undefined;focusPlay.set(false);stopTracking();
+    pausedAt=undefined;focusPlay.set(false);stopTracking();resetStrum();
     silence();
     warning='';
     round=new Round(duration==='minute');
@@ -348,8 +348,9 @@
 
 <svelte:window onpageshow={e=>{if(e.persisted){if(inSeries)plan=currentSession();reset();}}}/>
 <svelte:document onvisibilitychange={()=>{if(inSeries&&document.hidden)pause()}}/>
-<nav><strong>{tr("Practice chords")}</strong>
-{#if stats.hits&&!ended}<button onclick={()=>pausedAt===undefined?pause():resume()} aria-label={pausedAt===undefined?tr('Pause'):tr('Play')}>{pausedAt===undefined?'Ⅱ':'▶'}</button>{/if}<MicButton toggle={()=>start(false)}/></nav>
+<ExerciseNav title={tr('Practice chords')} microphone={()=>start(false)}
+  restart={!ended&&queue.length?reset:undefined}
+  paused={pausedAt!==undefined} pause={stats.hits&&!ended?(pausedAt===undefined?pause:resume):undefined}/>
   <main>
     {#if !bus&&!ended}<MicPrompt required/>{/if}
     {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
@@ -384,7 +385,6 @@
       <label id="startLabel" hidden={mode==='review'}>{tr("Starting chord")}<select id="first" value={first} onchange={e=>{first=e.currentTarget.value; reset();}}>{#each names as name}<option value={name}>{name}</option>{/each}</select></label>
       <label id="pair" hidden={mode!=='pair'}>{tr("Change to")}<select id="second" value={second} onchange={e=>{second=e.currentTarget.value; reset();}}>{#each names as name}<option value={name} disabled={name===first}>{name}</option>{/each}</select></label>
       <label id="reviewLabel" hidden={mode!=='review'}>{tr("Tricky changes")}<select id="review" value={review} onchange={e=>{review=e.currentTarget.value; reset();}} onfocus={()=>updateHistory()}>{#each changes as c}<option value={c.from+'/'+c.to}>{c.from} → {c.to} · {c.errors}{tr(' Mistakes · ')}{c.hits}{tr(' correct')}</option>{/each}</select></label>
-      <button id="reset" onclick={reset}>{tr("New round")}</button>
     </div>
 
     {/if}
