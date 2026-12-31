@@ -3,6 +3,7 @@ import * as at from '@coderline/alphatab';
 import {shapes} from './chord-drill.ts';
 
 export const textFiles=/\.(txt|tab|crd|cho|chopro|chordpro|chords|pro)$/i;
+export const untimedChords=new WeakSet<at.model.Beat>();
 export const estimatedScores=new WeakSet<at.model.Score>();
 const pitches=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const standard=[40,45,50,55,59,64];
@@ -16,7 +17,7 @@ const pattern=/^([A-H][#b]?)(maj7|maj|min7|min|m9|m7|m6|m|M7|5|6|7sus4|7|9|sus2|
 const normalize=(s:string)=>s.replaceAll('♭','b').replaceAll('♯','#').replace(/^H/,'B').replace('/H','/B');
 function pc(s:string){return (pitches.indexOf(s[0].toUpperCase().replace('H','B'))+(s[1]==='b'?-1:s[1]==='#'?1:0)+12)%12;}
 function pitch(n:number){return pitches[n%12]+(Math.floor(n/12)-1);}
-type Attack={at:number;tab:string;name?:string;words?:string};
+type Attack={at:number;tab:string;name?:string;words?:string;untimed?:boolean};
 type Bar=Attack[];
 const group=(notes:string[])=>notes.length===1?notes[0]:'('+notes.join(' ')+')';
 function grip(name:string,custom:Map<string,number[]>){
@@ -100,10 +101,10 @@ export function textScore(text:string,settings=new at.Settings()){
     const groups=line.split('|').map(g=>g.trim()).filter(Boolean).map(g=>g.split(/\s+/));
     if(groups.length>1 && groups.flat().every(valid)) patterns.set(groups.flat().join(' '),groups);
   }
-  function chordBar(names:string[],lyrics:string[]=[]){
+  function chordBar(names:string[],lyrics:string[]=[],untimed=false){
     if(names.length>32) throw Error(tr('Too many chords in one bar.'));
     bars.push(names.flatMap((name,i)=>/^(N\.?C\.?|[-%])$/i.test(name)?[]:
-      [{name,tab:grip(name,custom),at:Math.round(32*i/names.length),words:lyrics[i]}]));
+      [{name,tab:grip(name,custom),at:Math.round(32*i/names.length),words:lyrics[i],untimed}]));
   }
   for(let i=0;i<lines.length;i++){
     const line=lines[i].trim();
@@ -157,7 +158,7 @@ export function textScore(text:string,settings=new at.Settings()){
     if(inline.some(m=>valid(m[1]))){
       inline.forEach((m,j)=>{
         const words=(j===0?line.slice(0,m.index):'')+line.slice(m.index+m[0].length,inline[j+1]?.index);
-        chordBar([m[1]],[words.trim()]);
+        chordBar([m[1]],[words.trim()],true);
       });
       continue;
     }
@@ -182,7 +183,7 @@ export function textScore(text:string,settings=new at.Settings()){
     const names=tokens.map(m=>m[0]);
     const words=tokens.map((m,j)=>lyrics?next.slice(j?m.index:0,tokens[j+1]?.index).trim():'');
     const groups=patterns.get(names.join(' '))??names.map(n=>[n]);
-    for(const group of groups) chordBar(group,words.splice(0,group.length));
+    for(const group of groups) chordBar(group,words.splice(0,group.length),!patterns.has(names.join(' ')));
     if(lyrics)i++;
   }
   if(bars.length>3000) throw Error(tr('Too many bars.'));
@@ -216,6 +217,7 @@ export function textScore(text:string,settings=new at.Settings()){
     bars[i].forEach((hit,j)=>{
       const beat=attacks[j];
       if(!beat) return;
+      if(hit.untimed)untimedChords.add(beat);
       if(hit.words) beat.text=hit.words;
       if(hit.name){
         const chord=new at.model.Chord();

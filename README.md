@@ -20,8 +20,10 @@ home page or under **Settings → Language**. Changing the language reloads the 
 4. Repeat the lesson or advance to the next one. Where the strum shortcut is available,
    mute the strings until the prompt appears, then strum firmly to continue.
 
-During ear training, listen to notes, intervals, chords and short phrases, identify them
-and play them back. Pause scoring to explore a hint on your guitar. Resume when ready.
+The 14 ear training lessons cover open strings, pitch direction, intervals, melodic
+contours, short phrases, chord qualities, chord changes and arpeggios. Read the
+listening cue, identify the example and play it back. A correct quiz answer reveals
+the actual notes, interval sizes or bass movement. Pause scoring to explore a hint on your guitar. Resume when ready.
 
 ## Practice modes
 

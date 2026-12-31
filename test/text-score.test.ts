@@ -73,3 +73,12 @@ test('mixed sheets count repeated tabs once per pass and reuse explicit bar grou
   assert.deepEqual(hits.slice(-3).map(t=>t.data.text),['one','two','three']);
   assert.equal(hits[0].notes[0],45);
 });
+
+test('only chord symbols without written bar lines have flexible timing',()=>{
+  for(const [text,free] of [['C   G',true],['[C]one [G]two',true],['| C | G |',false]] as const){
+    const score=textScore(text);
+    const events=alignmentEvents(score,recordingTimeline(score,new at.Settings()));
+    assert.equal(events.length,2);
+    assert.ok(events.every(e=>e.untimed===free));
+  }
+});

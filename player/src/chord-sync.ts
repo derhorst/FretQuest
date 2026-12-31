@@ -146,3 +146,48 @@ export function refineSheetPulse(req:RequestData,anchors:Anchor[],flux:Float32Ar
   }
   return changed;
 }
+
+// A lyric sheet gives the order of chords but does not measure their durations.
+// Compare the notes unique to each harmony across the two adjacent spans.
+export function refineFreeChanges(req:RequestData,anchors:Anchor[],audio:Float32Array,flux:Float32Array){
+  if(!req.estimated || anchors.length!==req.bars.length)return 0;
+  const symbols=new Map(req.events.filter(e=>e.untimed&&e.attack)
+    .map(e=>[Math.round(e.time*1000),new Set(e.notes.map(n=>n%12))]));
+  const chords=req.bars.map(b=>symbols.get(Math.round(b.time*1000)));
+  const times=anchors.map(a=>a.seconds);
+  let changed=0;
+  for(let i=1;i<anchors.length-1;i++){
+    const a=chords[i-1],b=chords[i];
+    if(!a||!b||anchors[i].confidence===undefined||anchors.slice(i-1,i+2).some(p=>p.uncertain))continue;
+    const left=[...a].filter(n=>!b.has(n)),right=[...b].filter(n=>!a.has(n));
+    if(!left.length||!right.length)continue;
+    const start=times[i-1],mid=times[i],end=times[i+1];
+    const radius=.56*Math.min(mid-start,end-mid);
+    if(radius<.3)continue;
+    const energy=(f:number,pcs:number[])=>pcs.reduce((sum,n)=>sum+(audio[f*13+n]??0),0)/pcs.length;
+    const origin=Math.ceil(start*20);
+    const sums=[0];
+    for(let f=origin;f<end*20;f++){
+      sums.push(sums.at(-1)!+energy(f,left)-energy(f,right));
+    }
+    const integral=(t:number)=>sums[Math.max(0,Math.min(sums.length-1,Math.round(t*20)-origin))]/20;
+    const window=Math.min(.55,radius*.7);
+    let best=mid,score=.035;
+    for(let k=Math.ceil((mid-radius)*200);k<=(mid+radius)*200;k++){
+      const t=k/200,shift=Math.abs(t-mid);
+      if(shift<.18||!(flux[k]>.35))continue;
+      const before=(integral(t)-integral(t-window))/window;
+      const after=(integral(t+window)-integral(t))/window;
+      if(before<.03||after>-.03)continue;
+      const gain=integral(t)-integral(mid);
+      if(gain<.05*shift)continue;
+      const value=gain-.025*shift+.08*(before-after)+.025*Math.min(1,flux[k]);
+      if(value>score){score=value;best=t;}
+    }
+    if(best!==mid && best>anchors[i-1].seconds && best<end){
+      anchors[i].seconds=best;
+      changed++;
+    }
+  }
+  return changed;
+}

@@ -1,4 +1,4 @@
-import {estimatedScores} from './text-score.ts';
+import {estimatedScores,untimedChords} from './text-score.ts';
 import {tr} from './i18n.ts';
 import type { GripNote } from './fingering.ts';
 import * as alphaTab from '@coderline/alphatab';
@@ -205,6 +205,7 @@ export function alignmentEvents(score: Score, lookup: alphaTab.midi.MidiTickLook
         const tick = occurrence.start + beat.absolutePlaybackStart - occurrence.masterBar.start;
         const time = lookup.tickToTime(tick,false)/1000;
         events.push({
+          untimed:untimedChords.has(beat),
           time, duration:lookup.tickToTime(tick+beat.playbackDuration,false)/1000-time,
           notes:staff.isPercussion ? [] : beat.notes.filter(n=>!n.isDead).map(n=>n.realValue),
           attack:beat.notes.some(n=>!n.isTieDestination)

@@ -4,6 +4,7 @@ import {chordTarget} from './chord-drill.ts';
 import {caged} from './course.ts';
 
 const extraGrips=new Map<string,[string,string]>([
+  ['Asus4',['x02230','--124-']],
   ['Fsmall',['xx3211','--3211']],['G5',['355xxx','134---']],['A5',['577xxx','134---']],
   ['C7',['x32310','-3241-']],['Dm7',['xx0211','---211']],
   ['Am7',['x02010','--2-1-']],['Gmaj7',['320002','32---1']]

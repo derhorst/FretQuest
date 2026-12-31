@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {refineChords,refineSheetPulse} from '../player/src/chord-sync.ts';
+import {refineChords,refineSheetPulse,refineFreeChanges} from '../player/src/chord-sync.ts';
 import type {Anchor} from '../player/src/sync.ts';
 
 const bars=Array.from({length:9},(_,i)=>({label:String(i),time:i*2}));
@@ -55,4 +55,24 @@ test('sheet pulse repairs an isolated offbeat only with attack evidence and with
   delete points[4].confidence;
   points[4].seconds=7.75;
   assert.equal(refineSheetPulse(sheet,points,signal),0);
+});
+
+test('untimed chord sheets allow six plus two beats in either order with harmonic and onset evidence',()=>{
+  const sheet={...req,estimated:true,events:events.slice(0,2).map(e=>({...e,untimed:true})),bars:bars.slice(0,3)};
+  for(const boundary of [1,3]){
+    const points=()=>sheet.bars.map(({time},bar)=>({bar,seconds:time,confidence:.85}));
+    const chroma=new Float32Array(4*20*13);
+    const attacks=new Float32Array(4*200);
+    for(let i=0;i<80;i++)for(const n of sheet.events[i<boundary*20?0:1].notes)chroma[i*13+n%12]=.55;
+    assert.equal(refineFreeChanges(sheet,points(),chroma,attacks),0);
+    attacks[boundary*200]=1;
+    const anchors=points();
+    assert.equal(refineFreeChanges(sheet,anchors,chroma,attacks),1);
+    assert.deepEqual(anchors.map(a=>a.seconds),[0,boundary,4]);
+    assert.equal(refineFreeChanges({...sheet,events:events.slice(0,2)},points(),chroma,attacks),0);
+    const pinned:Anchor[]=points();
+    delete pinned[1].confidence;
+    assert.equal(refineFreeChanges(sheet,pinned,chroma,attacks),0);
+    assert.equal(refineFreeChanges(sheet,points(),new Float32Array(chroma.length),attacks),0);
+  }
 });

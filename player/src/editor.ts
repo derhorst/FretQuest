@@ -74,6 +74,9 @@ export class Editor {
       this.save();
       (el('guide') as HTMLDetailsElement).open=false;
     });
+    for(const id of ['toggleSync','compactVideo']){
+      el(id).onclick=()=>this.showSync(!!el('syncPanel').hidden);
+    }
     el('analyze').onclick = () => this.worker ? this.cancelAnalysis() : this.analyze();
     el('checkPhrase').onclick=()=>{
       const point=this.map?.anchors.find(a=>a.uncertain);
@@ -314,7 +317,7 @@ export class Editor {
       this.status(message);
     };
     try {
-      const worker = this.worker = new Worker(new URL('./sync-worker.js',import.meta.url),{type:'module'});
+      const worker = this.worker = new Worker(new URL('./sync-worker.js?v=2',import.meta.url),{type:'module'});
       el('repeatPanel').hidden=true;
       el('analyze').textContent = tr('Cancel analysis');
       this.status(tr('Starting analysis…'));
@@ -397,7 +400,7 @@ export class Editor {
       barSelect.replaceChildren(...bars.map(b=>new Option(b.label)));
       input('zoom').value = '0';
       el('audioInfo').textContent = name + ' · ' + stamp(duration);
-      el('syncPanel').hidden = false;
+      let restored=false;
       document.body.classList.add('recording');
       this.active=undefined;
       let first = false;
@@ -415,6 +418,7 @@ export class Editor {
             project(data.template,this.map,[]);
             this.active=data.template;
           }
+          restored=this.map.hasSync;
           this.status(this.map.anchors.length ? tr('Markers loaded') : tr('No pinned markers yet'));
         }
       } catch { this.status(tr('Could not load saved markers')); }
@@ -424,8 +428,7 @@ export class Editor {
         catch { /* Older recordings can still be identified by their hash. */ }
       }
       this.repeats.update(this.map,events);
-      this.resize();
-      view.scrollLeft = 0;
+      this.showSync(!restored);
       this.showSelected();
       this.changed();
       const profile:Profile={version:1,scoreId,recordingId:id,duration,
@@ -512,7 +515,7 @@ export class Editor {
     this.map = null;
     this.samples = new Float32Array(0);
     el('audioInfo').textContent = '';
-    el('syncPanel').hidden = true;
+    this.showSync(false);
     document.body.classList.remove('recording');
     if (hadAudio) this.changed();
   }
@@ -522,7 +525,12 @@ export class Editor {
     const map=this.map!;
     const difference=map.duration/map.bars[map.bars.length-1].time;
     const auto=anchors.filter(a=>a.confidence!==undefined);
-    const anomaly=map.firstTempoAnomaly();
+    const symbols=new Set(this.events.filter(e=>e.untimed).map(e=>Math.round(e.time*1000)));
+    const flexible=new Set<number>();
+    map.bars.forEach((bar,i)=>{
+      if(i && symbols.has(Math.round(bar.time*1000)) && symbols.has(Math.round(map.bars[i-1].time*1000))) flexible.add(i);
+    });
+    const anomaly=map.firstTempoAnomaly(flexible);
     const conflict=anchors.filter(a=>a.uncertain);
     el('checkPhrase').hidden=!conflict.length;
     let range='';
@@ -570,6 +578,23 @@ export class Editor {
     barSelect.selectedIndex=index;
     this.center(seconds);
     this.pin(seconds,true);
+  }
+
+  private showSync(open:boolean){
+    el('syncPanel').hidden=!open;
+    el('toggleSync').hidden=!this.map || !!this.video;
+    el('compactVideo').hidden=!this.map || !this.video;
+    document.body.classList.toggle('compactVideo',!!this.video && !open);
+    const button=el(this.video?'compactVideo':'toggleSync');
+    button.setAttribute('aria-expanded',String(open));
+    button.textContent=this.video
+      ? (open?tr('Hide timeline'):tr('Show timeline'))
+      : (open?tr('Hide sync'):tr('Show sync'));
+    if(open && this.map){
+      this.resize();
+      this.center(this.audio.currentTime);
+      this.draw();
+    }
   }
 
   private selectedTime() {
@@ -643,7 +668,7 @@ export class Editor {
     this.draw();
   }
   update(time:number, follow:boolean) {
-    if (!this.map) return;
+    if (!this.map || el('syncPanel').hidden) return;
     const x = this.x(time);
     position.style.left = Math.min(surface.clientWidth-2,x) + 'px';
     if (follow && !this.drag && (x < view.scrollLeft || x > view.scrollLeft + view.clientWidth - 4)) view.scrollLeft = x - 30;

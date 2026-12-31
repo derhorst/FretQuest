@@ -53,14 +53,14 @@ export class TimeMap {
   }
 
   /** Compare against the written tempo map, including its tempo changes. */
-  firstTempoAnomaly():Bar | undefined {
+  firstTempoAnomaly(flexible=new Set<number>()):Bar | undefined {
     if(this.anchors.length<4) return;
     const rates=this.bars.slice(1).map((b,i)=>{
       const start=this.bars[i].time;
       return (this.media(b.time)-this.media(start))/(b.time-start);
     });
     const median=[...rates].sort((a,b)=>a-b)[Math.floor(rates.length/2)];
-    const index=rates.findIndex(r=>r<median*.75 || r>median*1.35);
+    const index=rates.findIndex((r,i)=>!flexible.has(i) && !flexible.has(i+1) && (r<median*.75 || r>median*1.35));
     return index<0 ? undefined : this.bars[index];
   }
 

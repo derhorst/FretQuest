@@ -127,7 +127,7 @@ test('listening rounds preserve pitch pools and only legato destinations can ski
     assert.deepEqual(l.steps.map((_,i)=>isLegato(l,i)),[false,true,false,true,false,true]);
 });
 
-import {questions,drills} from '../player/src/ear-drills.ts';
+import {questions,drills,explainSound} from '../player/src/ear-drills.ts';
 test('recognition exercises keep examples aligned with playable steps and offer distinct answers',()=>{
   for(let i=0;i<drills.length;i++){
     const id='ear'+(i+3);
@@ -135,6 +135,7 @@ test('recognition exercises keep examples aligned with playable steps and offer 
     for(let n=0;n<12;n++){
       const qs=questions(id);
       assert.equal(qs.length,3);
+      assert.equal(new Set(qs.map(q=>q.steps.join(" "))).size,3);
       assert.equal(qs.flatMap(q=>q.steps).length,lesson.steps.length);
       assert.ok(new Set(qs.map(q=>q.answer)).size>=2);
       for(const [j,q] of qs.entries()){
@@ -229,4 +230,33 @@ test('each open string has its own playable steel guitar sample',()=>{
     assert.equal(new TextDecoder().decode(sample.encoded.slice(0,4)),'OggS');
     assert.ok(sample.loopStart>0 && sample.loopEnd>sample.loopStart);
   }
+});
+
+test('ear training answers describe the playable pitches',()=>{
+  const pitch=(step:string)=>courseTarget(step,board).notes[0];
+  const options=(n:number)=>drills[n-3].options;
+  for(const q of options(9)){
+    const [a,b]=q.steps.map(pitch);
+    assert.equal(q.answer,a===b?'Same pitch':a<b?'Higher':'Lower');
+  }
+  for(const q of options(10)){
+    const [a,b]=q.steps.map(pitch);
+    assert.equal(b-a,q.answer==='Semitone'?1:2);
+  }
+  for(const q of options(11)){
+    const [a,b,c]=q.steps.map(pitch);
+    assert.equal(q.answer,(a<b?'Up':'Down')+' · '+(b<c?'up':'down'));
+  }
+  for(const q of options(12)){
+    const notes=courseTarget(q.steps[0],board).notes;
+    assert.deepEqual(new Set(notes.map(n=>n%12)),new Set([9,4,q.answer==='A'?1:q.answer==='Asus2'?11:2]));
+  }
+  for(const q of options(13))assert.equal(q.answer,q.steps.join(' → '));
+  for(const q of options(14)){
+    const [a,b,c]=q.steps.map(pitch);
+    assert.equal(c-a,7);
+    assert.equal(b-a,q.answer==='Major'?4:3);
+  }
+  assert.equal(explainSound([[60],[64],[67]],String),'60 → 64 → 67 · Semitones between notes +4 / +3');
+  assert.equal(explainSound([[52,55],[48,52]],String),'Bass notes · 52 → 48');
 });

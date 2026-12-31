@@ -530,3 +530,8 @@ summary {cursor:pointer}
 #waveTools #waveScale {min-width:5ch;font-variant-numeric:tabular-nums;color:var(--good)}
 #waveTools :is(#zoomIn,#zoomOut) {font-size:20px;line-height:1;min-width:36px}
 #waveView {overflow-anchor:none}
+
+#recordingSummary {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#recordingSummary:has(#audioInfo:not(:empty)) {margin-bottom:10px}
+#toggleSync {font-size:14px;min-height:32px;padding:5px 12px}
+#toggleSync[hidden],#compactVideo[hidden],#syncPanel[hidden] {display:none}

@@ -1,6 +1,6 @@
 import {tr} from './i18n.ts';
 import {refineEdges} from './edge-sync.ts';
-import {refineChords,refineSheetPulse} from './chord-sync.ts';
+import {refineChords,refineSheetPulse,refineFreeChanges} from './chord-sync.ts';
 import { estimateTimeline, align, features, refineAttacks, transients, type RequestData } from './align.ts';
 
 interface Analysis {audio:Float32Array;flux:Float32Array}
@@ -53,7 +53,8 @@ self.onmessage=async({data}:MessageEvent<RequestData & {pcm:Blob}>)=>{
     const anchors=align(timeline,audio);
     refineAttacks(timeline,anchors,flux);
     self.postMessage({status:tr('Matching chords and strums…')});
-    const adjusted=(refineChords(timeline,anchors,audio,flux)??0)+refineSheetPulse(timeline,anchors,flux);
+    const adjusted=(refineChords(timeline,anchors,audio,flux)??0)+refineSheetPulse(timeline,anchors,flux)
+      +refineFreeChanges(timeline,anchors,audio,flux);
     refineEdges(timeline,anchors,audio,flux);
     self.postMessage({anchors,adjusted});
   } catch(e) {

@@ -18,7 +18,7 @@
 <script type="module" src="dist/language.js"></script>
 
     <link rel="stylesheet" href="./theme.css">
-    <link rel="stylesheet" href="./practice.css?v=11">
+    <link rel="stylesheet" href="./practice.css?v=12">
   </head>
   <body>
     <dialog class="menu" id="grip" aria-labelledby="gripTitle">
@@ -208,10 +208,13 @@
       <section id="videoBox" hidden>
         <div id="videoFrame"></div>
         <div class="sub">Choose a local recording or the Guitar Pro timeline in the sync assistant. If the video has an intro, pause on the first beat and confirm it. Confirm another beat later to correct tempo differences.</div>
-        <button id="compactVideo" aria-pressed="false">Hide timeline</button>
+        <button id="compactVideo" aria-controls="syncPanel" aria-expanded="false" hidden>Hide timeline</button>
         <button id="closeVideo">Close video</button>
       </section>
-      <div id="audioInfo" role="status"></div>
+      <div id="recordingSummary">
+        <div id="audioInfo" role="status"></div>
+        <button id="toggleSync" aria-controls="syncPanel" aria-expanded="false" hidden>Show sync</button>
+      </div>
       <section id="syncPanel" hidden aria-label="Recording sync">
         <div class="controls">
           <strong>Recording</strong><span id="audioTime"></span>
@@ -331,7 +334,7 @@
         document.getElementById('songList').textContent=text;
       }
       const loading=setTimeout(()=>showStartup(tr('Still loading… If this continues, reload the page.')),8000);
-      import('./dist/player.js?v=13').then(()=>{
+      import('./dist/player.js?v=14').then(()=>{
         clearTimeout(loading);
         startup.textContent='';
       }).catch(error=>{

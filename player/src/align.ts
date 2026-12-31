@@ -2,7 +2,7 @@ import {tr} from './i18n.ts';
 import { checkPhrases } from './phrases.ts';
 import type { Anchor, Bar } from './sync.ts';
 
-export interface EventNote { time:number; duration:number; notes:number[]; attack:boolean }
+export interface EventNote { untimed?:boolean; time:number; duration:number; notes:number[]; attack:boolean }
 export interface RequestData {
   estimated?:boolean;
   bars:Bar[]; events:EventNote[]; duration:number; fixed:Anchor[]; id:string;

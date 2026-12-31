@@ -102,6 +102,7 @@
           {let n = $derived(stars(progress[lesson.id]))}
           <button onclick={()=>start(lesson)}>
             {group.lessons.indexOf(lesson)+1} · {lesson.title}
+            {#if lesson.id.startsWith('ear')}<span class="earIntro">{lesson.tip}</span>{/if}
             <span>{topics?'':lesson.path+' · '}{lengthText(lesson)}</span>
             <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Repeat'):
               (topics?recommended(lesson,progress):lesson===first)?tr('Recommended →'):tr('Start →')}</span>

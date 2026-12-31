@@ -4,12 +4,14 @@ import {majorLessons} from './major-course.ts';
 // Numeric steps start with the string (1 = high E), followed by the fret.
 export type Lesson={id:string;path:string;title:string;tip:string;steps:string[];requires:string[];recall:boolean};
 export const course:Lesson[]=[];
-function path(name:string,id:string,requires:string[],rows:[string,string,string,boolean?][]){
-  rows.forEach(([title,tip,sequence,recall=false],i)=>{
-    const key=id+(i+1);
+function path(name:string,id:string,requires:string[],rows:[string,string,string,boolean?][],order?:number[]){
+  // Reorder the listening path without changing existing progress keys.
+  for(const number of order??rows.map((_,i)=>i+1)){
+    const [title,tip,sequence,recall=false]=rows[number-1];
+    const key=id+number;
     course.push({id:key,path:name,title,tip,steps:sequence.split(' '),requires,recall});
     requires=[key];
-  });
+  }
 }
 path(tr('Beginner'),'start',[],[
   [tr('Your six strings'),tr('Tune to E A D G B e without a capo. Pluck each string from thickest to thinnest. ○ means play the string open.'),'60 50 40 30 20 10'],
@@ -104,7 +106,7 @@ path(tr('Ear training'),'ear',['neck1'],[
   [tr('Recognize open strings'),tr('Listen to the note and try to match it to an open string. Then play that string.'),'60 50 40 30 20 10',true],
   [tr('Find a note on one string'),tr('Compare the pitch with the open high e string. Move up one fret at a time until the notes match.'),'10 11 12 13 14',true],
   ...drills.map((d):[string,string,string]=>[d.title,d.tip,d.options.slice(0,3).flatMap(o=>o.steps).join(' ')])
-]);
+],[1,9,2,10,3,4,11,5,6,14,7,12,8,13]);
 path(tr('Beginner finale'),'final',['neck4','solo4','chord4'],[
   [tr('Your first play-along'),tr('Play the single note and then the whole chord. Keep the two attacks distinct.'),'60 Em 50 Am 53 C 50 Am 60 Em']
 ]);

@@ -373,17 +373,6 @@ function showVideoForm(show:boolean){
 $('youtubeToggle').onclick=()=>showVideoForm(Boolean(videoForm.hidden));
 $('closeVideo').onclick=()=>editor.close();
 
-function compactVideo(enabled:boolean) {
-  document.body.classList.toggle('compactVideo',enabled);
-  $('compactVideo').textContent=enabled ? tr('Show timeline') : tr('Hide timeline');
-  $('compactVideo').setAttribute('aria-pressed',String(enabled));
-}
-$('compactVideo').onclick=()=>{
-  compactVideo(!document.body.classList.contains('compactVideo'));
-  if(document.body.classList.contains('compactVideo')) $('videoBox').scrollIntoView({block:'start'});
-  else window.scrollTo(0,0);
-};
-
 function setVideoRate(rate:number) {
   clock.speed=rate;
   clock.reset();
@@ -394,7 +383,6 @@ function setVideoRate(rate:number) {
 editor.onVideoClosed=()=>{
   $('videoBox').hidden=true;
   $('videoFrame').replaceChildren();
-  compactVideo(false);
   document.body.classList.remove('video');
   modeSelect.disabled=false;
   speedSelect.disabled=false;

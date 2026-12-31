@@ -8,13 +8,13 @@
   import {strumNext,resetStrum} from '../src/strum-next.ts';
   import {stringLabel} from '../src/string-label.ts';
   import {tuningFrame} from '../src/tuner.ts';
-  import type {Question} from '../src/ear-drills.ts';
+  import {explainSound,type Question} from '../src/ear-drills.ts';
   import {lessonRounds} from '../src/lesson-rounds.ts';
   import {isLegato,playExample,listeningHints} from '../src/listening.ts';
   import {grades} from '../src/lesson-map.ts';
   import {majorLessons,octave,phraseSteps} from '../src/major-course.ts';
   import {pattern,drawPattern,markPattern} from '../src/pattern.ts';
-  import {Fretboard,GuitarListener,WaitModePractice} from 'fretquest';
+  import {noteName,Fretboard,GuitarListener,WaitModePractice} from 'fretquest';
   import {course,award,stars,played,clean,type Lesson,type Progress} from '../src/course.ts';
   import {autoMic,openMic,cancelMicStart} from '../src/microphone.ts';
   import {records,storeRecord} from '../src/shared.ts';
@@ -45,6 +45,9 @@
   let tipIndex=$state(0), revealed=$state(false);
   let returnY=0;
   const question=$derived(quiz[which]);
+  const explanation=$derived(question&&recognized
+    ? explainSound(question.steps.map(step=>target(step).notes),midi=>tr(noteName(midi,{octave:false})))
+    : '');
   const ear=$derived(lesson.id.startsWith('ear'));
   const hiddenNote=$derived(ear&&!quiz.length);
   const target=(step:string)=>courseTarget(step,board);
@@ -335,7 +338,11 @@
   <section id="game" hidden={phase==='map'}>
     <button id="back" onclick={map}>{tr('← Learning path')}</button>
     <article>
-      <small id="path">{path}</small><h1 id="title">{lesson.title}</h1><p id="tip">{lesson.tip}</p>
+      <small id="path">{path}</small><h1 id="title">{lesson.title}</h1>
+      <p id="tip" class={{earTip:ear}}>
+        {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
+        {lesson.tip}
+      </p>
       <div id="scalePattern" bind:this={patternHost} hidden={phase!=='overview'&&!(active&&usePattern)}></div>
       <div id="overview" hidden={phase!=='overview'}>
         {#if lesson.id==='major4'&&!index}
@@ -367,6 +374,7 @@
             <h2 id="ask">{recognized?question.answer:question.prompt}</h2>
             <button class="primary" id="quizPlay" title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>
             <button id="slow" hidden={question.steps.length===1} disabled={playingPitch} onclick={()=>replay(true)}>{tr('Listen slowly')}</button>
+            {#if explanation}<p class="earExplanation">{explanation}</p>{/if}
             <p id="quizFeedback" role="status">{quizFeedback}</p>
             <div id="answers">
               {#if !recognized}
