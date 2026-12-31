@@ -26,51 +26,52 @@ function component(samples: Float32Array, start: number, size: number, omega: nu
   return { amplitude: 2 * Math.hypot(re, im) / size, phase: Math.atan2(im, re) };
 }
 
-interface BassAttack {
-  gain: number;
-  root: Peak | false | undefined;
-}
-
 // Treat phase differences below roughly a tenth of a cycle as drift.
 const PHASE_AGREEMENT = 0.8;
 
-/** Separate a bass stroke from a chord that is still ringing. */
-export function bassAttack(peaks: Peak[], before: Peak[], frequency: number,
-  samples: Float32Array, rate: number, age: number): BassAttack | undefined {
-  if (frequency > 155 || samples.length < 0.16 * rate) return;
-  // If the microphone raises the level of the whole chord, account for it
-  // during subtraction too, so old strings don't become wrong notes.
+/** Estimate a common rise in recording level from the other ringing strings. */
+export function ringingGain(peaks: Peak[], before: Peak[], frequency?: number): number {
   const strongest = Math.max(...before.map(p => p.amplitude));
   const gains = before.filter(p => p.frequency < 500 && p.amplitude > strongest * 0.15 &&
-    Math.abs(p.frequency / frequency - Math.round(p.frequency / frequency)) > 0.09)
+    (!frequency || Math.abs(p.frequency / frequency - Math.round(p.frequency / frequency)) > 0.09))
     .map(p => strongestNear(peaks, p.frequency) / p.amplitude).sort((a, b) => a - b);
-  const gain = gains.length >= 3 ? Math.max(1, gains[Math.floor(gains.length / 2)]) : 1;
-  const root = bassRestart(peaks, before, frequency, samples, rate, age, gain);
-  return {gain, root};
+  return gains.length >= 3 ? Math.max(1, gains[Math.floor(gains.length / 2)]) : 1;
 }
 
 // Return the measured peak for a new stroke, false for a release, or
 // undefined to use normal detection (including missing fundamentals).
-function bassRestart(peaks: Peak[], before: Peak[], frequency: number,
+export function stringRestart(peaks: Peak[], before: Peak[], frequency: number,
   samples: Float32Array, rate: number, age: number, gain: number): Peak | false | undefined {
-  // Give a thumb stroke time to settle. Don't let a later swell earn a hit.
+  // On treble strings, overlapping bass harmonics can dominate the measured
+  // phase. Keep the independent upper-partial test in hasPluck for those.
+  if (frequency >= 260 || samples.length < 0.16 * rate) return;
+  if (frequency > 155) {
+    // Muting or repicking a lower string also resets its harmonics.
+    for (const h of [2, 3]) {
+      const lower = strongestNear(before, frequency / h);
+      if (!lower) continue;
+      const ratio = strongestNear(peaks, frequency / h) / lower;
+      if (ratio < 0.83 || ratio > 1.1) return;
+    }
+  }
+  // Give a pick time to settle. Don't let a later swell earn a hit.
   if (age < 0.095 || age > 0.13) return false;
   const near = (p: Peak) => Math.abs(p.frequency / frequency - 1) < 0.03;
   const root = peaks.find(near);
-  const bass = before.find(near);
-  const omega = 2 * Math.PI * (bass?.frequency ?? root?.frequency ?? frequency) / rate;
+  const previousRoot = before.find(near);
+  const omega = 2 * Math.PI * (previousRoot?.frequency ?? root?.frequency ?? frequency) / rate;
   const size = Math.round(0.063 * rate);
   const onset = samples.length - Math.round(age * rate);
   const early = component(samples, onset, size, omega);
   const now = component(samples, samples.length - size, size, omega);
   // A dull contact noise dies very quickly even while the chord stays loud.
   if (now.amplitude < early.amplitude * 0.6 || now.amplitude > early.amplitude * 1.5) return false;
-  if (!root) return bass ? false : undefined;
+  if (!root) return previousRoot ? false : undefined;
   // A neighbouring ringing string can bleed into the analysis window but
   // rotates out of phase at the target frequency.
   if (Math.cos(now.phase - early.phase) < PHASE_AGREEMENT) return false;
   if (before.some(p => p.amplitude > now.amplitude * 8)) return false;
-  if (!bass) {
+  if (!previousRoot) {
     // A neighbouring bass can keep the fundamental band loud even after
     // contact noise dies away. Check the octave too if it was previously quiet.
     if (!strongestNear(before, frequency * 2)) {
@@ -110,8 +111,12 @@ export function hasPluck(peaks: Peak[], fresh: Peak[], before: Peak[], frequency
   // already checks the upper partials before restoring this fundamental.
   const current = strongestNear(peaks, frequency);
   if (frequency >= 260 && fundamental === current && old > 0 && fundamental >= floor) {
-    if (current < old * 0.8) return true;
-    if (current <= old * 1.25) return false;
+    if (current < old * 0.7) return true;
+    if (current <= old * 1.25) {
+      // The open high e can coincide with the fourth harmonic of low E.
+      // Look for independent, newly sounded upper partials of the high e.
+      return [2, 3, 4, 5].filter(h => strongestNear(fresh, h * frequency) > current * 0.12).length >= 2;
+    }
   }
   // A quiet treble pick can cancel part of an overlapping bass harmonic.
   if (frequency >= 260 && current > old * 1.5 && fundamental >= Math.max(floor, prior * 0.09)) return true;
@@ -138,15 +143,15 @@ function repicked(peaks: Peak[], before: Peak[], fresh: Peak[], f: number, previ
   return falling.length >= 3;
 }
 
-export function attackPeaks(peaks: Peak[], before: Peak[], notes: number[], a4: number, age: number, bass?: BassAttack): Peak[] {
+export function attackPeaks(peaks: Peak[], before: Peak[], notes: number[], a4: number, age: number, gain = 1, root?: Peak | false): Peak[] {
   const fresh: Peak[] = [];
   for (const peak of peaks) {
     // Keep a verified quiet repick in the normal tuning and extra-note checks.
-    if (peak === bass?.root) {
+    if (peak === root) {
       fresh.push(peak);
       continue;
     }
-    const prior = strongestNear(before, peak.frequency) * (bass?.gain ?? 1);
+    const prior = strongestNear(before, peak.frequency) * gain;
     if (peak.amplitude > 1.25 * prior) fresh.push({ frequency: peak.frequency, amplitude: peak.amplitude - prior });
   }
   if (!before.length) return fresh;

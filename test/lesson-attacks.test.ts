@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {Fretboard, GuitarAnalyzer, WaitModePractice} from '../src/engine/index.ts';
+import {Fretboard, GuitarAnalyzer, TempoModePractice, WaitModePractice, type PracticeTarget, type TempoEvent} from '../src/engine/index.ts';
 import {shapes, strictMatcher} from '../src/drills/chord-drill.ts';
 import {studies} from '../src/course/course-studies.ts';
 import {courseTarget} from '../src/course/course-target.ts';
@@ -137,5 +137,74 @@ test('hand noise, partial mutes and a very quiet chord tail do not score a strin
     }
     assert.ok(contacts > 0, 'contact must actually trigger the onset detector');
     for (const judge of judges) assert.equal(judge.hits + judge.misses, 0);
+  }
+});
+
+function playInTime(audio: Float32Array, target: PracticeTarget, {speed = 1, allowChangeNoise = false} = {}) {
+  const input = new GuitarAnalyzer({sampleRate: 48000});
+  const targets = [{time: .1, notes: em}, target].map(t => ({...t, time: t.time! * speed}));
+  const judge = new TempoModePractice(input, targets, {allowChangeNoise});
+  const events: TempoEvent[] = [];
+  for (let i = 0; i < audio.length; i += 128) {
+    for (const frame of input.push(audio.subarray(i, i + 128))) {
+      events.push(...judge.process(frame, frame.time * speed, speed));
+    }
+  }
+  events.push(...judge.end(speed));
+  return {events, results: judge.results, stats: judge.stats};
+}
+
+test('a mute leaves the beat open for the real pick, with its own offset and pitch', () => {
+  const ringing = dampedChord(em.map(() => 1), 1, {contact: .8, thump: .15, pitch: 40, seed: 1});
+  const target = {time: .94, notes: [40]};
+  for (const pitch of [40, 45]) {
+    const audio = mix([{samples: ringing}, {at: .97, samples: pluck(pitch, {amplitude: .12, duration: .45})}]);
+    for (const allowChangeNoise of [false, true]) {
+      const {events, stats} = playInTime(audio, target, {allowChangeNoise, speed: allowChangeNoise ? .5 : 1});
+      const second = events[1];
+      assert.ok(second.type === 'hit' || second.type === 'wrong');
+      assert.equal(second.type, pitch === 40 ? 'hit' : 'wrong');
+      assert.ok(Math.abs(second.offset - .03) < .02);
+      assert.equal(stats.extra, 0);
+    }
+  }
+  // Neither timeout nor stopping during verification may award points or
+  // leave the provisional target unaccounted for.
+  for (const audio of [ringing, ringing.slice(0, .96 * 48000)]) {
+    const {events} = playInTime(audio, {time: .62, notes: [40]});
+    assert.deepEqual(events.map(e => e.type), ['hit', 'missed', 'finished']);
+  }
+});
+
+test('ringing strings do not cost extra strokes between beats or substitute for repeated strums', () => {
+  const swell = dampedChord(em.map(() => 1.45), 1, {contact: .8});
+  const muted = dampedChord([0, 0, 0, 1, 1, 1], 1, {contact: .8});
+  for (const audio of [swell, muted]) {
+    const {stats} = playInTime(audio, {time: 1.4, notes: em});
+    assert.equal(stats.extra, 0);
+    for (const strum of [undefined, 'symbol', 'tab'] as const) {
+      assert.deepEqual(playInTime(audio, {time: .8, notes: em, strum}).results, ['onTime', 'missed']);
+    }
+  }
+  const pick = playStrings(board, [{at: .1, shape: '022000'}, {at: .8, shape: 'x0xxxx'}]);
+  assert.equal(playInTime(pick, {time: 1.4, notes: em}).stats.extra, 1);
+});
+
+test('an old Em chord name cannot hide a new E major strum in a tab or chord sheet', () => {
+  const wrong = playStrings(board, [{at: .1, shape: '022000'}, {at: .65, shape: '022100'}]);
+  const soft = playStrings(board, [{at: .1, shape: '022000'}, {at: .65, shape: '022000', level: .5}]);
+  for (const strum of ['symbol', 'tab'] as const) {
+    const target = {time: .65, notes: em, strum};
+    assert.deepEqual(playInTime(wrong, target).results, ['onTime', 'wrong']);
+    assert.deepEqual(playInTime(soft, target).results, ['onTime', 'onTime']);
+  }
+});
+
+test('a soft pick on a middle string is heard in both drills and songs', () => {
+  for (const shape of ['xx2xxx', 'xxx0xx', 'xxxx0x']) {
+    const audio = playStrings(board, [{at: .1, shape: '022000'}, {at: .8, shape, level: .5}]);
+    const notes = board.notesFromShape(shape);
+    assert.deepEqual(play(audio, [em, notes]), {hits: [0, 1], misses: []});
+    assert.deepEqual(playInTime(audio, {time: .8, notes}).results, ['onTime', 'onTime']);
   }
 });

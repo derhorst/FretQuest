@@ -88,7 +88,7 @@ class Attack {
   }
 
   /** Feeds the next frame. Returns the verdict once there is one. */
-  update(frame: Frame, verifyAttack = false): Verdict | null {
+  update(frame: Frame): Verdict | null {
     const noteSettle = this.options.noteSettle ?? 0.04;
     const chordSettle = this.options.chordSettle ?? 0.18;
     const age = frame.time - this.start;
@@ -103,9 +103,9 @@ class Attack {
       // sustained partials even if the old string dominates the pitch estimate.
       if(age>=Math.max(noteSettle,.07)){
         const result=this.matcher.matchAttack(this.notes,{
-          strict: true, verifyAttack, tolerance: this.options.tolerance, extraThreshold: this.options.extraThreshold
+          strict: true, verifyAttack: true, tolerance: this.options.tolerance, extraThreshold: this.options.extraThreshold
         });
-        const fresh = !verifyAttack || this.verifyPick(result, frame, age, noteSettle);
+        const fresh = this.verifyPick(result, frame, age, noteSettle);
         right=fresh && (result.hit || (!frame.polyphonic && !!frame.pitch && frame.pitch.clarity>.9 &&
           pitchMatches(frame.pitch,this.notes[0],this.options) && !result.extra.length));
         if(fresh && !right && result.extra.length){
@@ -130,12 +130,12 @@ class Attack {
         right = this.matches();
       }
     } else if (this.harmony) {
-      if (age >= 0.09) right = this.matchesHarmony(frame);
+      if (age >= 0.09) right = this.matchesHarmony(frame, age >= chordSettle, age <= chordSettle + 0.06);
     } else if (age >= chordSettle) {
-      right = this.matches(true, verifyAttack && age <= chordSettle + 0.16);
+      right = this.matches(true, age <= chordSettle + 0.06);
     } else if (age >= 0.06) {
       // A first impression, in case the next attack comes before the chord has settled.
-      this.provisional = this.matches(false);
+      this.provisional = this.matches(false, true);
     }
     if (right) this.everRight = true;
     this.right = right ? this.right + 1 : 0;
@@ -180,31 +180,38 @@ class Attack {
       .sort((a, b) => a - b);
   }
 
-  private matchesHarmony(frame: Frame): boolean {
+  private matchesHarmony(frame: Frame, settled: boolean, verifyAttack: boolean): boolean {
     const expected = this.harmony!;
     const options = matchOptions(this.options);
     const full = this.matcher.match(this.notes, options);
-    const fresh = this.matcher.matchAttack?.(this.notes, options) ?? full;
+    const fresh = this.isolated(options, settled, verifyAttack) ?? full;
     const classes = (result: MatchResult) => new Set(result.notes.filter(n => n.present).map(n => n.midi % 12));
     const present = classes(full);
     this.missing = full.notes.filter(n => !present.has(n.midi % 12)).map(n => n.midi);
     // A held chord alone cannot earn another hit. Octave doublings are optional.
-    if (classes(fresh).size < 2) return false;
+    if (fresh.freshAttack === false || this.isRelease || classes(fresh).size < 2) return false;
     // Octave doublings are allowed. Only penalize newly struck foreign tones.
     if (options.strict && fresh.extra.some(n => !expected.has(n.midi % 12))) return false;
     const heard = frame.chord?.pitchClasses;
-    // A chord name can't verify intonation within a narrower pitch window.
-    const useName = options.tolerance === undefined || options.tolerance >= 50;
+    // The smoothed name can still belong to the previous chord during a
+    // change. It also can't verify intonation within a narrow pitch window.
+    const useName = settled && (options.tolerance === undefined || options.tolerance >= 50);
     if (useName && heard?.length === expected.size && heard.every(pc => expected.has(pc))) return true;
     return present.size === expected.size;
   }
 
+  private isolated(options: MatchOptions, settled: boolean, verifyAttack: boolean): MatchResult | undefined {
+    if (this.options.isolatePlucks === false || !this.matcher.matchAttack) return;
+    const result = this.matcher.matchAttack(this.notes, { ...options, verifyAttack });
+    if (settled && verifyAttack && (result.hit || result.freshAttack !== undefined)) {
+      this.verifiedAttack ||= result.freshAttack ?? result.hit;
+    }
+    return result;
+  }
+
   private matches(settled = true, verifyAttack = false): boolean {
     const options = matchOptions(this.options);
-    const result = this.options.isolatePlucks !== false && this.matcher.matchAttack
-      ? this.matcher.matchAttack(this.notes, { ...options, verifyAttack })
-      : this.matcher.match(this.notes, options);
-    if (verifyAttack && result.freshAttack !== undefined) this.verifiedAttack ||= result.freshAttack;
+    const result = this.isolated(options, settled, verifyAttack) ?? this.matcher.match(this.notes, options);
     // Name absent chord tones using the whole sustained sound. A shared
     // partial masked by another string is not necessarily a missing finger.
     if (settled && !result.hit) {
@@ -212,7 +219,7 @@ class Attack {
         ? this.matcher.match(this.notes, options) : result;
       this.missing = audible.notes.filter(note => !note.present).map(note => note.midi);
     }
-    return result.hit;
+    return result.hit && !this.isRelease;
   }
 }
 
@@ -343,7 +350,7 @@ export class WaitModePractice<T = unknown> {
       return events;
     }
 
-    const verdict = attack.update(frame, true);
+    const verdict = attack.update(frame);
     if (verdict === 'right') {
       this.advance(frame, events);
     } else if (verdict === 'wrong') {
@@ -450,7 +457,8 @@ export class TempoModePractice<T = unknown> {
   private extras = 0;
   private cursor = 0;
   private attack: { judge: Attack; index: number; songTime: number; pendingWrong?: boolean } | null = null;
-  private stray: { start: number; songTime: number; pitches: Map<number, number> } | null = null;
+  private stray: { start: number; songTime: number; pitches: Map<number, number>; confirmed: boolean } | null = null;
+  private chordSounding = false;
   private legato: { index: number; frames: number } | null = null;
   private lastAttack = -Infinity;
   private previousPitch: number | null = null;
@@ -491,6 +499,7 @@ export class TempoModePractice<T = unknown> {
     }
     this.attack = null;
     this.stray = null;
+    this.chordSounding = false;
     this.legato = null;
     this.previousPitch = null;
     this.done = false;
@@ -535,6 +544,9 @@ export class TempoModePractice<T = unknown> {
     };
 
     if (frame.onset) {
+      // A release may have provisionally claimed the beat. Reopen it before
+      // finding the nearest target so the real pick keeps its own timing.
+      if (this.attack?.judge.isRelease && this.attack.judge.cut() === 'wrong') this.releaseTarget();
       let index = this.nearestOpen(songTime, reach, false, lateReach);
       const open = this.attack;
       // A strum takes a moment and can be reported as two attacks. The second one belongs to
@@ -560,12 +572,14 @@ export class TempoModePractice<T = unknown> {
           this.attack = { judge, index, songTime };
         } else if (!this.done && frame.time - this.lastAttack > 0.15 && !this.inAccompaniment(songTime)) {
           // Once the piece is over, whatever is played no longer counts.
-          this.stray = { start: frame.time, songTime, pitches: new Map() };
+          const verify = this.chordSounding && options.isolatePlucks !== false && !!this.matcher.matchAttack;
+          this.stray = { start: frame.time, songTime, pitches: new Map(), confirmed: !verify };
         }
         this.lastAttack = frame.time;
       }
     }
     this.previousPitch = frame.pitch?.midi ?? null;
+    this.chordSounding = frame.notes.length > 1;
 
     if (this.attack) {
       const verdict = this.attack.pendingWrong ? 'wrong' : this.attack.judge.update(frame);
@@ -575,7 +589,17 @@ export class TempoModePractice<T = unknown> {
 
     if (this.stray) {
       if (frame.pitch) this.stray.pitches.set(frame.pitch.midi, (this.stray.pitches.get(frame.pitch.midi) ?? 0) + 1);
-      if (frame.time - this.stray.start >= 0.15) this.reportStray(frame, events);
+      const age = frame.time - this.stray.start;
+      // Between beats there is no target. Verify the pitches we actually hear
+      // so touching ringing strings cannot deduct points for an extra pick.
+      if (!this.stray.confirmed && age >= 0.095 && age <= 0.14) {
+        const pitches = frame.pitch && !frame.polyphonic ? [frame.pitch.midi] : frame.notes.map(n => n.midi);
+        this.stray.confirmed = pitches.some(midi => {
+          const result = this.matcher.matchAttack!([midi], { verifyAttack: true });
+          return result.hit && result.freshAttack !== false;
+        });
+      }
+      if (age >= 0.15) this.reportStray(frame, events);
     }
 
     // A legato target needs no attack: it is there when it sounds around its time.
@@ -642,9 +666,10 @@ export class TempoModePractice<T = unknown> {
 
   private reportStray(frame: Frame, events: TempoEvent<T>[]): void {
     const stray = this.stray!;
+    this.stray = null;
+    if (!stray.confirmed) return;
     const likeliest = [...stray.pitches].sort((a, b) => b[1] - a[1])[0];
     const heard = likeliest ? [likeliest[0]] : frame.notes.filter((note) => !note.ringing).map((note) => note.midi);
-    this.stray = null;
     if(!heard.length&&this.options.neutralIfUnclear?.())return;
     this.extras++;
     events.push({ type: 'extra', time: stray.songTime, heard });
@@ -663,8 +688,18 @@ export class TempoModePractice<T = unknown> {
     return best;
   }
 
+  private releaseTarget(): void {
+    const {index} = this.attack!;
+    this.taken[index] = false;
+    // The cursor may already have passed a late attack during analysis.
+    // Normal expiry (or end) must still count an unplayed note exactly once.
+    this.cursor = Math.min(this.cursor, index);
+    this.attack = null;
+  }
+
   private finish(verdict: Verdict, speed: number, events: TempoEvent<T>[]): void {
     const { judge, index, songTime } = this.attack!;
+    if (verdict === 'wrong' && judge.isRelease) return this.releaseTarget();
     this.attack = null;
     const target = this.targets[index];
     if(verdict==='wrong'&&!judge.hasEvidence()&&this.options.neutralIfUnclear?.())return;
