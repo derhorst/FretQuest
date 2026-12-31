@@ -3,7 +3,7 @@ import {strumNext,resetStrum} from './strum-next.ts';
 import {stringLabel} from './string-label.ts';
 import {tuningFrame} from './tuner.ts';
 import {markPattern} from './pattern.ts';
-import {estimatedScores} from './text-score.ts';
+import {estimatedScores,showChordLengths} from './text-score.ts';
 import {countIn,countPattern} from './count-in.ts';
 import {autoMic,openMic,cancelMicStart} from './microphone.ts';
 import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from './recording-cursor.ts';
@@ -199,6 +199,7 @@ function beginCount(){
 }
 
 const editor = new Editor(() => {
+  if(score && showChordLengths(score,editor.map)) api.render();
   cancelCount?.();
   ranking.abort();
   stopAuto();

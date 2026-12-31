@@ -612,11 +612,15 @@ export class Editor {
   }
   private pin(seconds:number,fromScore=false) {
     if (!this.map) return;
+    const index=barSelect.selectedIndex;
+    const localEdit=this.source?.estimated && this.map.anchors.length===this.map.bars.length &&
+      seconds>this.map.anchors[index-1]?.seconds && seconds<this.map.anchors[index+1]?.seconds &&
+      this.events.some(e=>e.untimed && Math.abs(e.time-this.map!.bars[index].time)<.001);
     const recalculate = this.worker || this.map.anchors.some(a=>a.confidence !== undefined);
     if (this.map.pin(barSelect.selectedIndex,seconds,fromScore)) {
       this.refitVideo();
       this.save();
-      if (recalculate && !this.video) this.analyze();
+      if (recalculate && !localEdit && !this.video) this.analyze();
     }
     else {
       this.status(tr('Marker must be within the recording and between neighboring pinned markers'));

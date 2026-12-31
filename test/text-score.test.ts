@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as at from '@coderline/alphatab';
-import {textScore,estimatedScores} from '../player/src/text-score.ts';
+import {textScore,estimatedScores,showChordLengths} from '../player/src/text-score.ts';
 import {importSong} from '../player/src/import-score.ts';
 import {targetsFor,recordingTimeline,alignmentEvents} from '../player/src/score.ts';
 import {align,estimateTimeline} from '../player/src/align.ts';
@@ -81,4 +81,44 @@ test('only chord symbols without written bar lines have flexible timing',()=>{
     assert.equal(events.length,2);
     assert.ok(events.every(e=>e.untimed===free));
   }
+});
+
+import {TimeMap} from '../player/src/sync.ts';
+test('unequal free chord lengths render as dotted whole and half without changing playback ticks',()=>{
+  const map=new TimeMap([0,2,4].map(time=>({time,label:String(time)})),140);
+  map.restore([130.440,134.621,136.015].map((seconds,bar)=>({seconds,bar})));
+  const score=textScore('C G');
+  const beats=score.tracks[0].staves[0].bars.map(b=>b.voices[0].beats[0]);
+  const ticks=beats.map(b=>b.absolutePlaybackStart);
+  assert.ok(showChordLengths(score,map));
+  assert.deepEqual(score.masterBars.map(m=>m.timeSignatureNumerator),[6,2]);
+  assert.deepEqual(beats.map(b=>[b.duration,b.dots]),[[1,1],[2,0]]);
+  assert.deepEqual(beats.map(b=>b.absolutePlaybackStart),ticks);
+  assert.equal(showChordLengths(score,map),false);
+  assert.ok(showChordLengths(score,null));
+  assert.deepEqual(beats.map(b=>[b.duration,b.dots]),[[1,0],[1,0]]);
+  assert.equal(showChordLengths(textScore('| C | G |'),map),false);
+});
+
+test('all half-beat splits preserve two attacks, ties and the original tick grid',()=>{
+  const score=textScore('C G');
+  const map=new TimeMap([0,2,4].map(time=>({time,label:String(time)})),8);
+  const voices=score.tracks[0].staves[0].bars.map(b=>b.voices[0]);
+  for(let units=1;units<16;units++){
+    map.restore([0,units/2,8].map((seconds,bar)=>({seconds,bar,confidence:.9})));
+    showChordLengths(score,map);
+    assert.deepEqual(targetsFor(score,0).map(t=>t.tick),[0,3840]);
+    voices.forEach((v,i)=>{
+      const expected=i?16-units:units;
+      const m=v.bar.masterBar;
+      assert.equal(m.timeSignatureNumerator*8/m.timeSignatureDenominator,expected);
+      assert.equal(v.beats.at(-1)!.displayEnd,expected*480);
+      for(const beat of v.beats.slice(1)){
+        assert.ok(beat.notes.length && beat.notes.every(n=>n.isTieDestination&&n.tieOrigin?.tieDestination===n));
+      }
+    });
+  }
+  showChordLengths(score,null);
+  assert.deepEqual(voices.map(v=>v.beats.length),[1,1]);
+  assert.equal(voices[0].beats[0].nextBeat,voices[1].beats[0]);
 });

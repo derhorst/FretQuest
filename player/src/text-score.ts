@@ -232,3 +232,88 @@ export function textScore(text:string,settings=new at.Settings()){
   score.tracks[0].name=hasTabs?tr('ASCII tab'):tr('Chords');
   return score;
 }
+
+// Durations in eighth notes. Split non-standard values into tied notes.
+const values=[12,8,6,4,3,2,1];
+const printedLengths=new WeakMap<at.model.Beat,number>();
+function printLength(first:at.model.Beat,eighths:number){
+  const voice=first.voice;
+  const next=voice.beats.at(-1)!.nextBeat;
+  voice.beats.length=1;
+  for(const note of first.notes)note.tieDestination=null;
+  const master=voice.bar.masterBar;
+  master.timeSignatureNumerator=eighths%2?eighths:eighths/2;
+  master.timeSignatureDenominator=eighths%2?8:4;
+  let beat=first;
+  for(let offset=0;offset<eighths;){
+    const units=values.find(n=>n<=eighths-offset)!;
+    if(offset){
+      const previous=beat;
+      beat=new at.model.Beat();
+      voice.addBeat(beat);
+      previous.nextBeat=beat;
+      beat.previousBeat=previous;
+      for(const origin of previous.notes){
+        const note=new at.model.Note();
+        note.string=origin.string;
+        note.fret=origin.fret;
+        note.isTieDestination=true;
+        note.tieOrigin=origin;
+        origin.tieDestination=note;
+        beat.addNote(note);
+      }
+      beat.finish(new at.Settings());
+      // The recording map still spans the original four quarter-note ticks.
+      beat.playbackStart=Math.round(3840*offset/eighths);
+      beat.playbackDuration=Math.round(3840*(offset+units)/eighths)-beat.playbackStart;
+    }
+    beat.dots=units===12||units===6||units===3?1:0;
+    beat.duration=8/(beat.dots?units*2/3:units);
+    beat.displayStart=offset*480;
+    beat.displayDuration=units*480;
+    offset+=units;
+  }
+  beat.nextBeat=next;
+  if(next)next.previousBeat=beat;
+  printedLengths.set(first,eighths);
+}
+
+export function showChordLengths(score:at.model.Score,map:import('./sync.ts').TimeMap|null){
+  if(!estimatedScores.has(score))return false;
+  const beats=score.tracks[0].staves[0].bars.map(bar=>{
+    const first=bar.voices[0].beats[0];
+    return untimedChords.has(first) && (first.voice.beats.length===1 || printedLengths.has(first)) ? first : undefined;
+  });
+  const counts=beats.map(()=>8);
+  if(map && map.bars.length===beats.length+1 && map.anchors.length===map.bars.length){
+    const candidates=[];
+    for(let i=0;i<beats.length-1;i++){
+      if(!beats[i]||!beats[i+1])continue;
+      const [a,b,c]=map.anchors.slice(i,i+3);
+      if(a.uncertain||b.uncertain||c.uncertain)continue;
+      const raw=16*(b.seconds-a.seconds)/(c.seconds-a.seconds);
+      const units=Math.round(raw);
+      if(units<=0||units>=16||units===8||Math.abs(raw-units)>.42)continue;
+      // Prefer the pair whose total still fits two bars at the local tempo.
+      const nearby=map.anchors.slice(Math.max(0,i-4),i+7);
+      const spans=nearby.slice(1).map((p,j)=>p.seconds-nearby[j].seconds).sort((x,y)=>x-y);
+      const median=(spans[Math.floor((spans.length-1)/2)]+spans[Math.floor(spans.length/2)])/2;
+      const error=Math.abs((c.seconds-a.seconds)/(2*median)-1);
+      if(error>.18 && b.confidence!==undefined)continue;
+      candidates.push({i,units,error,manual:b.confidence===undefined});
+    }
+    candidates.sort((a,b)=>Number(b.manual)-Number(a.manual)||a.error-b.error);
+    for(const {i,units} of candidates){
+      if(counts[i]!==8||counts[i+1]!==8)continue;
+      counts[i]=units;
+      counts[i+1]=16-units;
+    }
+  }
+  let changed=false;
+  beats.forEach((beat,i)=>{
+    if(!beat || (printedLengths.get(beat)??8)===counts[i])return;
+    printLength(beat,counts[i]);
+    changed=true;
+  });
+  return changed;
+}

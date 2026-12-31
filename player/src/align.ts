@@ -130,9 +130,14 @@ export function align(req:RequestData, audio:Float32Array):Anchor[] {
     }
   }
   let x=0,y=0;
-  for(const a of fixed) {
+  for(const [index,a] of fixed.entries()) {
     const end=frame(bars[a.bar].time), stop=Math.min(m,frame(a.seconds));
-    segment(x,y,end,stop,x===0 && fixed[0]?.bar!==0,false);
+    // No internal marker to discover between adjacent pinned free chords.
+    if(req.estimated && fixed[index-1]?.bar===a.bar-1 &&
+      events.some(e=>e.untimed && frame(e.time)===x)){
+      for(let k=x;k<end;k++)path[k]=y+(stop-y)*(k-x)/(end-x);
+      path[end]=stop;
+    }else segment(x,y,end,stop,x===0 && fixed[0]?.bar!==0,false);
     x=end; y=stop;
   }
   segment(x,y,n,m,!fixed.length,true);
