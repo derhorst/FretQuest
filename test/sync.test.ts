@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { passes, markerTime, scoreOffset } from '../player/src/sync/score-markers.ts';
-import { TimeMap, peaks } from '../player/src/sync/sync.ts';
+import { passes, markerTime, scoreOffset } from '../src/sync/score-markers.ts';
+import { TimeMap, peaks } from '../src/sync/sync.ts';
 
 const bars = [0,3,6,9,12].map((time,i)=>({time,label:String(i+1)}));
 
@@ -81,7 +81,7 @@ test('score marker displacement survives saving, reloading and further edits',()
 });
 
 test('wave zoom keeps the pointed time stationary and clamps both ends', async()=>{
-  const {waveWidth,zoomScroll}=await import('../player/src/sync/wave-zoom.ts');
+  const {waveWidth,zoomScroll}=await import('../src/sync/wave-zoom.ts');
   assert.equal(waveWidth(800,180,0),800);
   assert.equal(waveWidth(800,180,1),1600);
   assert.equal(waveWidth(800,180,12),180000);

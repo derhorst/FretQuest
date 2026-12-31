@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {splitFiles} from '../player/src/library/file-drop.ts';
+import {splitFiles} from '../src/library/file-drop.ts';
 
 test('pair order, mixed case and empty MIME types',()=>{
   const score=new File([],'Gitarre.GP4'),audio=new File([],'Song.FlAc');

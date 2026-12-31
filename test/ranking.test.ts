@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { points, Ranking, rankingKey } from '../player/src/playback/ranking.ts';
+import { points, Ranking, rankingKey } from '../src/playback/ranking.ts';
 
 const stats = { onTime: 1, early: 1, late: 1, wrong: 1, missed: 1, extra: 1 };
 test('points reward accuracy and never go negative', () => {

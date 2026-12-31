@@ -1,4 +1,4 @@
-import type { Frame, GuitarAnalyzer } from '../src/index.ts';
+import type { Frame, GuitarAnalyzer } from '../src/engine/index.ts';
 
 /** Feeds a signal in audio-callback sized blocks and collects the frames. */
 export function run(analyzer: GuitarAnalyzer, signal: Float32Array, blockSize = 128): Frame[] {

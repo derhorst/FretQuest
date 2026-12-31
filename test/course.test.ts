@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {course,recommended,award,stars,type Progress} from '../player/src/course/course.ts';
-import {courseTarget,firstFret} from '../player/src/course/course-target.ts';
+import {course,recommended,award,stars,type Progress} from '../src/course/course.ts';
+import {courseTarget,firstFret} from '../src/course/course-target.ts';
 import {Fretboard} from 'fretted';
 const board=new Fretboard();
 
@@ -69,7 +69,7 @@ test('every lesson independently earns stars without completing earlier lessons'
   }
 });
 
-import {majorLessons,octave,phraseSteps,scaleFinger} from '../player/src/course/major-course.ts';
+import {majorLessons,octave,phraseSteps,scaleFinger} from '../src/course/major-course.ts';
 test('each G major box covers all strings and resolves to its original tonic without gaps',()=>{
   for(const i of [1,4,5,6,7]){
     const steps=majorLessons[i][2].split(' ');
@@ -91,7 +91,7 @@ test('motifs repeat the selected pitches before resolving to G',()=>{
   assert.deepEqual(phraseSteps(motif),[...motif,...motif,octave[0]]);
 });
 
-import {grades,ordered,findLessons,nextLesson,lessonLocation} from '../player/src/course/lesson-map.ts';
+import {grades,ordered,findLessons,nextLesson,lessonLocation} from '../src/course/lesson-map.ts';
 test('all lessons appear exactly once in the seven grades and retain their topic identity',()=>{
   assert.equal(grades.length,7);
   assert.equal(ordered.length,course.length);
@@ -125,7 +125,7 @@ test('new grips have the expected pitch classes',()=>{
     assert.deepEqual(new Set(courseTarget(name,board).notes.map(n=>n%12)),new Set(pcs),name);
   }
 });
-import {variation,isLegato} from '../player/src/course/listening.ts';
+import {variation,isLegato} from '../src/course/listening.ts';
 test('sound checks cover precisely the playable strings between two strums',()=>{
   for(const id of ['sound1','sound2','sound3']){
     const {steps}=course.find(l=>l.id===id)!;
@@ -148,7 +148,7 @@ test('listening rounds preserve pitch pools and only legato destinations can ski
     assert.deepEqual(l.steps.map((_,i)=>isLegato(l,i)),[false,true,false,true,false,true]);
 });
 
-import {questions,drills,explainSound} from '../player/src/course/ear-drills.ts';
+import {questions,drills,explainSound} from '../src/course/ear-drills.ts';
 test('recognition exercises keep examples aligned with playable steps and offer distinct answers',()=>{
   for(let i=0;i<drills.length;i++){
     const id='ear'+(i+3);
@@ -187,7 +187,7 @@ test('Next follows the current lesson order and filters after awarding progress'
   assert.equal(nextLesson(path.at(-1)!,true,'',false,{}),undefined);
 });
 
-import {guitarTone} from '../player/src/course/listening.ts';
+import {guitarTone} from '../src/course/listening.ts';
 test('ear training plucks stay in tune and decay to silence',()=>{
   for(const rate of [44100,48000])for(const midi of [40,45,55,64,76]){
     const samples=guitarTone(midi,rate,1.18);
@@ -202,7 +202,7 @@ test('ear training plucks stay in tune and decay to silence',()=>{
   }
 });
 
-import {lessonRounds,roundCount} from '../player/src/course/lesson-rounds.ts';
+import {lessonRounds,roundCount} from '../src/course/lesson-rounds.ts';
 test('length presets keep complete phrases and lengthen short practice sessions',()=>{
   for(const l of course){
     const count=roundCount(l,'standard');
@@ -236,7 +236,7 @@ test('new passes change the instructions together with the exercise',()=>{
   assert.deepEqual(strings[3],strings[0]);
   assert.deepEqual(passes('chord1')[2].steps,['52','42','Em']);
 });
-import {listeningHints} from '../player/src/course/listening.ts';
+import {listeningHints} from '../src/course/listening.ts';
 test('listening hints always leave multiple possible strings or frets',()=>{
   for(const id of ['ear1','ear2']){
     const lesson=course.find(l=>l.id===id)!;
@@ -252,7 +252,7 @@ test('listening hints always leave multiple possible strings or frets',()=>{
   assert.deepEqual(listeningHints('neck4',0,3),[]);
 });
 
-import {steelStrings} from '../player/src/audio/guitar-samples.ts';
+import {steelStrings} from '../src/audio/guitar-samples.ts';
 import {readFileSync} from 'node:fs';
 test('each open string has its own playable steel guitar sample',()=>{
   const bytes=readFileSync('node_modules/@coderline/alphatab/dist/soundfont/default.sf3');

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {compareAudio,compareScore,fingerprint,scorePrint} from '../player/src/sync/fingerprint.ts';
-import {bestMatches,match,type Candidate,type Profile} from '../player/src/sync/matching.ts';
+import {compareAudio,compareScore,fingerprint,scorePrint} from '../src/sync/fingerprint.ts';
+import {bestMatches,match,type Candidate,type Profile} from '../src/sync/matching.ts';
 
 const bars=Array.from({length:13},(_,time)=>({time,label:String(time)}));
 const events=bars.slice(0,-1).map(({time})=>({time,duration:.5,notes:[40+time],attack:true}));

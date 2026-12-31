@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as at from '@coderline/alphatab';
-import {textScore,estimatedScores,showChordLengths} from '../player/src/notation/text-score.ts';
-import {importSong} from '../player/src/notation/import-score.ts';
-import {targetsFor,recordingTimeline,alignmentEvents} from '../player/src/notation/score.ts';
-import {align,estimateTimeline} from '../player/src/sync/align.ts';
-import {splitFiles} from '../player/src/library/file-drop.ts';
+import {textScore,estimatedScores,showChordLengths} from '../src/notation/text-score.ts';
+import {importSong} from '../src/notation/import-score.ts';
+import {targetsFor,recordingTimeline,alignmentEvents} from '../src/notation/score.ts';
+import {align,estimateTimeline} from '../src/sync/align.ts';
+import {splitFiles} from '../src/library/file-drop.ts';
 
 test('ASCII tabs preserve strings, dropped tuning, multi-digit frets, legato and simultaneous attacks',()=>{
   const text=['e|0-2h3p2-|10/12---|','B|1-------|--------|','G|--------|--------|','D|--------|--------|','A|--------|--------|','D|0-------|--------|'].join('\r\n');
@@ -83,7 +83,7 @@ test('only chord symbols without written bar lines have flexible timing',()=>{
   }
 });
 
-import {TimeMap} from '../player/src/sync/sync.ts';
+import {TimeMap} from '../src/sync/sync.ts';
 test('unequal free chord lengths render as dotted whole and half without changing playback ticks',()=>{
   const map=new TimeMap([0,2,4].map(time=>({time,label:String(time)})),140);
   map.restore([130.440,134.621,136.015].map((seconds,bar)=>({seconds,bar})));

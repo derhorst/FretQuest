@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readLanguage,tr} from '../player/src/i18n/i18n.ts';
-import {scales,scaleId} from '../player/src/scales/scales.ts';
-import {grades} from '../player/src/course/lesson-map.ts';
-import {variations} from '../player/src/course/course-studies.ts';
-import {course} from '../player/src/course/course.ts';
+import {readLanguage,tr} from '../src/i18n/i18n.ts';
+import {scales,scaleId} from '../src/scales/scales.ts';
+import {grades} from '../src/course/lesson-map.ts';
+import {variations} from '../src/course/course-studies.ts';
+import {course} from '../src/course/course.ts';
 
 test('language defaults to English unless German is explicitly saved',()=>{
   for(const value of [null,'','en','fr','de']){

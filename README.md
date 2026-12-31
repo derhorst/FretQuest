@@ -1,6 +1,6 @@
 # Fretted
 
-[Open Fretted](https://derhorst.github.io/Fretted/) · [Guided course](https://derhorst.github.io/Fretted/player/learn.html) · [My songs](https://derhorst.github.io/Fretted/player/songs.html)
+[Open Fretted](https://derhorst.github.io/Fretted/) · [Guided course](https://derhorst.github.io/Fretted/learn.html) · [My songs](https://derhorst.github.io/Fretted/songs.html)
 
 Fretted is a browser-based guitar trainer and a TypeScript library for detecting notes,
 chords and attacks. Use a microphone or audio interface to practice, or try the on-screen
@@ -97,6 +97,22 @@ Select the saved profile and save the settings to apply it. The display options
 include left-handed diagrams and a light theme. The full-screen button also
 provides a compact layout when the browser cannot enter native full screen.
 
+**Settings → Audio and timing → Note & chord recognition** sets one level for
+microphone-based lessons, drills, scales and songs, including scored runs. Save
+and reload to apply it in this browser.
+
+- **Relaxed** allows up to 50 cents of deviation and tolerates more spill from
+  other strings. In a voicing of four or more notes, one octave doubling can
+  be missing if the same chord tone is still audible in another octave.
+- **Normal** is the original scoring behavior. It checks all required notes
+  and uses a 45-cent window for spectral matching.
+- **Strict** narrows the pitch window to 25 cents and checks more closely
+  for extra notes, including newly struck foreign tones in chord symbols.
+
+These levels leave timing, the noise gate and the tuner's ±5-cent check unchanged.
+When strings overlap, the tuner follows the newly plucked string. If a harmonic
+masks its fundamental, mute the previous string or select the desired string.
+
 ## Practice modes
 
 ### Find notes
@@ -180,8 +196,8 @@ The instrumental studies are short guitar adaptations. The historical sources ar
 
 Switchyard Lights (rock), Riverbend Twelve (blues) and Iron Lantern (metal)
 are original Fretted studies. The catalog and stable IDs live in
-`player/src/library/starter-songs.ts`, the lead sheets in `player/src/library/starter-parts.ts`
-and the arrangement generator in `player/src/library/starter-score.ts`.
+`src/library/starter-songs.ts`, the lead sheets in `src/library/starter-parts.ts`
+and the arrangement generator in `src/library/starter-score.ts`.
 
 ## Play along with a song
 
@@ -236,8 +252,8 @@ track options apply to MIDI playback. Opening a menu pauses playback.
 ### Import formats
 
 - Guitar Pro, MusicXML (.xml, .musicxml, .mxl), TablEdit (.tef), Capella XML
-  (.capx, .capxml) and alphaTex (.atex, .alphatex). The bundled
-  [example score](player/beispiel-kapo.gp) includes a capo and a bass track.
+  (.capx, .capxml) and alphaTex (.atex, .alphatex). The
+  [example score](test/fixtures/capo.gp) includes a capo and a bass track.
 - MIDI formats 0 and 1 with a musical time base. Import uses a sixteenth-note grid
   per track and instrument channel. It groups simultaneous notes and clips overlaps
   at the next attack. Channel 10 percussion and channels outside the playable range
@@ -558,15 +574,15 @@ Use Node.js 22 and npm. From the repository root run
 npm ci
 npm test
 npm run typecheck
-npm run player
+npm run dev
 ```
 
-Open [the trainer](http://localhost:4173/player/) or [the detection demo](http://localhost:4173/).
+Open [Fretted](http://localhost:4173/). The local server only exposes the built website.
 `npm test` builds first. `npm run build` compiles TypeScript, the spectrum WebAssembly
 module and the Svelte UI. `npm run typecheck` checks TypeScript and Svelte.
 
 For local HTTPS, install mkcert and run `npm run lan -- 192.168.1.42` using your own
-private IPv4 address. Open `https://192.168.1.42:4173/player/` on the target device.
+private IPv4 address. Open `https://192.168.1.42:4173/` on the target device.
 Trust the local CA only on devices you manage. Never share the CA private key.
 The LAN server serves an allowlist and keeps the last successful build during edits.
 
@@ -580,24 +596,30 @@ This is useful for checking the complete AudioWorklet path without an instrument
 
 | Location | Responsibility |
 | --- | --- |
-| `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
-| `player/ui/` | Page entry points, Svelte screens and controls grouped by feature |
-| `player/ui/shell/`, `player/ui/home/` | Navigation, settings, tuner, dashboard and daily setlist |
-| `player/src/audio/` | Microphone access, tuning, samples, count-in and calibration |
-| `player/src/course/`, `player/src/drills/` | Lesson content, exercise rules, chord rounds and fretboard quiz |
-| `player/src/scales/` | Scale patterns, selection and personal bests |
-| `player/src/library/` | Song storage, metadata, starter songs and file selection |
-| `player/src/notation/` | Score imports, alphaTab targets, cursor and timing marks |
-| `player/src/playback/` | Player coordination, clock, sections, takes and scoring |
-| `player/src/sync/`, `player/spectrum.wat` | Waveform editing, alignment worker and spectrum analysis |
-| `player/src/progress/` | Profile, daily goals, setlists, session timer and record sync |
-| `player/src/i18n/` | English source strings and German translations |
-| `player/src/shared/`, `player/ui/shared/` | Guitar diagrams, labels and shared controls |
-| `player/build-ui.mjs` | Svelte compilation and shared browser modules |
-| `demo/` | Local servers and static site packaging |
+| `src/engine/` | Standalone detection library, fretboard, pitch matching and practice engines |
+| `src/entries/` | Browser entry points that mount the Svelte pages |
+| `src/shell/`, `src/home/` | Navigation, settings, dashboard and daily setlist |
+| `src/audio/` | Microphone access, recognition presets, tuning, samples, count-in and calibration |
+| `src/course/`, `src/drills/` | Lessons, ear training, chord rounds and fretboard quiz |
+| `src/scales/` | Scale patterns, selection and personal bests |
+| `src/library/` | Song storage, metadata, starter songs and file selection |
+| `src/notation/` | Score imports, alphaTab targets, cursor and timing marks |
+| `src/playback/` | Player coordination, transport, clock, sections, takes and scoring |
+| `src/sync/` | Waveform editing, alignment worker and WebAssembly spectrum analysis |
+| `src/progress/` | Profile, daily goals, setlists, session timer and record sync |
+| `src/i18n/` | English source strings and German translations |
+| `src/shared/` | Guitar diagrams, labels and shared controls |
+| `public/` | HTML, page styles, artwork, manifest and service worker |
+| `scripts/` | Browser build, local server and LAN server |
+| `test/` | Automated tests, synthetic inputs and import fixtures |
+
+Keep related Svelte components and TypeScript logic in the same feature folder.
+The app consumes the detection library via the public `fretted` API. Keep
+`src/engine/` independent of the app. The library build emits `dist/index.js`
+and its TypeScript declarations. The website build emits `pages-dist/`.
 
 Use English for code, comments, UI source messages and documentation. Wrap dynamic
-messages in `tr()` and add their German translations to `player/src/i18n/german.ts`.
+messages in `tr()` and add their German translations to `src/i18n/german.ts`.
 Static templates are translated before user data is inserted. Keep record identifiers
 stable when changing labels. The historical `guitar-detect.*` keys preserve existing
 browser data.
@@ -614,27 +636,23 @@ limit results and keep original files, filenames and personal records private.
 Open the repository folder in a Dev Containers client and choose **Reopen in Container**.
 The Node 22 image includes Git. The repository, including its .git directory, is bind-mounted
 at `/workspaces/Fretted`. Dependencies live in a separate volume. The first launch
-runs `npm ci` and `npm run build`. Run `npm run player` and open
-`http://localhost:4173/player/` through the forwarded port.
+runs `npm ci` and `npm run build`. Run `npm run dev` and open
+`http://localhost:4173/` through the forwarded port.
 Run `npm ci` again after changing the lockfile.
 
-Browser entry points live directly under `player/ui/`. Group components in
-feature folders there and put their TypeScript logic in the matching folders
-under `player/src/`. Keep microphone analysis and scoring reusable in `src/`
-without importing app-specific modules. The app build bundles the TypeScript
-sources directly, so moving a source file does not create a new public URL.
-The sync worker has its own entry point in `player/build-ui.mjs`.
-
-The practice page mounts `Practice.svelte` before loading the notation engine so the library and navigation appear immediately.
-The engine exposes typed actions and publishes updates through `practice-state.ts` and `recording-controls.ts`. TypeScript handles audio, scoring, alphaTab, the waveform canvas and draggable score markers. Svelte components
-use the existing translations and storage keys. Add new Svelte entry points to
-`player/build-ui.mjs`. Keep all asset URLs relative to the document or module.
-Run `npm run typecheck` for TypeScript and Svelte diagnostics, then `npm test`.
+Each TypeScript entry in `src/entries/` produces a browser module under `dist/`
+in the website. The practice page mounts `Practice.svelte` before importing
+the notation engine so that the navigation and player controls appear immediately.
+The player exposes typed actions and publishes updates through `practice-state.ts`
+and `recording-controls.ts`. The sync worker and the offline asset list are built by
+`scripts/build-ui.mjs`. Keep URLs relative to the document or module so the
+same site works at the domain root and under a project path.
 
 To publish, select **GitHub Actions** in **Settings → Pages** on the GitHub repository.
 Push the project root (including the lockfile and workflow) to main or run the workflow
 manually. Only the generated `pages-dist/` artifact is deployed. `npm run pages`
-produces the same static site locally. The root redirects to `./player/`.
-Keep the bundled alphaTab files in the exported node_modules directory.
+produces the same static site locally. The app opens directly at `/Fretted/`.
+The interface uses system fonts. The notation workers, Bravura music font and
+sounds live under `dist/notation/` in that site.
 Songs, practice data and language preferences remain in browser storage per origin.
 Moving from a LAN address to GitHub Pages does not transfer that data.

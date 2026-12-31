@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {track,day,dayKey,profile,stopTracking,recommendations,forgetActivity,safeLink,read} from '../player/src/progress/profile.ts';
-import {scalePattern,scaleTex,scaleId,positionsFor,scales} from '../player/src/scales/scales.ts';
-import {songDetails} from '../player/src/library/song-stats.ts';
+import {track,day,dayKey,profile,stopTracking,recommendations,forgetActivity,safeLink,read} from '../src/progress/profile.ts';
+import {scalePattern,scaleTex,scaleId,positionsFor,scales} from '../src/scales/scales.ts';
+import {songDetails} from '../src/library/song-stats.ts';
 
 test('Progress combines modes, caps challenge rewards and excludes idle time',t=>{
   const data=new Map<string,string>();

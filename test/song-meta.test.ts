@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {suggest,songInfo,displaySong} from '../player/src/library/song-meta.ts';
+import {suggest,songInfo,displaySong} from '../src/library/song-meta.ts';
 
 test('fields prefer GP then recording tags then filename',()=>{
   assert.deepEqual(suggest({title:' Song '},{title:'Audio',artist:'Band'},'a.gp','b.mp3'),{title:'Song',artist:'Band'});

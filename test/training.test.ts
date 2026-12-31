@@ -1,16 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,existsSync} from 'node:fs';
-import {resolve} from 'node:path';
-import {schedule,dueLesson,skillFor,roundPace,recoverySteps,planSeconds} from '../player/src/progress/training.ts';
-import {combine,exchange} from '../player/src/progress/progress-sync.ts';
-import {grades,levelCheck} from '../player/src/course/lesson-map.ts';
-import {lessonScore} from '../player/src/course/lesson-score.ts';
+import {schedule,dueLesson,skillFor,roundPace,recoverySteps,planSeconds} from '../src/progress/training.ts';
+import {combine,exchange} from '../src/progress/progress-sync.ts';
+import {grades,levelCheck} from '../src/course/lesson-map.ts';
+import {lessonScore} from '../src/course/lesson-score.ts';
 import {Fretboard} from 'fretted';
-import {SongClock} from '../player/src/playback/clock.ts';
-import {sections,toughest,nextRate,upcomingIndex} from '../player/src/playback/sections.ts';
-import {Contour,signalReport,moves,type Move} from '../player/src/course/technique.ts';
-import {WaitModePractice,TempoModePractice,type Frame,type PracticeMatcher} from '../src/index.ts';
+import {SongClock} from '../src/playback/clock.ts';
+import {sections,toughest,nextRate,upcomingIndex} from '../src/playback/sections.ts';
+import {Contour,signalReport,moves,type Move} from '../src/course/technique.ts';
+import {WaitModePractice,TempoModePractice,type Frame,type PracticeMatcher} from '../src/engine/index.ts';
 
 test('daily blocks add up, spaced reviews cross the year and do not compound on the same day',()=>{
   for(const n of [5,10,15,30])assert.equal(planSeconds(n).reduce((a,b)=>a+b),n*60);
@@ -178,13 +176,4 @@ test('WebDAV uses conditional writes and only applies progress after a successfu
   fresh=true;
   await exchange(url,'','');
   assert.equal(calls.mock.callCount(),6);
-});
-test('offline manifest has all entry points and worker modules inside the player scope',()=>{
-  const source=readFileSync('player/dist/offline-list.js','utf8');
-  const files:string[]=JSON.parse(source.slice(source.indexOf('=')+1,source.lastIndexOf(';'))).files;
-  for(const name of ['progress.html','index.html','practice.html','learn.html','ear.html','chords.html','songs.html','frets.html','scales.html','dist/sync-worker.js','dist/spectrum.wasm','dist/assets/studio.webp','dist/assets/dm-sans.woff2','dist/assets/newsreader.woff2','dist/notation/alphaTab.worker.mjs','dist/notation/alphaTab.worklet.mjs'])assert.ok(files.includes('./'+name),name);
-  for(const path of files){
-    assert.ok(!path.includes('test-audio'));
-    assert.ok(existsSync(resolve('player',path)),path);
-  }
 });

@@ -2,5 +2,5 @@
   "contentMappers": [{"package":"@sveltejs/ts-content-mapper"}],
   "extends": "./tsconfig.json",
   "compilerOptions": {"types":["svelte"],"isolatedModules":true},
-  "include":["player/ui/**/*.ts","player/ui/**/*.svelte"]
+  "include":["src/**/*.ts","src/**/*.svelte"]
 }

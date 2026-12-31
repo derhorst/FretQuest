@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Fretboard,GuitarAnalyzer,WaitModePractice } from '../src/index.ts';
-import { exercise,shapes,chordTarget,strictMatcher } from '../player/src/drills/chord-drill.ts';
+import { Fretboard,GuitarAnalyzer,WaitModePractice } from '../src/engine/index.ts';
+import { exercise,shapes,chordTarget,strictMatcher } from '../src/drills/chord-drill.ts';
 import { strum,mix } from './synth.ts';
 
 const board=new Fretboard();

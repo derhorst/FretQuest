@@ -16,14 +16,14 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.player.json && node player/build-ui.mjs",
-    "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.ui.json",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.ui.json --runExternalCode && node scripts/build-ui.mjs",
+    "typecheck": "tsc --noEmit --runExternalCode && svelte-check --tsconfig ./tsconfig.ui.json",
     "pretest": "npm run build",
-    "test": "node --test \"test/*.test.ts\"",
-    "demo": "npm run build && node demo/serve.mjs",
-    "player": "npm run build && node demo/serve.mjs",
-    "lan": "node demo/lan.mjs",
-    "pages": "npm run build && node demo/pages.mjs"
+    "test": "node --test --test-concurrency=4 \"test/*.test.ts\"",
+    "dev": "npm run build && node scripts/serve.mjs",
+    "player": "npm run dev",
+    "lan": "node scripts/lan.mjs",
+    "pages": "npm run build"
   },
   "license": "MIT",
   "devDependencies": {

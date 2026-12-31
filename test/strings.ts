@@ -1,4 +1,4 @@
-import type { Fretboard } from '../src/index.ts';
+import type { Fretboard } from '../src/engine/index.ts';
 import { mix, pluck } from './synth.ts';
 
 export interface Strum {

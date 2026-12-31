@@ -1,10 +1,11 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {writeMidi,type MidiEvent} from 'midi-file';
-import {importScore} from '../player/src/notation/import-score.ts';
-import {listTracks,targetsFor} from '../player/src/notation/score.ts';
-import {EXAMPLE_TEX} from '../player/src/notation/example.ts';
-import {splitFiles} from '../player/src/library/file-drop.ts';
+import {importScore} from '../src/notation/import-score.ts';
+import {listTracks,targetsFor} from '../src/notation/score.ts';
+import {EXAMPLE_TEX} from '../src/notation/example.ts';
+import {splitFiles} from '../src/library/file-drop.ts';
 
 const encode=(value:string)=>new TextEncoder().encode(value);
 const xml=`<score-partwise version="3.1"><work><work-title>Test</work-title></work>
@@ -13,6 +14,12 @@ const xml=`<score-partwise version="3.1"><work><work-title>Test</work-title></wo
 <time><beats>4</beats><beat-type>4</beat-type></time></attributes>
 <note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>quarter</type></note>
 <note><rest/><duration>12</duration><type>half</type><dot/></note></measure></part></score-partwise>`;
+
+test('Guitar Pro keeps capo and bass tunings separate',()=>{
+  const score=importScore(Uint8Array.from(readFileSync('test/fixtures/capo.gp')));
+  assert.deepEqual(listTracks(score).map(t=>[t.strings,t.playable]),[[6,true],[4,true]]);
+  assert.deepEqual(score.tracks.map(track=>track.staves[0].capo),[2,0]);
+});
 
 test('MusicXML without tablature receives the correct sounding fret',()=>{
   const score=importScore(encode(xml));

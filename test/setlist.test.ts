@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checklistKey,completeBlock,finishSelection,readChecklist,selectBlock,updateChecklist} from '../player/src/progress/setlist.ts';
-import {dayKey} from '../player/src/progress/daily-goals.ts';
-import {planSeconds} from '../player/src/progress/training.ts';
+import {checklistKey,completeBlock,finishSelection,readChecklist,selectBlock,updateChecklist} from '../src/progress/setlist.ts';
+import {dayKey} from '../src/progress/daily-goals.ts';
+import {planSeconds} from '../src/progress/training.ts';
 
 const blocks=planSeconds(15).map((seconds,i)=>({
   name:'Step '+i,label:'Lesson '+i,seconds,href:'learn.html?lesson=basics'+i

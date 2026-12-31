@@ -1,0 +1,706 @@
+* {
+  box-sizing: border-box;
+}
+header {
+  position: sticky;
+  top: var(--nav-height);
+  z-index: 5;
+  background:var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 20px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: end;
+}
+label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+select,
+button,
+.file {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius:5px;
+  font-size:14px;
+  min-height:38px;
+  max-width:100%;
+  padding:7px 10px;
+  cursor:pointer;
+}
+.file {position:relative}
+.file input {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.file:focus-within {outline:3px solid var(--gold);outline-offset:3px}
+.status {
+  display:grid;
+  grid-template-columns:1fr 1fr 2fr;
+  gap:12px;
+  margin-top:12px;
+}
+h2 {
+  margin: 0 0 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.big {
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+.big.idle {
+  color: var(--muted);
+}
+.sub {
+  color: var(--muted);
+  font-size: 13px;
+  min-height: 19px;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  height: 8px;
+  border-radius:8px;
+  background: var(--line);
+  overflow: hidden;
+  margin: 6px 0 4px;
+}
+.bar > div {
+  height: 100%;
+  width: 0;
+  background: var(--good);
+}
+.verdict {
+  min-height: 22px;
+  font-weight: 600;
+}
+.verdict.hit {
+  color: var(--good);
+}
+.verdict.miss {
+  color: var(--bad);
+}
+.verdict.warn {
+  color: var(--accent);
+}
+body[data-mode='wait'] #transport {
+  display: none;
+}
+label.check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  color: var(--text);
+}
+input[type='number'] {
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+  width: 84px;
+}
+/* alphaTab's own cursor follows the playback; in the wait mode the page draws its own. */
+.at-cursor-bar {
+  background: rgba(170, 104, 22, 0.1);
+}
+.at-cursor-beat {
+  background: rgba(170, 104, 22, 0.85);
+  width: 3px;
+}
+.at-highlight * {
+  fill: #a66b19;
+  stroke: #a66b19;
+}
+body[data-mode='wait'] .at-cursor-bar,
+body[data-mode='wait'] .at-cursor-beat {
+  display: none;
+}
+body:not([data-mode="rank"]) #ranking { display: none; }
+body[data-mode="rank"] .jumpHint { display: none; }
+body[data-mode="rank"] #score { pointer-events: none; }
+#ranking { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; }
+.scoreline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; font-variant-numeric: tabular-nums; }
+#points { font-size: 22px; color: var(--accent); }
+#rankStatus, #leaders .latest { color: var(--good); font-weight: 600; }
+.scoreline details { margin-left: auto; position: relative; }
+.scoreline summary { cursor: pointer; }
+#leaders { position: absolute; top: 100%; right: 0; z-index: 4; width: 270px; margin: 4px 0; background: var(--panel); padding: 14px 12px 14px 42px; border: 1px solid var(--line); border-radius: 8px; }
+#calibration {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  align-items: center;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+#calibration[hidden] {
+  display: none;
+}
+#calibrationClicks {
+  display: flex;
+  gap: 5px;
+}
+.click {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 2px solid var(--line);
+}
+.click.lead {
+  border-style: dashed;
+}
+.click.passed {
+  border-color: var(--muted);
+}
+.click.tapped {
+  background: var(--good);
+  border-color: var(--good);
+}
+/* The click track needs a rendered score to play; nobody needs to see it. */
+#clickScore {
+  position: absolute;
+  left: -10000px;
+  top: 0;
+  width: 600px;
+  height: 200px;
+  overflow: hidden;
+}
+.mark {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.mark.onTime {
+  background: #2f7d4f;
+}
+.mark.early { background: #287bd6; }
+.mark.late { background: #e38414; }
+.verdict.early { color: var(--blue); }
+.verdict.late { color: var(--gold); }
+.mark.wrong {
+  background: #b3372f;
+}
+.mark.missed {
+  background: transparent;
+  border: 2px solid #8a857b;
+}
+#message {
+  color: var(--bad);
+  min-height: 0;
+}
+#message:not(:empty) {
+  margin-top: 8px;
+}
+#testPanel {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+#testPanel[hidden] {
+  display: none;
+}
+main {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px 20px 60px;
+}
+/* alphaTab draws dark notes, so the sheet stays paper white in both colour schemes. */
+.sheet {
+  position: relative;
+  background: #fff;
+  color: #000;
+  border: 1px solid var(--line);
+  border-radius:5px;
+  padding: 0;
+  overflow-x: auto;
+}
+#wrap {
+  position: relative;
+}
+#cursor {
+  position: absolute;
+  border-radius: 4px;
+  background: rgba(170, 104, 22, 0.22);
+  outline: 2px solid rgba(170, 104, 22, 0.75);
+  pointer-events: none;
+  transition: left 120ms ease, top 120ms ease, background-color 120ms ease;
+}
+#cursor.hit {
+  background: rgba(47, 125, 79, 0.35);
+  outline-color: rgba(47, 125, 79, 0.9);
+}
+#cursor.miss {
+  background: rgba(179, 55, 47, 0.35);
+  outline-color: rgba(179, 55, 47, 0.9);
+}
+.legend .mark {
+  position: static;
+  display: inline-block;
+  margin: 0 3px 0 8px;
+  vertical-align: -1px;
+  box-sizing: border-box;
+}
+body[data-mode='wait'] .legend {
+  display: none;
+}
+#syncPanel { background:var(--panel); border:1px solid var(--line); padding:12px; margin-bottom:16px; border-radius:5px; }
+#youtubeForm {margin:10px 0;align-items:center}
+#youtubeForm[hidden], #videoBox[hidden] {display:none}
+#youtubeUrl {min-width:0;flex:1;padding:9px;border:1px solid var(--line);border-radius:6px;font:inherit}
+#videoBox {display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin:12px 0}
+#videoBox .sub {flex:1;min-width:190px}
+#videoFrame {width:min(100%,480px);aspect-ratio:16/9;min-height:200px;background:#10212b}
+#videoFrame iframe {display:block;border:0}
+body:not(.video) #guide {display:none}
+#guide {padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin:12px 0;background:var(--bg)}
+#guide summary {cursor:pointer;font-weight:650}
+#guideSummary {font-weight:400;margin-left:10px}
+#guide .controls {margin:10px 0}
+#guideSource {max-width:min(100%,480px)}
+#guide label {max-width:100%}
+#guidePreview {font-variant-numeric:tabular-nums}
+body.video #analyze {display:none}
+body.video .sheet {max-height:46vh;overflow-y:auto}
+body.compactVideo #syncPanel, body.compactVideo #audioInfo,
+body.compactVideo #videoBox .sub {display:none}
+body.compactVideo #videoFrame {width:min(100%,360px)}
+body.compactVideo header {position:static}
+#repeatPanel {padding:9px 0;border-top:1px solid var(--line);margin-top:10px}
+#repeatPanel summary {cursor:pointer;font-weight:600}
+#repeatPanel [hidden], body.practiceRepeat #guide, body.practiceRepeat #syncControls,
+body.practiceRepeat #structureInfo, body[data-mode="rank"] #repeatPanel {display:none}
+#repeatPanel .controls, #repeatMessage:not(:empty) {margin-top:8px}
+#repeatInfo {font-variant-numeric:tabular-nums;color:var(--text);font-weight:500}
+#waveView { overflow-x:auto; background:#10212b; border-radius:7px; margin:10px 0; }
+#surface { position:relative; }
+#wave { display:block; height:140px; position:sticky; left:0; touch-action:none; cursor:crosshair; }
+#wavePosition { position:absolute; top:0; bottom:0; width:2px; background:white; pointer-events:none; }
+#audioTime { font-variant-numeric:tabular-nums; font-weight:650; }
+#audioInfo { overflow-wrap:anywhere; }
+#syncPanel .controls { align-items:center; gap:7px; }
+#syncPanel label { display:flex; align-items:center; gap:6px; }
+#syncPanel button { padding:6px 9px; }
+#syncPanel button:disabled { opacity:.5; }
+#syncStatus { margin-left:auto; }
+#syncPanel #syncTime { width:108px; }
+body.recording .at-cursor-beat, body.recording .at-cursor-bar,
+body.recording #settings .backing { display:none; }
+body.recording #cursor {transition:background-color 120ms ease}
+body.recording[data-mode="tempo"] #score {cursor:pointer}
+#cursorOffset {width:120px;accent-color:var(--good)}
+#cursorValue {font-variant-numeric:tabular-nums;min-width:7ch}
+
+body[data-mode="rank"] #wave { pointer-events:none; }
+body[data-mode="rank"] #syncControls { display:none; }
+body:not([data-mode="rank"]) #syncRankHint { display:none; }
+@media(max-height:850px), (max-width:760px) { header {position:static;} }
+#scaleOptions[hidden],body.scales .songOnly {display:none}
+body:not(.scales) #trainer, body:not([data-mode="tempo"]) #trainer,
+body.adaptive #speedLabel {display:none}
+#scaleOptions input {width:6em;padding:7px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px;font:inherit}
+#parts[hidden], #partFields[hidden] {display:none}
+#parts {margin:0 0 12px;align-items:center}
+#partFields {display:flex;gap:12px;flex-wrap:wrap}
+#records {width:min(1080px,94vw);padding:20px;box-sizing:border-box;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text)}
+#records::backdrop {background:#100f0e99}
+#records h2 {font-size:22px;text-transform:none;color:var(--text);letter-spacing:normal}
+#records form {float:right}
+#matrix {overflow:auto;max-height:62vh}
+#matrix table {width:100%;border-spacing:3px;font-size:14px;font-variant-numeric:tabular-nums}
+#matrix th {background:var(--panel);padding:6px;position:sticky;top:0;z-index:1}
+#matrix th:first-child {left:0;text-align:left;white-space:nowrap}
+#matrix thead th:first-child {z-index:2}
+#matrix button {width:100%;min-width:48px;color:var(--muted);background:var(--bg)}
+#matrix .record {background:color-mix(in srgb,var(--good) 12%,var(--panel));color:var(--good);font-weight:bold}
+#matrix button:hover,#matrix button:focus-visible {background:var(--accent);color:var(--bg)}
+
+/* Play surface */
+body:not(.scales) .scalesOnly, body:not([data-mode="tempo"]) .tempoOnly {display:none}
+:root {--nav-height:62px}
+.gameNav {position:sticky;top:0;z-index:6;background:var(--bg);border-bottom:1px solid var(--line)}
+.gameNav .inner,.exerciseLine {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.gameNav .inner {min-height:calc(var(--nav-height) - 1px);padding-block:8px}
+.home {
+  display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:6px 14px;
+  margin-right:auto;border:1px solid var(--line);border-radius:5px;
+  background:var(--tint);color:var(--text);font-weight:700;text-decoration:none;
+}
+.home span {font-size:21px;line-height:1;color:var(--accent)}
+.home:hover {background:var(--tint);border-color:var(--accent)}
+dialog .home {margin-top:16px}
+button:not(:disabled):hover,.file:hover,select:hover {border-color:var(--accent)}
+button:disabled {opacity:.65}
+button.primary {background:var(--brass);color:var(--black);border-color:transparent;font-weight:750}
+button.primary:not(:disabled):hover {filter:brightness(1.12)}
+#play {min-width:132px}
+#play::before {content:'▶';margin-right:8px;font-size:12px}
+body.playing #play::before {content:'Ⅱ'}
+.gameNav button,#restart,#example {background:transparent}
+#openRecords,#scaleBest,#best {color:var(--gold)}
+#trainer {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-left:auto;color:var(--good);font-size:14px}
+.exerciseLine button span {color:var(--accent);margin-left:10px}
+.playLine,.sources,#transport {align-items:center}
+.playLine {margin-top:12px}
+.playLine label,.sources label.songOnly {display:flex;align-items:center;gap:8px}
+#track {max-width:min(40vw,260px)}
+#restart {margin-left:auto}
+.sources {gap:8px}
+.sources .file:first-child {background:var(--tint);color:var(--text);border-color:var(--accent)}
+.sources .file {cursor:pointer;align-content:center}
+.status>div {min-width:0;padding:12px 16px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.status .target {background:var(--tint);border-color:var(--accent)}
+.status h2 {font-size:11px;letter-spacing:.13em;margin:0 0 5px}
+#next {color:var(--text)}
+#progressText {color:var(--text);font-size:14px;margin-left:6px}
+#progress {background:var(--accent)}
+button.primary:enabled:hover,#addSong:hover{background:#f0d7a8;color:var(--black)}
+.bar>div {border-radius:inherit}
+.breakdown {float:right;margin-left:12px;font-size:12px;color:var(--muted)}
+.breakdown[open] {float:none;margin:6px 0}
+summary {cursor:pointer}
+#testPanel {padding:10px;border:1px dashed var(--gold);color:var(--gold);border-radius:5px}
+.sheet {border-radius:8px;box-shadow:0 12px 42px #0003}
+.menu {width:min(560px,94vw);padding:24px;color:var(--text);background:var(--panel);border-radius:8px;border:1px solid var(--line)}
+.menu::backdrop,#records::backdrop {background:#100f0ecc;backdrop-filter:blur(4px)}
+.menu h2 {font-size:22px;letter-spacing:-.03em;color:var(--text);text-transform:none;margin:4px 0 22px}
+.menu form {float:right}
+.menu form button {color:var(--black);background:var(--brass);font-weight:bold;padding-inline:18px}
+.menu fieldset,.debug,#parts {padding:16px;border:1px solid var(--line);border-radius:5px;margin:12px 0;min-width:0}
+.menu fieldset {display:grid;gap:12px}
+.menu legend,.debug summary {font-weight:650;color:var(--accent)}
+.menu input[type=checkbox],#records input {accent-color:var(--good);width:17px;height:17px}
+.menu select,.menu input[type=number],#scaleOptions input {background:var(--bg);width:100%;min-height:38px}
+#scaleOptions {margin-bottom:12px;display:grid;grid-template-columns:1fr 1.4fr}
+#scaleOptions label {min-width:0}
+#parts {margin:16px 0}
+@media(max-width:760px) {
+  .inner,main {padding:10px 12px}
+  .status {grid-template-columns:1fr 1fr;gap:6px}
+  .status>div {padding:9px 10px}
+  .status>div:last-child {grid-column:span 2}
+  .big {font-size:24px}
+  .gameNav .inner,.playLine,.exerciseLine,.controls {gap:6px}
+  .gameNav .inner {padding-block:6px}
+  .home {padding-inline:10px;font-size:14px;gap:5px}
+  .gameNav button,button,select,.file {font-size:13px;padding:6px 8px}
+  #trainer {margin-left:0}
+  #play {min-width:105px}
+  #restart {margin-left:0}
+  .menu {padding:16px}
+  #scaleOptions {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+}
+
+@media(max-width:540px) {
+  .gameNav button span {display:none}
+  .gameNav button[data-dialog] {font-size:20px;line-height:1;min-width:42px;min-height:42px}
+}
+#libraryStatus {color:var(--good);font-size:13px}
+#songList>div {display:flex;align-items:center;gap:8px;margin:10px 0}
+#songList span {display:block;color:var(--muted);font-size:13px;margin-top:4px}
+#songList button:last-child {color:var(--bad);font-size:12px}
+
+/* Changes to chords, detected pitches and judgements must not move the score. */
+.status .target {position:relative;padding-right:42px}
+.status .big {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status>div {height:106px}
+.status>div:last-child {overflow:auto}
+.status>div:last-child:has(.breakdown[open]) {height:auto;min-height:106px}
+#gripButton {
+  position:absolute;inset:0;width:100%;height:100%;border:1px solid transparent;
+  border-radius:inherit;background:transparent;color:var(--accent);display:flex;
+  align-items:center;justify-content:flex-end;padding:0 12px
+}
+/* The full-card button sits above the note and string labels. */
+#gripButton:enabled:is(:hover,:focus-visible) {border-color:var(--accent);color:var(--text)}
+#gripButton:disabled {visibility:hidden}
+#gripDiagram {display:block;clear:both;width:100%;height:clamp(170px,40vh,330px);margin:12px auto;
+  fill:var(--text);font-size:13px;text-anchor:middle;dominant-baseline:central}
+#gripDiagram text[fill] {font-weight:700}
+#gripInfo {color:var(--good)}
+#gripNotes {white-space:pre-wrap}
+@media(max-width:760px){
+  .status .target {padding-right:30px}
+  .status .target h2 {white-space:nowrap;font-size:10px;letter-spacing:.04em}
+  #gripButton {padding:0 6px}
+  .status>div {height:90px}
+}
+#fingerLegend {font-size:14px;margin-top:8px}
+#gripNotes {font-size:14px;line-height:1.55}
+#addSong {display:block;margin:18px 0;background:var(--brass);color:var(--black);font-weight:bold}
+#songForm, #songFiles:not([hidden]), #songForm label {float:none;display:grid;gap:12px;min-width:0}
+#songForm label {gap:5px}
+#songForm input {width:100%;min-width:0;box-sizing:border-box}
+#songForm #cancelEntry {background:transparent;color:inherit}
+#songError {color:var(--gold)}
+@media(max-width:600px){
+  #songList>div {flex-wrap:wrap}
+  #songList button:first-child {flex-basis:100%}
+}
+#matchPanel {border-top:1px solid var(--line);margin-top:8px;padding:8px 0}
+#matchPanel strong {color:var(--good)}
+#matchInfo {color:var(--muted);font-size:13px}
+#matchChoice {max-width:min(100%,480px)}
+#matchPanel [hidden],body.practiceRepeat #matchPanel,body[data-mode="rank"] #matchPanel {display:none}
+.file:has(input:disabled) {opacity:.55;cursor:wait}
+.dropHint {border:1px dashed var(--good);border-radius:5px;padding:12px;text-align:center;color:var(--good);font-size:14px}
+#dropError {color:var(--bad);display:block;margin:8px 0}
+.fileHover::after {
+  content:attr(data-drop-label);
+  position:fixed;inset:12px;z-index:10000;pointer-events:none;
+  display:grid;place-items:center;text-align:center;padding:24px;
+  background:var(--tint);border:3px dashed var(--good);border-radius:8px;
+  color:var(--good);font-size:clamp(18px,3vw,32px);font-weight:bold
+}
+#startup:not(:empty){padding:12px;color:var(--gold);text-align:center;overflow-wrap:anywhere}
+#marks .mark {
+  pointer-events:auto;cursor:help;z-index:2;padding:0;min-width:0;min-height:0;
+  box-sizing:border-box;border-radius:50%;
+}
+#marks .mark:not(.missed) {border:0}
+#marks .mark:is(:hover,:focus) {z-index:3;outline:2px solid #222b46}
+#marks .mark:is(:hover,:focus)::after {
+  content:attr(data-hint);position:absolute;bottom:16px;left:50%;transform:translateX(var(--shift,-50%));
+  background:var(--black);color:var(--cream);padding:6px 10px;border-radius:7px;white-space:nowrap;
+  font:600 13px/1.3 var(--sans);pointer-events:none;box-shadow:0 2px 6px #0003;
+}
+#repeatPanel.suggested summary {color:var(--gold)}
+
+#songText {box-sizing:border-box;width:100%;min-width:0;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px;padding:10px;font:14px/1.35 monospace;resize:vertical;tab-size:4}
+#songText:focus {outline:2px solid var(--accent)}
+#nextString{color:var(--blue);font-size:12px;line-height:1.15;min-height:1.15em}
+@media(max-width:760px){.status .target:has(#nextString:not(:empty)) .big{font-size:21px}}
+
+#barTools:not([hidden]) {display:flex;align-items:center;gap:12px;margin:8px 0}
+#editBars {flex:none}
+#editBars[aria-pressed=true] {background:var(--brass);color:var(--black)}
+.scoreBar {position:absolute;z-index:3;display:flex;gap:2px;--quality:#ced6e2}
+.scoreBar[data-kind=fixed] {--quality:#86caff}
+.scoreBar[data-kind=good] {--quality:#7ee9bc}
+.scoreBar[data-kind=uncertain] {--quality:#ffe07c}
+.scoreBar[data-kind=review] {--quality:#ff9999}
+.scoreBar button {
+  display:flex;align-items:center;gap:5px;min-width:0;padding:2px 6px;
+  min-height:0;height:23px;border:0;border-radius:6px;background:var(--quality);color:#122038;
+  font:600 11px/1 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.scoreBar button[data-marker] {
+  position:relative;cursor:ew-resize;touch-action:none;user-select:none;
+  border-radius:0 6px 6px 0;
+}
+/* The left edge is the exact bar start, independent of the timestamp width. */
+.scoreBar button[data-marker]::before {
+  content:"";position:absolute;left:-1px;top:-2px;bottom:-13px;width:2px;
+  background:#243653;pointer-events:none;
+}
+.scoreBar button[data-marker]:is(:hover,:focus-visible,.moving)::before {
+  background:#995807;box-shadow:0 0 0 1px #fff;
+}
+.scoreBar button+button {flex:none;background:var(--text)}
+.scoreBar span {overflow:hidden;text-overflow:ellipsis}
+.scoreBar button:is(:hover,:focus-visible,.moving) {outline:2px solid #995807;z-index:4}
+.scoreBar button.moving {flex:none;box-shadow:0 3px 12px #1116;pointer-events:auto}
+.scoreBar:has(.moving) {z-index:5}
+
+#waveTools {margin-top:10px}
+#waveTools #zoom {width:clamp(80px,18vw,220px);accent-color:var(--good)}
+#waveTools #waveScale {min-width:5ch;font-variant-numeric:tabular-nums;color:var(--good)}
+#waveTools :is(#zoomIn,#zoomOut) {font-size:20px;line-height:1;min-width:36px}
+#waveView {overflow-anchor:none}
+
+#recordingSummary {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#recordingSummary:has(#audioInfo:not(:empty)) {margin-bottom:10px}
+#syncPanel[hidden] {display:none}
+
+/* Keep the fretboard in view. Only the notation scrolls for long repeats. */
+body.scales {display:flex;flex-direction:column;height:100dvh}
+body.scales header,body.scales .gameNav {position:static;flex:none}
+body.scales main {margin:0 auto;width:100%;display:flex;flex-direction:column;min-height:144px;padding-block:6px 10px;flex:1}
+body.scales .sheet {overflow:auto;overflow-anchor:none;min-height:0}
+body.scales main>.sub {font-size:0;min-height:0;line-height:1;text-align:right}
+body.scales main>.sub :is(#title,#tuning,.jumpHint){display:none}
+body.scales .legend {font-size:12px}
+body.scales[data-mode=wait] main>.sub {display:none}
+body.scales #patternPanel {margin-top:5px}
+body.scales #patternPanel summary {font-size:13px;color:var(--muted)}
+body.scales .patternGrid {margin-top:5px}
+body.scales .patternGrid .wire {height:clamp(27px,4dvh,41px)}
+body.scales .patternGrid b:not(.openLabel b){height:clamp(20px,2.7dvh,26px)}
+body.scales .patternKey,body.scales .patternFingers {margin:5px auto;line-height:1.3}
+@media(max-height:900px),(max-width:760px){
+  body.scales .inner {padding-block:6px}
+  body.scales .gameNav .inner {min-height:0}
+  body.scales .exerciseLine,body.scales .playLine,body.scales #trainer {gap:5px 9px}
+  body.scales .playLine,body.scales .status {margin-top:6px}
+  body.scales .status {grid-template-columns:1fr 1fr 2fr;gap:6px}
+  body.scales .status>div {padding:6px 9px;height:76px;border-radius:5px}
+  body.scales .status>div:last-child {grid-column:auto}
+  body.scales .status .big {font-size:21px}
+  body.scales .status h2 {margin-bottom:2px;letter-spacing:.04em}
+  body.scales #progressText,body.scales .verdict {font-size:12px}
+  body.scales .bar {height:5px;margin:4px 0}
+  body.scales .patternGrid {padding-block:4px}
+  body.scales .patternKey,body.scales .patternFingers {font-size:12px}
+  body.scales :is(.playLine,.exerciseLine,.gameNav) :is(button,select,a) {min-height:34px;padding-block:4px}
+}
+@media(max-width:600px){
+  body.scales .inner,body.scales main {padding-inline:8px}
+  body.scales .status {grid-template-columns:1fr 1fr 1.65fr}
+  body.scales .status>div {padding:6px;height:85px}
+  body.scales #nextString {font-size:11px}
+  body.scales .exerciseLine,body.scales #trainer {font-size:12px}
+  body.scales .exerciseLine {justify-content:space-between}
+  body.scales #trainer {margin:0}
+  body.scales .patternGrid {font-size:11px}
+  body.scales .patternGrid .wire {height:clamp(24px,3.8dvh,32px)}
+  body.scales .patternFingers,body.scales .patternKey {font-size:11px}
+  body.scales .patternFingers .fingerKey {margin-inline:2px}
+  body.scales .status .breakdown {float:none;margin:0;font-size:11px}
+  body.scales .legend {font-size:11px}
+}
+@media(max-height:590px) and (min-width:640px){
+  body.scales header .inner {display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+  body.scales #patternPanel {grid-column:2;grid-row:1 / span 6;min-width:0;margin:0}
+  body.scales #patternPanel:not([open]) {grid-row:1}
+  body.scales .patternGrid {font-size:11px;margin-top:3px}
+  body.scales .patternGrid .wire {height:23px}
+  body.scales .patternGrid b:not(.openLabel b){height:17px}
+  body.scales .patternKey,body.scales .patternFingers {margin-block:3px;font-size:11px}
+  body.scales .patternFingers .fingerKey {margin-inline:2px}
+  body.scales .playLine,body.scales .status {margin:0}
+  body.scales main>.sub {display:none}
+}
+@media(max-width:600px),(max-height:590px){
+  body.scales #play {min-width:80px}
+  body.scales #mode {width:clamp(125px,42vw,166px)}
+  body.scales .playLine :is(button,select){padding-inline:7px;font-size:12px}
+  body.scales #restart {margin-left:0}
+  body.scales .exerciseLine button span {display:none}
+  body.scales .exerciseLine button::after {content:' →'}
+  body.scales .exerciseLine button {padding-inline:6px}
+}
+@media(max-height:760px) and (max-width:600px),(max-height:430px){
+  body.scales .inner {padding-block:3px}
+  body.scales .patternGrid .wire {height:21px}
+  body.scales .patternGrid b:not(.openLabel b){height:16px}
+  body.scales .patternFingers {display:none}
+  body.scales .patternKey {margin:2px auto}
+  body.scales .status>div {padding:4px;height:72px}
+  body.scales .status h2 {font-size:10px}
+  body.scales .status .big {font-size:18px}
+  body.scales .exerciseLine,body.scales #trainer {font-size:11px;gap:3px}
+  body.scales .exerciseLine button {font-size:11px}
+  body.scales main>.sub {display:none}
+  body.scales main {padding-block:3px;min-height:120px}
+}
+@media(max-width:350px) and (max-height:680px){
+  body.scales .patternKey {line-height:1.05;font-size:10px}
+  body.scales .patternGrid .wire {height:20px}
+  body.scales .status {grid-template-columns:1.2fr 1fr 1.65fr}
+  body.scales .status>div {height:76px}
+  body.scales .status .bar {margin:2px 0}
+  body.scales .status .breakdown {font-size:10px}
+  body.scales .playLine {margin-top:3px;row-gap:3px}
+}
+
+/* The player keeps the score mounted while changing tool sets. */
+body:has(.gameNav){--nav-height:52px}
+body:not(.scales) .gameNav{top:var(--shell-height)}
+body:not(.scales) header{top:calc(var(--shell-height) + var(--nav-height))}
+.gameNav .inner{padding-block:5px;flex-wrap:nowrap;gap:6px}
+.gameNav button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent)}
+.gameNav button.full{margin-left:auto;font-size:21px;padding:3px 11px}
+body[data-view]:not([data-view=edit]) :is(.sources,#youtubeForm,#barTools){display:none}
+body[data-view=play] :is(#speedLabel,#recordingSummary:not(:has(#audioInfo:not(:empty)))){display:none}
+body[data-view=edit] header{position:static}
+body:not([data-mode=tempo]) .loopTools{display:none}
+.loopTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+body:not(.scales) header .inner{padding-block:7px}
+body:not(.scales) .playLine{margin-top:0}
+body:not(.scales) .status{grid-template-columns:1fr .85fr .9fr 2fr;gap:8px;margin-top:7px}
+body:not(.scales) .status>div{height:84px;min-height:0;padding:9px}
+body:not(.scales) .status .big{font-size:23px}
+body:not(.scales) .status .target{padding-right:30px}
+.status #nextString{font-size:12px}
+.status .bar{margin:4px 0}
+body.scales .heardCard{display:none}
+body.scales .gameNav .inner{justify-content:space-between}
+body.scales .gameNav{position:static}
+body.scales:has(.shell){padding-bottom:0}
+body.scales .shell,body.immersive .shell{display:none}
+body.immersive{--shell-height:0px;padding-bottom:0!important}
+body.immersive.hideTools.playing:not(:has(dialog[open])) :is(.gameNav,.playLine,.sources,.loopTools,.micPrompt){display:none}
+body.immersive.hideTools.playing header{top:0}
+.boostToast{position:fixed;top:38%;left:50%;transform:translateX(-50%);z-index:20;font-size:24px;color:var(--good);padding:16px 24px;border-radius:8px;background:var(--panel);box-shadow:0 6px 40px #0006;pointer-events:none;animation:boost 1.6s ease both}
+@keyframes boost{0%{opacity:0;transform:translate(-50%,20px)}20%,70%{opacity:1}100%{opacity:0;transform:translate(-50%,-40px)}}
+@media(max-width:850px){
+  body:not(.scales) .status{grid-template-columns:1fr .9fr 1.5fr;gap:5px}
+  body:not(.scales) .status>div:last-child{grid-column:auto}
+  body:not(.scales) .status>div{padding:6px;height:80px}
+  body:not(.scales) .status .heardCard{display:none}
+  body:not(.scales) .status .big{font-size:19px}
+  body:not(.scales) .status h2{font-size:10px;letter-spacing:0}
+  .status #progressText,.status #nextString,.status .verdict,.status .breakdown{font-size:11px}
+  body:not(.scales) .status .target{padding-right:6px}
+  #gripButton svg{width:12px}
+  #gripButton{padding-right:4px}
+  .gameNav .inner{min-height:0;gap:4px}
+  .gameNav button.viewTab{font-size:13px;padding:6px}
+  body:not(.scales) #mode{max-width:128px}
+  body:not(.scales) #play{min-width:76px}
+  body:not(.scales) .playLine>label{font-size:0;gap:0}
+  body:not(.scales) .inner{padding-inline:8px}
+  body:not(.scales) .playLine button{padding-inline:6px;font-size:12px}
+  body:not(.scales) .sheet{border-radius:5px}
+  body:not(.scales) .gameNav{position:static}
+  body:not(.scales):not([data-view=edit]) header{position:sticky;top:var(--shell-height)}
+  body:not(.scales) .jumpHint{display:none}
+  body:not(.scales) .legend{font-size:11px}
+  #records{width:96vw;padding:16px}
+}
+@media(max-height:500px){
+  body:not(.scales):not([data-view=edit]) header{position:static}
+  body:not(.scales) .status>div{height:66px}
+}
+.loopTools{align-items:center}
+.loopTools small{color:var(--muted)}
+body.scales .globalGear{min-width:34px;padding:4px}
+body.scales .gameNav .inner{justify-content:flex-start}
+body.scales .gameNav .scalesOnly{margin-left:auto}
+@media(min-width:851px) and (min-height:780px){
+ body.scales:not(.playing) .shell{display:block}
+ body.scales:not(.playing) .globalGear{display:none}
+}
+@media(max-width:370px){
+ body.scales .gameNav button,body.scales .home{font-size:12px;padding-inline:5px}
+ body.scales #openRecords{white-space:nowrap}
+ .gameNav .inner{gap:3px}
+ .gameNav .full{padding-inline:7px}
+}
+body.immersive.hideTools.playing:not(:has(dialog[open])) .trainer{display:none}
+@media(max-width:720px){
+ body.playing:not(:has(dialog[open])) .trainer :is(small,.heat),body.playing .loopTools>small{display:none}
+ body.playing .trainer .tools{display:inline-flex}
+}

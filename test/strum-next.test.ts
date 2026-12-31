@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {StrumGesture} from '../player/src/audio/strum-next.ts';
-import {GuitarAnalyzer,Fretboard} from '../src/index.ts';
+import {StrumGesture} from '../src/audio/strum-next.ts';
+import {GuitarAnalyzer,Fretboard} from '../src/engine/index.ts';
 import {playStrings} from './strings.ts';
 
 test('Weiter requires quiet followed by a loud chord and triggers only once',()=>{

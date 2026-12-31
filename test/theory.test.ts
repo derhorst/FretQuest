@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fretboard, TUNINGS, detectChord, frequencyToMidi, identifyChord, midiToFrequency, noteName, parseChord, parseNote, transposeChord } from '../src/index.ts';
+import { Fretboard, TUNINGS, detectChord, frequencyToMidi, identifyChord, midiToFrequency, noteName, parseChord, parseNote, transposeChord } from '../src/engine/index.ts';
 
 test('note names and frequencies', () => {
   assert.equal(parseNote('A4'), 69);

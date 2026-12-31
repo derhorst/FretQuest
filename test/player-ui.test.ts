@@ -1,12 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {inspectSong,prepareSong} from '../player/src/library/song-form.ts';
-import {previewGuide} from '../player/src/sync/assistant.ts';
-import {scoreTemplate} from '../player/src/sync/guide.ts';
-import {TimeMap} from '../player/src/sync/sync.ts';
-import {RepeatPanel,repeatSetup,repeatPreview} from '../player/src/sync/repeat-panel.ts';
-import {repeatChoice} from '../player/src/sync/repeat.ts';
+import {inspectSong,prepareSong} from '../src/library/song-form.ts';
+import {previewGuide} from '../src/sync/assistant.ts';
+import {scoreTemplate} from '../src/sync/guide.ts';
+import {TimeMap} from '../src/sync/sync.ts';
+import {RepeatPanel,repeatSetup,repeatPreview} from '../src/sync/repeat-panel.ts';
+import {repeatChoice} from '../src/sync/repeat.ts';
 
 const bars=[0,2,4,6,8].map((time,i)=>({time,label:'Bar '+(i+1)}));
 

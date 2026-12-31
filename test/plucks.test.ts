@@ -1,7 +1,7 @@
-import {strictMatcher} from '../player/src/drills/chord-drill.ts';
+import {strictMatcher} from '../src/drills/chord-drill.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GuitarAnalyzer,Fretboard,WaitModePractice,TempoModePractice} from '../src/index.ts';
+import {GuitarAnalyzer,Fretboard,WaitModePractice,TempoModePractice} from '../src/engine/index.ts';
 import {playStrings} from './strings.ts';
 
 function play(shape:string,interval:number,wrong=false){

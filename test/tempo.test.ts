@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fretboard, GuitarAnalyzer, TempoModePractice, noteName, parseNote, type PracticeTarget, type TempoEvent } from '../src/index.ts';
+import { Fretboard, GuitarAnalyzer, TempoModePractice, noteName, parseNote, type PracticeTarget, type TempoEvent } from '../src/engine/index.ts';
 import { playStrings } from './strings.ts';
 import { mix, pluck, strum } from './synth.ts';
 

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fingering,handPosition} from '../player/src/shared/fingering.ts';
-import {Fretboard} from '../src/fretboard.ts';
+import {fingering,handPosition} from '../src/shared/fingering.ts';
+import {Fretboard} from '../src/engine/fretboard.ts';
 
 test('common open chords and barré shapes keep open strings free',()=>{
   const board=new Fretboard();

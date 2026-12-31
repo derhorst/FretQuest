@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Youtube,videoId } from '../player/src/sync/youtube.ts';
+import { Youtube,videoId } from '../src/sync/youtube.ts';
 
 const id='abcde_12-34';
 test('YouTube watch, share, embed and shorts links share one marker key',()=>{

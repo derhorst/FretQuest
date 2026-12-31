@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {refineChords,refineSheetPulse,refineFreeChanges} from '../player/src/sync/chord-sync.ts';
-import type {Anchor} from '../player/src/sync/sync.ts';
+import {refineChords,refineSheetPulse,refineFreeChanges} from '../src/sync/chord-sync.ts';
+import type {Anchor} from '../src/sync/sync.ts';
 
 const bars=Array.from({length:9},(_,i)=>({label:String(i),time:i*2}));
 const events=bars.slice(0,-1).map(({time},i)=>({

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {GuitarListener} from '../src/listener.ts';
-import {openMic,cancelMicStart} from '../player/src/audio/microphone.ts';
+import {GuitarListener} from '../src/engine/listener.ts';
+import {openMic,cancelMicStart} from '../src/audio/microphone.ts';
 
 function replace(target:object,key:string,value:unknown){
   const before=Object.getOwnPropertyDescriptor(target,key);
@@ -47,7 +47,7 @@ test('activation click resumes the existing request and subsequent clicks can st
 
 test('permission and device failures give distinct prompts and retry clears the prompt',async t=>{
   const {get}=await import('svelte/store');
-  const {micState}=await import('../player/src/audio/microphone.ts');
+  const {micState}=await import('../src/audio/microphone.ts');
   t.after(replace(globalThis,'window',new EventTarget()));
   t.after(cancelMicStart);
   const button=new EventTarget() as HTMLButtonElement;
@@ -67,7 +67,7 @@ test('permission and device failures give distinct prompts and retry clears the 
 
 test('a disconnected input stops scoring and requests a new device',async t=>{
   const {get}=await import('svelte/store');
-  const {micState,watchMic}=await import('../player/src/audio/microphone.ts');
+  const {micState,watchMic}=await import('../src/audio/microphone.ts');
   const input=new GuitarListener();
   const track=Object.assign(new EventTarget(),{stop(){}});
   class Suspended extends EventTarget {

@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { align, features } from '../player/src/sync/align.ts';
-import { TimeMap } from '../player/src/sync/sync.ts';
+import { align, features } from '../src/sync/align.ts';
+import { TimeMap } from '../src/sync/sync.ts';
 
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(
-  readFileSync(new URL('../player/dist/spectrum.wasm',import.meta.url)))).exports;
+  readFileSync(new URL('../pages-dist/dist/spectrum.wasm',import.meta.url)))).exports;
 const bars = [0,2,4,6,8].map(time=>({time,label:String(time)}));
 const duration=10;
 const events=Array.from({length:16},(_,i)=>({time:i*.5,duration:.5,notes:[60+(i*7)%11],attack:true}));

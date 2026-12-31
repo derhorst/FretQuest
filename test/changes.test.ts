@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fretboard, GuitarAnalyzer, type Frame } from '../src/index.ts';
+import { Fretboard, GuitarAnalyzer, type Frame } from '../src/engine/index.ts';
 import { run } from './helpers.ts';
 import { playStrings, type Strum } from './strings.ts';
 

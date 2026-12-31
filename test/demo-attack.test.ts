@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TempoModePractice} from '../src/practice.ts';
+import {TempoModePractice} from '../src/engine/practice.ts';
 
 test('scripted chords keep their own target even with a late strum close to the next beat',()=>{
   const notes=[45,52,57,60];

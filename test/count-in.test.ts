@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {countPattern,countIn} from '../player/src/audio/count-in.ts';
+import {countPattern,countIn} from '../src/audio/count-in.ts';
 
 test('song count follows synced tempo, speed, metre and pickups',()=>{
   assert.deepEqual(countPattern(4,4,2.2,.5,120),{beats:4,interval:1.1});

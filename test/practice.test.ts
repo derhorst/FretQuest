@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Fretboard, GuitarAnalyzer, WaitModePractice, noteName, parseNote, type PracticeEvent, type PracticeTarget } from '../src/index.ts';
+import { Fretboard, GuitarAnalyzer, WaitModePractice, noteName, parseNote, type PracticeEvent, type PracticeTarget } from '../src/engine/index.ts';
 import { mix, pluck, strum } from './synth.ts';
 
 const sampleRate = 48000;
