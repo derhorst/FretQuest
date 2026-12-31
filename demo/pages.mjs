@@ -5,7 +5,7 @@ const out='pages-dist';
 rmSync(out,{recursive:true,force:true});
 mkdirSync(out,{recursive:true});
 writeFileSync(out+'/.nojekyll','');
-writeFileSync(out+'/index.html','<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./player/"><a href="./player/">FretQuest</a>');
+writeFileSync(out+'/index.html','<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./player/"><a href="./player/">Fretted</a>');
 function copy(path){
   cpSync(path,out+'/'+path,{recursive:true,filter:name=>!name.endsWith('.map')});
 }

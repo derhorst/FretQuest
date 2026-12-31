@@ -1,4 +1,4 @@
-import {strictMatcher} from '../player/src/chord-drill.ts';
+import {strictMatcher} from '../player/src/drills/chord-drill.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {GuitarAnalyzer,Fretboard,WaitModePractice,TempoModePractice} from '../src/index.ts';
@@ -54,4 +54,40 @@ test('fast picked strings use individual attacks within the strum window',()=>{
   }
   judge.end();
   assert.deepEqual(judge.results,picks.map(()=>'onTime'));
+});
+
+test('soft high e remains distinct from ringing chord tones in both practice modes',()=>{
+  for (const [sampleRate,shape,gap,second,level] of [
+    [48000,'022000',.4,'xxxxx0',.22],
+    [48000,'02200x',.4,'xxxxx0',.35],
+    [44100,'022000',.23,'xxxxx0',.35],
+    [44100,'x0221x',.4,'xxxxx0',.22],
+    [48000,'022000',.23,'xx2xxx',.6],
+    [48000,'022000',.4,'0xxxxx',.35],
+    [48000,'022000',.23,'xxxxx1',.35],
+    [48000,'x3201x',.23,'xxx0xx',1],
+    [48000,'x3201x',.23,'xx2xxx',.6],
+    [44100,'022000',.4,'xxxx0x',.35]
+  ] as const){
+    const time=.15+gap;
+    const analyzer=new GuitarAnalyzer({sampleRate});
+    const audio=playStrings(new Fretboard(),[{shape,at:.15},{shape:second,at:time,level}],{sampleRate,tail:.38});
+    const target={time,notes:[64]};
+    const wait=new WaitModePractice(analyzer,[target]);
+    const tempo=new TempoModePractice(analyzer,[target]);
+    let attacks=0;
+    for(let i=0;i<audio.length;i+=128)for(const frame of analyzer.push(audio.subarray(i,i+128))){
+      // Arm the exercise after the initial strum but keep the analyser's history.
+      if(frame.time<time-.04)continue;
+      if(frame.onset)attacks++;
+      wait.process(frame);
+      tempo.process(frame,frame.time);
+    }
+    tempo.end();
+    const label=sampleRate+' '+shape+' → '+second+' at '+level;
+    const expected=second==='xxxxx0';
+    assert.equal(wait.finished,expected,label);
+    assert.equal(tempo.results[0]==='onTime',expected,label);
+    if(expected)assert.equal(attacks,1,label);
+  }
 });

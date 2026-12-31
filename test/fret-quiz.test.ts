@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Fretboard } from '../src/fretboard.ts';
-import { makeDeck,reward,secondsLeft } from '../player/src/fret-quiz.ts';
+import { makeDeck,reward,secondsLeft } from '../player/src/drills/fret-quiz.ts';
 
 test('single note drills cover every string before recycling and require the proper octave',()=>{
   const deck=makeDeck(new Fretboard().openNotes(),1,12,'0');

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {refineEdges} from '../player/src/edge-sync.ts';
-import {TimeMap,type Anchor} from '../player/src/sync.ts';
+import {refineEdges} from '../player/src/sync/edge-sync.ts';
+import {TimeMap,type Anchor} from '../player/src/sync/sync.ts';
 
 function fixture(){
   const bars=Array.from({length:21},(_,i)=>({label:String(i),time:i*2}));

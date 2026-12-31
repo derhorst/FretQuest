@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as alphaTab from '@coderline/alphatab';
 import { noteName } from '../src/index.ts';
-import { EXAMPLE_TEX } from '../player/src/example.ts';
-import { alignmentEvents, annotateChords, fretboardFor, listTracks, playbackTargetsFor, targetsFor } from '../player/src/score.ts';
+import { EXAMPLE_TEX } from '../player/src/notation/example.ts';
+import { alignmentEvents, annotateChords, fretboardFor, listTracks, playbackTargetsFor, targetsFor } from '../player/src/notation/score.ts';
 
 const TEX = `\\title "Test" \\tempo 90
 \\track "Gitarre" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2) \\capo 2

@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {checkPhrases} from '../player/src/phrases.ts';
-import {refineAttacks,transients} from '../player/src/align.ts';
-import {TimeMap,type Anchor} from '../player/src/sync.ts';
-import {project} from '../player/src/guide.ts';
+import {checkPhrases} from '../player/src/course/phrases.ts';
+import {refineAttacks,transients} from '../player/src/sync/align.ts';
+import {TimeMap,type Anchor} from '../player/src/sync/sync.ts';
+import {project} from '../player/src/sync/guide.ts';
 
 // Synthetic feature frames only. Model a poor DTW fit extending from the
 // repeated section into the last phrase, then check against known times.

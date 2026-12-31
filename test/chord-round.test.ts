@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {planSeconds,nextBlock,type Session} from '../player/src/training.ts';
-import {Round,hardest,chordPairs,parsePairs,readChanges} from '../player/src/chord-round.ts';
+import {planSeconds,nextBlock,type Session} from '../player/src/progress/training.ts';
+import {Round,hardest,chordPairs,parsePairs,readChanges} from '../player/src/drills/chord-round.ts';
 
 test('first grip starts the timer, last millisecond counts, deadline does not',()=>{
   const r=new Round(true);

@@ -35,7 +35,7 @@ export interface ListenerEvents {
 
 type Handler<T> = (payload: T) => void;
 
-const PROCESSOR_NAME = 'fretquest-capture';
+const PROCESSOR_NAME = 'fretted-capture';
 
 /** Source of the capture worklet. Serve this from a file and pass `workletUrl` if blob URLs are blocked. */
 export const CAPTURE_WORKLET_SOURCE = `

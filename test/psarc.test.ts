@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {deflateSync} from 'node:zlib';
-import {arrangements} from '../player/src/psarc.ts';
-import {splitFiles} from '../player/src/file-drop.ts';
+import {arrangements} from '../player/src/notation/psarc.ts';
+import {splitFiles} from '../player/src/library/file-drop.ts';
 
 function archive(){
   const files=['songs/arr/demo_lead.xml\nsongs/arr/demo_bass.xml',...['Lead','Bass'].map((name,i)=>`<?xml version="1.0"?>

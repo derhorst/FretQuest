@@ -10,11 +10,11 @@ if (!isIPv4(host) || !/^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host))
 const port = Number(process.env.PORT ?? 4173);
 const files = [
   /^player\/(?:(?:index|practice|chords|learn|frets|ear|scales|songs|progress)\.html|(?:theme|practice|chords|learn|frets)\.css|fq(192|512)\.png|sw\.js|manifest\.webmanifest|beispiel-kapo\.gp)$/,
-  /^(?:player\/)?dist\/[\w./-]+\.(?:js|mjs|wasm)$/,
+  /^(?:player\/)?dist\/[\w./-]+\.(?:js|mjs|wasm|webp|woff2|txt)$/,
   /^node_modules\/@coderline\/alphatab\/dist\/[\w./-]+\.(?:js|mjs|woff2?|otf|ttf|sf[23])$/
 ];
 const lookup=await watchBuild(files);
-const mime = {'.png':'image/png','.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm'};
+const mime = {'.webp':'image/webp','.woff2':'font/woff2','.txt':'text/plain','.png':'image/png','.webmanifest':'application/manifest+json','.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.mjs':'text/javascript','.wasm':'application/wasm'};
 import {mkdtempSync,unlinkSync,rmdirSync} from "node:fs";
 const dir = mkdtempSync("/tmp/guitar-tls-");
 const key = dir+"/key.pem", cert = dir+"/cert.pem";

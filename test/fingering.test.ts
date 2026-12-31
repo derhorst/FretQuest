@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {fingering,handPosition} from '../player/src/fingering.ts';
+import {fingering,handPosition} from '../player/src/shared/fingering.ts';
 import {Fretboard} from '../src/fretboard.ts';
 
 test('common open chords and barré shapes keep open strings free',()=>{

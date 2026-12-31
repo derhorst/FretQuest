@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as alphaTab from '@coderline/alphatab';
-import {fileId} from '../player/src/file-id.ts';
-import {recordingTimeline,playbackTargetsFor} from '../player/src/score.ts';
-import {EXAMPLE_TEX} from '../player/src/example.ts';
+import {fileId} from '../player/src/library/file-id.ts';
+import {recordingTimeline,playbackTargetsFor} from '../player/src/notation/score.ts';
+import {EXAMPLE_TEX} from '../player/src/notation/example.ts';
 
 test('LAN imports retain file IDs without Web Crypto',async()=>{
   const bytes=new TextEncoder().encode(EXAMPLE_TEX).buffer;

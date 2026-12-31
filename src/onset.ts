@@ -11,7 +11,7 @@ export interface OnsetOptions {
 
 export interface OnsetResult {
   onset: boolean;
-  /** Spectral flux of this hop relative to the detection threshold (>= 1 on an onset). */
+  /** Attack strength of this hop relative to the detection threshold (>= 1 on an onset). */
   strength: number;
 }
 
@@ -30,6 +30,7 @@ export class OnsetDetector {
   private readonly history: number[] = [];
   private readonly firstBin: number;
   private readonly lastBin: number;
+  private readonly pickBin: number;
   private readonly threshold: number;
   private readonly minInterval: number;
   private readonly minAmplitude: number;
@@ -49,6 +50,7 @@ export class OnsetDetector {
     }
     for (let i = 0; i < this.size; i++) this.window[i] *= 2 / sum;
     const binHz = sampleRate / this.size;
+    this.pickBin = Math.ceil(3000 / binHz);
     this.firstBin = Math.max(1, Math.round(60 / binHz));
     this.lastBin = Math.min(this.size / 2 - 1, Math.round(8000 / binHz));
     this.previous = new Float32Array(this.size / 2);
@@ -71,14 +73,19 @@ export class OnsetDetector {
     im.fill(0);
     this.fft.transform(re, im);
 
-    let flux = 0;
+    let flux = 0, pick = 0;
     for (let k = this.firstBin; k <= this.lastBin; k++) {
-      const value = Math.log1p(1000 * Math.sqrt(re[k] * re[k] + im[k] * im[k]));
+      const value = 1000 * Math.sqrt(re[k] * re[k] + im[k] * im[k]);
       current[k] = value;
       // Compare against the neighbouring bins as well so that vibrato and bends do not count.
       const reference = Math.max(previous[k - 1], previous[k], previous[k + 1] ?? 0);
-      if (value > reference) flux += value - reference;
+      if (value <= reference) continue;
+      flux += Math.log1p((value - reference) / (1 + reference));
+      // A quiet pick over a sustained chord lights up many previously quiet
+      // treble bins. Cap each contribution so one moving overtone cannot trigger.
+      if (k >= this.pickBin) pick += Math.min(1, (value - reference) / (reference + 0.03));
     }
+    pick /= Math.max(1, this.lastBin - this.pickBin + 1);
     previous.set(current);
     flux /= this.lastBin - this.firstBin + 1;
 
@@ -93,9 +100,14 @@ export class OnsetDetector {
     if (history.length > 24) history.shift();
 
     const loudEnough = Math.sqrt(energy / size) >= this.minAmplitude;
-    const onset = loudEnough && flux > limit && time - this.lastOnset >= this.minInterval;
+    const age = time - this.lastOnset;
+    // Require some ordinary flux too. Suppress the quiet-pick path during
+    // the noisy initial attack of a strum.
+    const softPick = age >= 0.1 ? Math.min(flux / (0.22 * limit), pick / 0.155) : 0;
+    const strength = Math.max(flux / limit, softPick);
+    const onset = loudEnough && strength > 1 && age >= this.minInterval;
     if (onset) this.lastOnset = time;
-    return { onset, strength: flux / limit };
+    return { onset, strength };
   }
 
   reset(): void {

@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {writeMidi,type MidiEvent} from 'midi-file';
-import {importScore} from '../player/src/import-score.ts';
-import {listTracks,targetsFor} from '../player/src/score.ts';
-import {EXAMPLE_TEX} from '../player/src/example.ts';
-import {splitFiles} from '../player/src/file-drop.ts';
+import {importScore} from '../player/src/notation/import-score.ts';
+import {listTracks,targetsFor} from '../player/src/notation/score.ts';
+import {EXAMPLE_TEX} from '../player/src/notation/example.ts';
+import {splitFiles} from '../player/src/library/file-drop.ts';
 
 const encode=(value:string)=>new TextEncoder().encode(value);
 const xml=`<score-partwise version="3.1"><work><work-title>Test</work-title></work>

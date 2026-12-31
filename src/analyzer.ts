@@ -7,6 +7,7 @@ import { estimateNotes, type NoteEstimate } from './multipitch.ts';
 import { frequencyToMidi, midiToFrequency, noteName, parseNote, pitchClass } from './music.ts';
 import { OnsetDetector, type OnsetOptions } from './onset.ts';
 import { PitchDetector } from './pitch.ts';
+import { attackPeaks, strongestNear } from './attack.ts';
 import { Spectrum, type Peak } from './spectrum.ts';
 
 export interface AnalyzerOptions extends FretboardOptions {
@@ -157,6 +158,7 @@ export class GuitarAnalyzer {
   private attack = -Infinity;
   private beforeAttack: Peak[] = [];
   private beforePluck: Peak[] = [];
+  private pluckAge = Infinity;
   private lowestNew = Infinity;
   private hold = ATTACK_HOLD;
   private profiled = true;
@@ -229,6 +231,7 @@ export class GuitarAnalyzer {
     this.attack = -Infinity;
     this.beforeAttack = [];
     this.beforePluck = [];
+    this.pluckAge = Infinity;
     this.lowestNew = Infinity;
     this.hold = ATTACK_HOLD;
     this.profiled = true;
@@ -278,35 +281,12 @@ export class GuitarAnalyzer {
     return matchNotes(this.peaks, expected.map(parseNote), { a4: this.a4, candidates: this.candidates, ...options });
   }
 
-  /** Match only partials that grew after the last pick attack. */
+  /** Match notes attributable to the last pick attack, excluding sustained strings. */
   matchAttack(expected: ReadonlyArray<number | string>, options: MatchOptions = {}): MatchResult {
     const notes = expected.map(parseNote);
     const baseline = notes.length === 1 ? this.beforePluck : this.beforeAttack;
-    const fresh: Peak[] = [];
-    for (const peak of this.peaks) {
-      const before = strongestNear(baseline, peak.frequency);
-      if (peak.amplitude > 1.25 * before) fresh.push({ frequency: peak.frequency, amplitude: peak.amplitude - before });
-    }
-    // A fundamental can partially cancel a ringing harmonic (e.g. high e over
-    // low E). Keep the measured peak if two upper partials independently rose.
-    const restored: Peak[] = [];
-    for (const midi of notes) {
-      const f = midiToFrequency(midi, options.a4 ?? this.a4);
-      const amplitude = strongestNear(this.peaks, f);
-      if (f < 260 || strongestNear(fresh, f) || !amplitude) continue;
-      // A clearly rising lower string can account for the same harmonics.
-      // Do not boost the residual treble note above that competing attack.
-      if (notes.length === 1 && fresh.some(p => p.frequency < .95*f && p.amplitude > .2*amplitude)) continue;
-      const rising = [2,3,4,5,6,7,8].filter(h => strongestNear(fresh, f*h) > amplitude*.025);
-      if (rising.length < 2) continue;
-      const peak = this.peaks.find(p => p.amplitude === amplitude && Math.abs(p.frequency/f-1)<.021);
-      if (peak) restored.push(peak);
-    }
-    if (restored.length) {
-      fresh.push(...restored);
-      fresh.sort((a,b) => a.frequency-b.frequency);
-    }
-    return matchNotes(fresh, notes, {a4:this.a4,candidates:this.candidates,...options});
+    const fresh = attackPeaks(this.peaks, baseline, notes, options.a4 ?? this.a4, this.pluckAge);
+    return matchNotes(fresh, notes, { a4: this.a4, candidates: this.candidates, ...options });
   }
 
   /**
@@ -390,7 +370,11 @@ export class GuitarAnalyzer {
     // strings merely ringing on can be told from those that were struck. Several attacks in
     // quick succession are one strum.
     // A fast melody can have multiple independent picks within one strum.
-    if (onset.onset) this.beforePluck = this.peaks;
+    this.pluckAge += this.hop / this.sampleRate;
+    if (onset.onset) {
+      this.beforePluck = this.peaks;
+      this.pluckAge = 0;
+    }
     if (onset.onset && time - this.attack > STRUM_SPAN) {
       this.attack = time;
       this.beforeAttack = this.peaks;
@@ -679,16 +663,4 @@ function lowestRegular(values: ReadonlyArray<number>): number | null {
   let lowest: number | null = null;
   for (const [value, count] of counts) if (count >= 0.3 * values.length && (lowest === null || value < lowest)) lowest = value;
   return lowest;
-}
-
-/** Amplitude of the strongest peak within a third of a semitone of `frequency`, or 0. */
-function strongestNear(peaks: ReadonlyArray<Peak>, frequency: number): number {
-  const low = frequency / 1.02;
-  const high = frequency * 1.02;
-  let best = 0;
-  for (const peak of peaks) {
-    if (peak.frequency > high) break;
-    if (peak.frequency >= low && peak.amplitude > best) best = peak.amplitude;
-  }
-  return best;
 }

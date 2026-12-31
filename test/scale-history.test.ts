@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {essentials,recentScales,rememberScale,exerciseFromUrl,exerciseUrl} from '../player/src/scale-history.ts';
+import {essentials,recentScales,rememberScale,exerciseFromUrl,exerciseUrl} from '../player/src/scales/scale-history.ts';
 
 test('Recent scales keep sections and updated tempos in play order',()=>{
   let raw='invalid JSON';
@@ -28,8 +28,8 @@ test('Recent scales keep sections and updated tempos in play order',()=>{
 
 test('Scale links preserve the chosen pattern, segment and tempo and reject malformed input',()=>{
   const exercise={...essentials[0],root:9,box:3,bpm:65,segment:{first:3,last:10,passes:4}};
-  const url=new URL(exerciseUrl(exercise,false),'https://example.org/FretQuest/player/scales.html');
-  assert.equal(url.pathname,'/FretQuest/player/practice.html');
+  const url=new URL(exerciseUrl(exercise,false),'https://example.org/Fretted/player/scales.html');
+  assert.equal(url.pathname,'/Fretted/player/practice.html');
   assert.equal(url.searchParams.get('adaptive'),'off');
   assert.deepEqual(exerciseFromUrl(url.searchParams),exercise);
   for(const raw of ['{',JSON.stringify({...exercise,box:10}),JSON.stringify({...exercise,bpm:0})]){

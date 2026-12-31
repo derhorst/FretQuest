@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {project,scoreTemplate,localTemplates} from '../player/src/guide.ts';
-import {TimeMap} from '../player/src/sync.ts';
+import {project,scoreTemplate,localTemplates} from '../player/src/sync/guide.ts';
+import {TimeMap} from '../player/src/sync/sync.ts';
 
 const bars=[0,2,4,7,10].map((time,i)=>({time,label:String(i)}));
 const local={name:'take',local:true,times:[1,3,6,9,12]};

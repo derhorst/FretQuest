@@ -3,12 +3,12 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import * as at from '@coderline/alphatab';
-import {grades} from '../player/src/lesson-map.ts';
-import {rankingKey} from '../player/src/ranking.ts';
-import {listTracks,playbackTargetsFor,targetsFor} from '../player/src/score.ts';
-import {chordChanges,sheets} from '../player/src/starter-parts.ts';
-import {starterScore} from '../player/src/starter-score.ts';
-import {starters,parts,starterFromQuery,starterLink,starterKey,encore} from '../player/src/starter-songs.ts';
+import {grades} from '../player/src/course/lesson-map.ts';
+import {rankingKey} from '../player/src/playback/ranking.ts';
+import {listTracks,playbackTargetsFor,targetsFor} from '../player/src/notation/score.ts';
+import {chordChanges,sheets} from '../player/src/library/starter-parts.ts';
+import {starterScore} from '../player/src/library/starter-score.ts';
+import {starters,parts,starterFromQuery,starterLink,starterKey,encore} from '../player/src/library/starter-songs.ts';
 
 test('starter catalog and each optional course finale open a known part',()=>{
   assert.equal(starters.length,9);
@@ -16,7 +16,7 @@ test('starter catalog and each optional course finale open a known part',()=>{
   assert.deepEqual(starters.map(s=>s.id).sort(),Object.keys(sheets).sort());
   const keys=new Set<string>();
   for(const song of starters)for(const part of parts){
-    const params=new URL(starterLink(song,part),'https://example.org/FretQuest/player/').searchParams;
+    const params=new URL(starterLink(song,part),'https://example.org/Fretted/player/').searchParams;
     assert.deepEqual(starterFromQuery(params),{song,part});
     keys.add(starterKey(song,part));
   }
@@ -30,7 +30,7 @@ test('starter catalog and each optional course finale open a known part',()=>{
 });
 
 test('offline links ignore the collection fragment and arrangement parameters when locating page assets',async()=>{
-  const scope='https://example.org/FretQuest/player/';
+  const scope='https://example.org/Fretted/player/';
   type FetchEvent={request:{url:string;method:string};respondWith:(url:Promise<string>)=>void};
   let handle!:(event:FetchEvent)=>void;
   runInNewContext(readFileSync('player/sw.js','utf8'),{

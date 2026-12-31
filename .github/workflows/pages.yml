@@ -1,4 +1,4 @@
-name: Deploy FretQuest
+name: Deploy Fretted
 on:
   push:
     branches: [main]

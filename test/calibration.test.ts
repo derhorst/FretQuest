@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as alphaTab from '@coderline/alphatab';
-import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN, CALIBRATION_TEX, TapCollector, clickOf, evaluateTaps } from '../player/src/calibration.ts';
+import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN, CALIBRATION_TEX, TapCollector, clickOf, evaluateTaps } from '../player/src/audio/calibration.ts';
 
 test('an attack belongs to the click before it', () => {
   assert.equal(CALIBRATION_BEAT, 0.8);

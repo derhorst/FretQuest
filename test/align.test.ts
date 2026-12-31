@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { align, features } from '../player/src/align.ts';
-import { TimeMap } from '../player/src/sync.ts';
+import { align, features } from '../player/src/sync/align.ts';
+import { TimeMap } from '../player/src/sync/sync.ts';
 
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(
   readFileSync(new URL('../player/dist/spectrum.wasm',import.meta.url)))).exports;

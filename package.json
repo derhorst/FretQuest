@@ -1,5 +1,5 @@
 {
-  "name": "fretquest",
+  "name": "fretted",
   "version": "0.1.0",
   "description": "Live guitar note and chord detection from the microphone, aware of tuning and capo.",
   "type": "module",
@@ -16,7 +16,7 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.player.json && wat2wasm player/spectrum.wat -o player/dist/spectrum.wasm && esbuild player/audio-tags.mjs --bundle --format=esm --minify --outfile=player/dist/audio-tags.js && esbuild player/midi-reader.mjs --bundle --format=esm --minify --outfile=player/dist/midi-reader.js && esbuild player/file-hash.mjs --bundle --format=esm --minify --outfile=player/dist/file-hash.js && esbuild player/dist/analysis-worker.js --bundle --format=esm --minify --outfile=player/dist/sync-worker.js && node player/build-ui.mjs",
+    "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.player.json && node player/build-ui.mjs",
     "typecheck": "tsc --noEmit && svelte-check --tsconfig ./tsconfig.ui.json",
     "pretest": "npm run build",
     "test": "node --test \"test/*.test.ts\"",

@@ -7,9 +7,9 @@ import {promisify} from 'node:util';
 const run=promisify(execFile);
 function inputPaths(){
   const paths=['package.json','package-lock.json','tsconfig.json','tsconfig.build.json','tsconfig.player.json'];
-  for(const dir of ['src','player/src','player/ui','player']){
+  for(const dir of ['src','player/src','player/ui','player/assets','player']){
     for(const entry of readdirSync(dir,{recursive:dir!=='player'})){
-      if(/\.(ts|svelte|mjs|wat|html|css|gp|webmanifest|png|js)$/.test(entry)) paths.push(dir+'/'+entry);
+      if(/\.(ts|svelte|mjs|wat|html|css|gp|webmanifest|png|js|webp|woff2|txt)$/.test(entry)) paths.push(dir+'/'+entry);
     }
   }
   return paths.sort();
@@ -42,7 +42,7 @@ export async function watchBuild(allowed){
           next.set(path,bytes);
         }
       }
-      for(const path of ['player/practice.html','player/dist/home.js','player/dist/language.js','player/dist/learn.js','player/dist/main.js','player/dist/scales.js','dist/index.js']){
+      for(const path of ['player/practice.html','player/dist/home.js','player/dist/language.js','player/dist/learn.js','player/dist/player.js','player/dist/scales.js','dist/index.js']){
         if(!next.has(path)) throw Error('Missing file: '+path);
       }
     } finally {

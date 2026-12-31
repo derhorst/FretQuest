@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importer, Settings } from '@coderline/alphatab';
-import { bestVariant, scaleId, scales, scaleTex, nextScaleRound, scaleBest } from '../player/src/scales.ts';
-import { targetsFor } from '../player/src/score.ts';
+import { bestVariant, scaleId, scales, scaleTex, nextScaleRound, scaleBest } from '../player/src/scales/scales.ts';
+import { targetsFor } from '../player/src/notation/score.ts';
 
 function notes(root:number,name:string,count:number,direction:string){
   const score=importer.ScoreLoader.loadAlphaTex(scaleTex(root,name,count,direction,100),new Settings());
@@ -77,7 +77,7 @@ test('record matrix recovers the fastest full variant and keeps fragment records
   assert.equal(bestVariant(storage,0,'Dorisch').bpm,0);
 });
 
-import {scalePattern,boxesFor,rootTrip} from '../player/src/scales.ts';
+import {scalePattern,boxesFor,rootTrip} from '../player/src/scales/scales.ts';
 test('All movable patterns cover six strings and resolve to the tonic at the same fret',()=>{
   for(const name of ['Major','Minor pentatonic'])for(let root=0;root<12;root++)for(const box of boxesFor(name)){
     const steps=scalePattern(root,name,1,box);

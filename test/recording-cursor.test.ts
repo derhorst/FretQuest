@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as at from '@coderline/alphatab';
-import {recordingTimeline} from '../player/src/score.ts';
-import {TimeMap} from '../player/src/sync.ts';
-import {cursorPoints,cursorAt,nearestOccurrence} from '../player/src/recording-cursor.ts';
+import {recordingTimeline} from '../player/src/notation/score.ts';
+import {TimeMap} from '../player/src/sync/sync.ts';
+import {cursorPoints,cursorAt,nearestOccurrence} from '../player/src/sync/recording-cursor.ts';
 
 const settings=new at.Settings();
 const score=at.importer.ScoreLoader.loadAlphaTex(String.raw`\tempo 120

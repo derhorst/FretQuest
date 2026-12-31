@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as at from '@coderline/alphatab';
-import {Fretboard} from 'fretquest';
-import {course} from '../player/src/course.ts';
-import {courseTarget} from '../player/src/course-target.ts';
-import {lessonScore} from '../player/src/lesson-score.ts';
+import {Fretboard} from 'fretted';
+import {course} from '../player/src/course/course.ts';
+import {courseTarget} from '../player/src/course/course-target.ts';
+import {lessonScore} from '../player/src/course/lesson-score.ts';
 
 const board=new Fretboard();
 test('Lesson tabs match every required attack and never reveal recall tasks',()=>{

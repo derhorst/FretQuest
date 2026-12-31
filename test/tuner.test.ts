@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {reading} from '../player/src/tuner.ts';
-import {midiToFrequency} from 'fretquest';
+import {reading} from '../player/src/audio/tuner.ts';
+import {midiToFrequency} from 'fretted';
 const standard=[40,45,50,55,59,64];
 test('auto tuner distinguishes both E strings and reports pitch direction',()=>{
   for(const [string,note] of standard.entries()){

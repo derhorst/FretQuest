@@ -1,14 +1,12 @@
 import {mountShell} from './shell.ts';
 mountShell();
 import {mount,tick} from 'svelte';
-import {language,tr,translateMarkup} from '../src/i18n.ts';
-import {startup} from '../src/practice-state.ts';
-import Practice from './Practice.svelte';
-import Tuner from './Tuner.svelte';
+import {language,tr,translateMarkup} from '../src/i18n/i18n.ts';
+import {startup} from '../src/playback/practice-state.ts';
+import Practice from './playback/Practice.svelte';
 
 document.documentElement.lang=language;
 startup.set(tr('Loading player…'));
-mount(Tuner,{target:document.body});
 mount(Practice,{target:document.body});
 await tick();
 translateMarkup(document.documentElement);

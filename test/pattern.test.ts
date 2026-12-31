@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {pattern} from '../player/src/pattern.ts';
-import {scales,scalePattern} from '../player/src/scales.ts';
-import {course} from '../player/src/course.ts';
+import {pattern} from '../player/src/scales/pattern.ts';
+import {scales,scalePattern} from '../player/src/scales/scales.ts';
+import {course} from '../player/src/course/course.ts';
 
 test('patterns preserve the root in every octave for all keys and scales',()=>{
   for(const name of scales.keys())for(let root=0;root<12;root++)for(const octaves of [1,2]){

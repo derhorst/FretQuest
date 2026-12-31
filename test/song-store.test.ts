@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { songKey, unusedFiles, type Song, type Backing } from '../player/src/song-store.ts';
+import { songKey, unusedFiles, type Song, type Backing } from '../player/src/library/song-store.ts';
 
 const recording: Backing = {kind:'local',id:'audio',name:'test.mp3'};
 const video: Backing = {kind:'youtube',id:'audio'};

@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const port = Number(process.argv[2] ?? process.env.PORT ?? 4173);
 const types = {
+  '.webp':'image/webp',
+  '.wasm':'application/wasm',
   '.png':'image/png','.webmanifest':'application/manifest+json',
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -33,4 +35,4 @@ createServer((request, response) => {
   }
   response.writeHead(200, { 'Content-Type': types[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' });
   createReadStream(file).pipe(response);
-}).listen(port, '127.0.0.1', () => console.log(`FretQuest demo: http://localhost:${port}/ · Play along: http://localhost:${port}/player/`));
+}).listen(port, '127.0.0.1', () => console.log(`Fretted demo: http://localhost:${port}/ · Play along: http://localhost:${port}/player/`));

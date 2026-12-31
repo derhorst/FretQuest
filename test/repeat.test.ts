@@ -1,8 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {TimeMap} from '../player/src/sync.ts';
-import {repeatChoice,restoreChoice,makePracticeVersion,detectSections,offsetAt,extendedSamples} from '../player/src/repeat.ts';
-import {practiceWave} from '../player/src/splice.ts';
+import {TimeMap} from '../player/src/sync/sync.ts';
+import {repeatChoice,restoreChoice,makePracticeVersion,detectSections,offsetAt,extendedSamples} from '../player/src/sync/repeat.ts';
+import {practiceWave} from '../player/src/sync/splice.ts';
 
 function fixture(){
   const bars=Array.from({length:18},(_,i)=>({label:String(i+1),time:i*2}));

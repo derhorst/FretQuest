@@ -1,15 +1,15 @@
-# FretQuest
+# Fretted
 
-[Open FretQuest](https://derhorst.github.io/FretQuest/) · [Guided course](https://derhorst.github.io/FretQuest/player/learn.html) · [My songs](https://derhorst.github.io/FretQuest/player/songs.html)
+[Open Fretted](https://derhorst.github.io/Fretted/) · [Guided course](https://derhorst.github.io/Fretted/player/learn.html) · [My songs](https://derhorst.github.io/Fretted/player/songs.html)
 
-FretQuest is a browser-based guitar trainer and a TypeScript library for detecting notes,
+Fretted is a browser-based guitar trainer and a TypeScript library for detecting notes,
 chords and attacks. Use a microphone or audio interface to practice, or try the on-screen
 exercises without an instrument. The interface defaults to English. Choose German
 under **Settings → Profile & language**. Changing the language reloads the page.
 
 ## First session
 
-1. Open **Learn guitar** and choose a lesson. Microphone access starts with the
+1. Open **Learn** and choose a lesson. Microphone access starts with the
    exercise. Allow access in your browser. A green microphone icon indicates an
    active input. Select it to turn the microphone off or on. Use headphones so
    the microphone picks up your guitar without the backing track. You can tune
@@ -69,7 +69,7 @@ listen to the clicks and tap back the rhythm. Timing starts with your first tap.
 
 ## Personal sessions
 
-Choose 5, 10, 15 or 30 minutes on **Home → Today’s practice**. A session moves
+Choose 5, 10, 15 or 30 minutes on **Home → Today’s setlist**. A session moves
 through a warm-up or due review, chord changes, the next lesson, ear training
 and a favorite or recently played song. If you have no saved songs or practice
 history, the plan suggests the starter song for your current level.
@@ -80,6 +80,12 @@ three different chord pairs. Past mistakes take priority, with open chords
 filling the remaining slots. The first correct chord starts each minute. Each
 pair gets its own score and fresh metronome. Completing the last round advances
 to the course. Resuming a session restarts the current minute.
+
+Tick an item to mark it done or use **Check all** for the whole setlist.
+Clear a check mark to undo it. Completed timed blocks and exercises completed
+from a setlist link also check themselves off. Skipping a block leaves its
+status unchanged. The checklist is local to this browser and resets at local
+midnight. Manual checks do not award XP or change measured practice time.
 
 Difficult lessons return for review the next day. Clean reviews increase the
 interval up to 30 days.
@@ -173,15 +179,15 @@ The instrumental studies are short guitar adaptations. The historical sources ar
 - [Maple Leaf Rag, Stark, 1899](https://tile.loc.gov/storage-services/public/music/musihas-200033265/musihas-200033265.pdf#page=3), the first strain in C with both endings
 
 Switchyard Lights (rock), Riverbend Twelve (blues) and Iron Lantern (metal)
-are original FretQuest studies. The catalog and stable IDs live in
-`player/src/starter-songs.ts`, the lead sheets in `player/src/starter-parts.ts`
-and the arrangement generator in `player/src/starter-score.ts`.
+are original Fretted studies. The catalog and stable IDs live in
+`player/src/library/starter-songs.ts`, the lead sheets in `player/src/library/starter-parts.ts`
+and the arrangement generator in `player/src/library/starter-score.ts`.
 
 ## Play along with a song
 
 Open **My songs → Add song**. Drop a score and an optional recording together,
 select files separately, paste tabs or enter a YouTube link. Check the title and
-artist before saving. FretQuest first looks for score metadata, then audio tags
+artist before saving. Fretted first looks for score metadata, then audio tags
 and filenames. You can edit the library entry later.
 
 Star a song on its cover and filter your library by favorites, tuning or capo.
@@ -296,7 +302,7 @@ the entire affected score range, including the final bar, and enter the number o
 missing bars. Check the first marker and the marker after the section. Preview the
 transition before choosing the practice version.
 
-FretQuest remembers this choice for each score and recording pair. Local practice
+Fretted remembers this choice for each score and recording pair. Local practice
 versions use a temporary WAV file with up to 512 MB of PCM data. Original files
 remain intact. **Restore original** also restores marker editing. Matching bar
 lengths can still produce audible cuts when vocals or instrumentation differ.
@@ -313,14 +319,14 @@ duration. A local reference copies the analyzed bar times, which helps when the
 video has extra credits. Pause on the first beat and confirm it. Confirm a second
 position later in the video to correct drift. Review the preview before applying it.
 
-FretQuest does not extract YouTube audio. Different arrangements need manual checks.
+Fretted does not extract YouTube audio. Different arrangements need manual checks.
 Markers outside the video are omitted. Repeats use backward seeks, which can buffer
 or start slightly off the beat. Updating a local analysis requires reapplying its
 template to the video.
 
 ## Progress, device sync and offline practice
 
-Open **Progress & badges** or tap your XP. Set a minutes goal for the last
+Open **Progress** with the bar chart in the top navigation. Set a minutes goal for the last
 seven days, compare the last 7 and 30 days with prior periods and review your
 skill accuracy. A skill badge needs 50 hits and 90% accuracy over 30 days.
 The tempo chart starts when you set a new personal best on a scale.
@@ -330,7 +336,7 @@ Use **Settings → Profile & language → Export progress** on one device and
 WebDAV sync, use the same private HTTPS file ending in `.json` on each device.
 The server must allow the app origin via CORS, support GET and conditional PUT,
 allow Authorization, Content-Type, If-Match and If-None-Match headers and expose
-a strong ETag. Enter your app password when syncing. FretQuest does not save it.
+a strong ETag. Enter your app password when syncing. Fretted does not save it.
 If another device changes the file during a sync, retry from the latest version.
 
 Transfers include lesson stars, reviews, practice statistics, bar results and
@@ -345,7 +351,7 @@ practice** while online. Wait for confirmation before disconnecting. The browser
 caches the player, notation engine, lessons and sounds. Your saved songs remain
 in the browser library. YouTube and WebDAV require a connection. Use the
 browser's install option where available. To refresh after an update, close
-all FretQuest tabs and reopen the app online.
+all Fretted tabs and reopen the app online.
 
 ## Storage and matching
 
@@ -377,11 +383,11 @@ The current app has no shared community server.
 
 The core exports ES modules and runs in a browser, worker or Node.js. The browser
 listener uses an AudioWorklet. Build the package first. Examples use the repository's
-package name `fretquest`. To use it in another project, install the built local package
-with `npm install /path/to/FretQuest`.
+package name `fretted`. To use it in another project, install the built local package
+with `npm install /path/to/Fretted`.
 
 ```ts
-import { GuitarListener } from 'fretquest';
+import { GuitarListener } from 'fretted';
 
 const listener = new GuitarListener({ tuning: 'dropD', capo: 2 });
 listener.on('note', note => console.log(note.name, note.positions));
@@ -418,7 +424,7 @@ capo. A fretted note may be playable at several positions. The app displays stri
 at the top of a six-string guitar. Its open treble string is labeled lowercase e.
 
 ```ts
-import { Fretboard, GuitarListener, TUNINGS } from 'fretquest';
+import { Fretboard, GuitarListener, TUNINGS } from 'fretted';
 
 console.log(Object.keys(TUNINGS));
 const listener = new GuitarListener({
@@ -456,7 +462,7 @@ allows five of six notes. Strict matching rejects extra pitches.
 ### Wait and tempo practice
 
 ```ts
-import { WaitModePractice, TempoModePractice } from 'fretquest';
+import { WaitModePractice, TempoModePractice } from 'fretted';
 
 const targets = [{ notes: [40], time: 0 }, { notes: [43], time: 0.5 }];
 const wait = new WaitModePractice(listener, targets);
@@ -500,7 +506,7 @@ unless another timed attack arrives first. Stats include `onTime`, `early`, `lat
 ### Analyze PCM without a browser
 
 ```ts
-import { GuitarAnalyzer } from 'fretquest';
+import { GuitarAnalyzer } from 'fretted';
 
 const analyzer = new GuitarAnalyzer({ sampleRate: 48000, tuning: 'standard', capo: 0 });
 function processSamples(float32Samples) {
@@ -575,20 +581,23 @@ This is useful for checking the complete AudioWorklet path without an instrument
 | Location | Responsibility |
 | --- | --- |
 | `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
-| `player/ui/` | Svelte screens, navigation, dialogs, tuner and practice controls |
-| `player/src/profile.ts` and `daily-goals.ts` | Preferences, activity history, recommendations and daily rewards |
-| `player/src/course.ts`, `course-studies.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
-| `player/src/score.ts` | alphaTab tracks, targets, chord labels and repeats |
-| `player/src/main.ts`, `clock.ts` and `calibration.ts` | Playback, scoring, time mapping and calibration |
-| `player/src/scales.ts`, `scale-grid.ts` and `scale-panel.ts` | Scale patterns, selection and personal bests |
-| `player/src/editor.ts` and `analysis-worker.ts` | Waveform editing and alignment |
-| `player/spectrum.wat` | Spectrum analysis compiled with wabt |
-| `player/src/i18n.ts` and `german.ts` | English source strings and German translations |
+| `player/ui/` | Page entry points, Svelte screens and controls grouped by feature |
+| `player/ui/shell/`, `player/ui/home/` | Navigation, settings, tuner, dashboard and daily setlist |
+| `player/src/audio/` | Microphone access, tuning, samples, count-in and calibration |
+| `player/src/course/`, `player/src/drills/` | Lesson content, exercise rules, chord rounds and fretboard quiz |
+| `player/src/scales/` | Scale patterns, selection and personal bests |
+| `player/src/library/` | Song storage, metadata, starter songs and file selection |
+| `player/src/notation/` | Score imports, alphaTab targets, cursor and timing marks |
+| `player/src/playback/` | Player coordination, clock, sections, takes and scoring |
+| `player/src/sync/`, `player/spectrum.wat` | Waveform editing, alignment worker and spectrum analysis |
+| `player/src/progress/` | Profile, daily goals, setlists, session timer and record sync |
+| `player/src/i18n/` | English source strings and German translations |
+| `player/src/shared/`, `player/ui/shared/` | Guitar diagrams, labels and shared controls |
 | `player/build-ui.mjs` | Svelte compilation and shared browser modules |
 | `demo/` | Local servers and static site packaging |
 
 Use English for code, comments, UI source messages and documentation. Wrap dynamic
-messages in `tr()` and add their German translations to `player/src/german.ts`.
+messages in `tr()` and add their German translations to `player/src/i18n/german.ts`.
 Static templates are translated before user data is inserted. Keep record identifiers
 stable when changing labels. The historical `guitar-detect.*` keys preserve existing
 browser data.
@@ -604,12 +613,19 @@ limit results and keep original files, filenames and personal records private.
 
 Open the repository folder in a Dev Containers client and choose **Reopen in Container**.
 The Node 22 image includes Git. The repository, including its .git directory, is bind-mounted
-at `/workspaces/FretQuest`. Dependencies live in a separate volume. The first launch
+at `/workspaces/Fretted`. Dependencies live in a separate volume. The first launch
 runs `npm ci` and `npm run build`. Run `npm run player` and open
 `http://localhost:4173/player/` through the forwarded port.
 Run `npm ci` again after changing the lockfile.
 
-The Svelte screens live in `player/ui`. The practice page mounts `Practice.svelte` before loading the notation engine so the library and navigation appear immediately.
+Browser entry points live directly under `player/ui/`. Group components in
+feature folders there and put their TypeScript logic in the matching folders
+under `player/src/`. Keep microphone analysis and scoring reusable in `src/`
+without importing app-specific modules. The app build bundles the TypeScript
+sources directly, so moving a source file does not create a new public URL.
+The sync worker has its own entry point in `player/build-ui.mjs`.
+
+The practice page mounts `Practice.svelte` before loading the notation engine so the library and navigation appear immediately.
 The engine exposes typed actions and publishes updates through `practice-state.ts` and `recording-controls.ts`. TypeScript handles audio, scoring, alphaTab, the waveform canvas and draggable score markers. Svelte components
 use the existing translations and storage keys. Add new Svelte entry points to
 `player/build-ui.mjs`. Keep all asset URLs relative to the document or module.

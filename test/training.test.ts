@@ -2,14 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {schedule,dueLesson,skillFor,roundPace,recoverySteps,planSeconds} from '../player/src/training.ts';
-import {combine,exchange} from '../player/src/progress-sync.ts';
-import {grades,levelCheck} from '../player/src/lesson-map.ts';
-import {lessonScore} from '../player/src/lesson-score.ts';
-import {Fretboard} from 'fretquest';
-import {SongClock} from '../player/src/clock.ts';
-import {sections,toughest,nextRate,upcomingIndex} from '../player/src/sections.ts';
-import {Contour,signalReport,moves,type Move} from '../player/src/technique.ts';
+import {schedule,dueLesson,skillFor,roundPace,recoverySteps,planSeconds} from '../player/src/progress/training.ts';
+import {combine,exchange} from '../player/src/progress/progress-sync.ts';
+import {grades,levelCheck} from '../player/src/course/lesson-map.ts';
+import {lessonScore} from '../player/src/course/lesson-score.ts';
+import {Fretboard} from 'fretted';
+import {SongClock} from '../player/src/playback/clock.ts';
+import {sections,toughest,nextRate,upcomingIndex} from '../player/src/playback/sections.ts';
+import {Contour,signalReport,moves,type Move} from '../player/src/course/technique.ts';
 import {WaitModePractice,TempoModePractice,type Frame,type PracticeMatcher} from '../src/index.ts';
 
 test('daily blocks add up, spaced reviews cross the year and do not compound on the same day',()=>{
@@ -160,7 +160,8 @@ test('WebDAV uses conditional writes and only applies progress after a successfu
     if(options.method!=='PUT')return fresh?new Response(null,{status:404}):Response.json(remote,{headers:{ETag:'"v1"'}});
     const h=new Headers(options.headers);
     assert.equal(h.get(fresh?'If-None-Match':'If-Match'),fresh?'*':'"v1"');
-    const data=JSON.parse(String(options.body)).data;
+    const {format,data}=JSON.parse(String(options.body));
+    assert.equal(format,fresh?'Fretted-1':remote.format);
     assert.equal(data['fq.sessions'],'3');
     assert.equal(data['fq.inputs'],undefined);
     assert.equal(data['fq.badge.1'],'true');
@@ -181,7 +182,7 @@ test('WebDAV uses conditional writes and only applies progress after a successfu
 test('offline manifest has all entry points and worker modules inside the player scope',()=>{
   const source=readFileSync('player/dist/offline-list.js','utf8');
   const files:string[]=JSON.parse(source.slice(source.indexOf('=')+1,source.lastIndexOf(';'))).files;
-  for(const name of ['progress.html','index.html','practice.html','learn.html','ear.html','chords.html','songs.html','frets.html','scales.html','dist/notation/alphaTab.worker.mjs','dist/notation/alphaTab.worklet.mjs'])assert.ok(files.includes('./'+name),name);
+  for(const name of ['progress.html','index.html','practice.html','learn.html','ear.html','chords.html','songs.html','frets.html','scales.html','dist/sync-worker.js','dist/spectrum.wasm','dist/assets/studio.webp','dist/assets/dm-sans.woff2','dist/assets/newsreader.woff2','dist/notation/alphaTab.worker.mjs','dist/notation/alphaTab.worklet.mjs'])assert.ok(files.includes('./'+name),name);
   for(const path of files){
     assert.ok(!path.includes('test-audio'));
     assert.ok(existsSync(resolve('player',path)),path);

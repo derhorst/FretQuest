@@ -1,11 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as at from '@coderline/alphatab';
-import {detectMeter} from '../player/src/meter.ts';
-import {TimeMap} from '../player/src/sync.ts';
-import {showChordLengths,textScore} from '../player/src/text-score.ts';
-import {recordingTimeline,playbackTargetsFor} from '../player/src/score.ts';
-import {cursorPoints} from '../player/src/recording-cursor.ts';
+import {detectMeter} from '../player/src/sync/meter.ts';
+import {TimeMap} from '../player/src/sync/sync.ts';
+import {showChordLengths,textScore} from '../player/src/notation/text-score.ts';
+import {recordingTimeline,playbackTargetsFor} from '../player/src/notation/score.ts';
+import {cursorPoints} from '../player/src/sync/recording-cursor.ts';
 
 const anchors=Array.from({length:10},(_,bar)=>({bar,seconds:bar*2+.01*bar**2}));
 function pattern(accents:number[]){
