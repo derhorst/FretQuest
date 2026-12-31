@@ -158,7 +158,7 @@
  input{margin:0;width:18px;height:18px;cursor:pointer}
  li.done strong{color:var(--muted);text-decoration:line-through}
  li a{flex:1;min-width:0;display:grid;grid-template-columns:23px minmax(0,1.05fr) minmax(0,1.48fr) 70px;gap:10px;align-items:center;min-height:clamp(47px,5.25vw,57px);padding:6px 0;font-size:clamp(13px,1.54vw,16px);box-sizing:border-box;overflow-wrap:anywhere}
- li a:hover{color:var(--accent);background:var(--tint)}
+ li:hover{color:var(--accent);background:var(--tint)}
  li em{font:400 12px var(--mono);color:var(--accent)}
  li strong{font-weight:650;letter-spacing:-.02em}
  li span{font-size:.92em;color:var(--muted)}
