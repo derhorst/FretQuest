@@ -1,3 +1,5 @@
+import {hasVideo,reviewCount,repeatConflict,structureNotice,canUnpin,waveZoom,
+  matchMessage,matchOptions} from './recording-controls.ts';
 import {recordingInfo,recordingTime,recordingStatus,detectedMeter,hasLocalRecording,syncVisible,cursorLead} from './recording-controls.ts';
 import {waveWidth,zoomScroll} from './wave-zoom.ts';
 import {tr} from './i18n.ts';
@@ -6,7 +8,7 @@ import {fingerprint,scorePrint} from './fingerprint.ts';
 import {bestMatches,type Match,type Profile,type MatchProvider} from './matching.ts';
 import {indexMatch,localMatches} from './match-store.ts';
 import {records,storeRecord} from './shared.ts';
-import { RepeatPanel } from './repeat-panel.ts';
+import { RepeatPanel, analyzing } from './repeat-panel.ts';
 import { repeatChoice, extendedSamples, type PracticeVersion } from './repeat.ts';
 import { practiceWave } from './splice.ts';
 import { VideoGuide } from './assistant.ts';
@@ -52,6 +54,52 @@ export class Editor {
   private changed: () => void;
   private seek: (time:number) => void;
 
+  readonly markers={
+    analyze:() => this.worker ? this.cancelAnalysis() : this.analyze(),
+    checkPhrase:()=>{
+      const point=this.map?.anchors.find(a=>a.uncertain);
+      if(!point) return;
+      this.audio.pause();
+      barSelect.selectedIndex=point.bar;
+      this.showSelected();
+      this.seek(point.seconds);
+      this.center(point.seconds);
+      this.draw();
+    },
+    review:() => {
+      const review = this.map?.anchors.filter(a=>a.confidence !== undefined && a.confidence < .68);
+      if (!review?.length) return;
+      const a = review.find(a=>a.bar>barSelect.selectedIndex) ?? review[0];
+      barSelect.selectedIndex = a.bar;
+      this.showSelected();
+      this.seek(a.seconds);
+      this.center(a.seconds);
+      this.draw();
+    },
+    pin:() => this.pin(this.audio.currentTime),
+    setTime:() => this.pin(input('syncTime').valueAsNumber),
+    unpin:() => {
+      if (!this.map) return;
+      const wasFixed=this.map.anchors.some(a=>a.bar===barSelect.selectedIndex && a.confidence===undefined);
+      this.map.anchors = this.map.anchors.filter(a=>a.bar !== barSelect.selectedIndex);
+      if(wasFixed) this.refitVideo();
+      this.save();
+    },
+    syncReset:() => {
+      if (!this.map || !confirm(tr('Reset all markers for this recording?'))) return;
+      this.map.anchors = [];
+      this.map.meter=undefined;
+      this.active=undefined;
+      this.save();
+    },
+    selectBar:() => {
+      this.showSelected();
+      this.center(this.selectedTime());
+      this.draw();
+    },
+    jumpBar:() => this.seek(this.selectedTime()),
+  };
+
   constructor(changed: () => void, seek: (time:number) => void) {
     this.changed = changed;
     this.seek = seek;
@@ -74,52 +122,7 @@ export class Editor {
       this.map.restore(anchors);
       this.active=template;
       this.save();
-      (el('guide') as HTMLDetailsElement).open=false;
     });
-    el('compactVideo').onclick=()=>this.toggleSync();
-    el('analyze').onclick = () => this.worker ? this.cancelAnalysis() : this.analyze();
-    el('checkPhrase').onclick=()=>{
-      const point=this.map?.anchors.find(a=>a.uncertain);
-      if(!point) return;
-      this.audio.pause();
-      barSelect.selectedIndex=point.bar;
-      this.showSelected();
-      this.seek(point.seconds);
-      this.center(point.seconds);
-      this.draw();
-    };
-    el('review').onclick = () => {
-      const review = this.map?.anchors.filter(a=>a.confidence !== undefined && a.confidence < .68);
-      if (!review?.length) return;
-      const a = review.find(a=>a.bar>barSelect.selectedIndex) ?? review[0];
-      barSelect.selectedIndex = a.bar;
-      this.showSelected();
-      this.seek(a.seconds);
-      this.center(a.seconds);
-      this.draw();
-    };
-    el('pin').onclick = () => this.pin(this.audio.currentTime);
-    el('setTime').onclick = () => this.pin(input('syncTime').valueAsNumber);
-    el('unpin').onclick = () => {
-      if (!this.map) return;
-      const wasFixed=this.map.anchors.some(a=>a.bar===barSelect.selectedIndex && a.confidence===undefined);
-      this.map.anchors = this.map.anchors.filter(a=>a.bar !== barSelect.selectedIndex);
-      if(wasFixed) this.refitVideo();
-      this.save();
-    };
-    el('syncReset').onclick = () => {
-      if (!this.map || !confirm(tr('Reset all markers for this recording?'))) return;
-      this.map.anchors = [];
-      this.map.meter=undefined;
-      this.active=undefined;
-      this.save();
-    };
-    barSelect.onchange = () => {
-      this.showSelected();
-      this.center(this.selectedTime());
-      this.draw();
-    };
-    el('jumpBar').onclick = () => this.seek(this.selectedTime());
     const slider=input('zoom');
     const level=()=>Math.log2(surface.clientWidth/view.clientWidth);
     const localX=(x:number)=>x-view.getBoundingClientRect().left;
@@ -301,8 +304,7 @@ export class Editor {
     if (!this.worker) return;
     this.worker.terminate();
     this.worker = undefined;
-    el('repeatPanel').hidden=false;
-    el('analyze').textContent = tr('Sync automatically');
+    analyzing.set(false);
     if (this.map) this.status(tr('Analysis canceled'));
   }
 
@@ -319,8 +321,7 @@ export class Editor {
     };
     try {
       const worker = this.worker = new Worker(new URL('./sync-worker.js?v=3',import.meta.url),{type:'module'});
-      el('repeatPanel').hidden=true;
-      el('analyze').textContent = tr('Cancel analysis');
+      analyzing.set(true);
       this.status(tr('Starting analysis…'));
       worker.onerror = ()=>{if(worker===this.worker) fail(tr('Could not start analysis.'));};
       worker.onmessage = ({data})=>{
@@ -442,17 +443,14 @@ export class Editor {
   private indexCurrent(){
     if(!this.profile || !this.map || this.original) return;
     void indexMatch(this.profile,this.map.anchors).catch(()=>{
-      el('matchInfo').textContent=tr('Local search index unavailable.');
+      matchMessage.set(tr('Local search index unavailable.'));
     });
   }
 
   private async suggest(profile:Profile,map:TimeMap,first:boolean){
     const revision=++this.matchRevision;
-    const panel=el('matchPanel'),info=el('matchInfo'),button=el('applyMatch');
-    const select=el('matchChoice') as HTMLSelectElement;
-    panel.hidden=false;
-    button.hidden=select.hidden=true;
-    info.textContent=tr('Searching library…');
+    matchOptions.set([]);
+    matchMessage.set(tr('Searching library…'));
     const matches=await bestMatches(profile,map.bars,this.matchProviders);
     if(revision!==this.matchRevision || (this.map!==map && this.original?.map!==map)) return;
     const apply=(proposal:Match)=>{
@@ -462,31 +460,32 @@ export class Editor {
       map.restore(proposal.anchors);
       this.active=undefined;
       this.save();
-      info.textContent=tr('Applied · ')+proposal.reason+' · '+map.anchors.length+tr(' markers');
+      matchMessage.set(tr('Applied · ')+proposal.reason+' · '+map.anchors.length+tr(' markers'));
     };
     if(matches.length){
-      select.replaceChildren(...matches.map((m,i)=>{
+      matchOptions.set(matches.map((m,i)=>{
         const id=m.candidate.recordingId;
         const label=records.getItem('guitar-detect.sync.v1.'+m.candidate.id+'.label') || id.slice(0,19);
-        return new Option((i===0?'★ ':'')+label+' · '+m.reason+tr(' · Quality ')+Math.round(m.quality*100)+' %'+
-          (m.offset?tr(' · Offset ')+m.offset.toFixed(1)+' s':''),String(i));
+        const labelText=(i===0?'★ ':'')+label+' · '+m.reason+tr(' · Quality ')+Math.round(m.quality*100)+' %'+
+          (m.offset?tr(' · Offset ')+m.offset.toFixed(1)+' s':'');
+        return {label:labelText,apply:()=>apply(m)};
       }));
-      button.hidden=select.hidden=false;
-      button.onclick=()=>apply(matches[select.selectedIndex]);
     }
     if(!first){
-      info.textContent=tr('Your own sync takes priority · ')+map.anchors.length+tr(' markers');
+      matchMessage.set(tr('Your own sync takes priority · ')+map.anchors.length+tr(' markers'));
       return;
     }
     if(this.video && matches[0]?.automatic && document.body.dataset.mode!=='rank'){
       apply(matches[0]);
       return;
     }
-    info.textContent=matches.length?tr('Review suggestion'):tr('No matching reference found');
+    matchMessage.set(matches.length?tr('Review suggestion'):tr('No matching reference found'));
 
   }
 
   close() {
+    matchOptions.set([]);
+    matchMessage.set('');
     this.profile=undefined;
     this.matchRevision++;
     this.cancelAnalysis();
@@ -529,7 +528,7 @@ export class Editor {
     });
     const anomaly=map.firstTempoAnomaly(flexible);
     const conflict=anchors.filter(a=>a.uncertain);
-    el('checkPhrase').hidden=!conflict.length;
+    repeatConflict.set(!!conflict.length);
     let range='';
     if(conflict.length){
       const start=conflict[0].bar;
@@ -540,20 +539,19 @@ export class Editor {
       }
       range=map.bars[start].label+tr(' to ')+map.bars[end].label;
     }
-    el('structureInfo').textContent=conflict.length
+    const structure=conflict.length
       ? range+tr(' · The repeats may not fit the recording. All bars are included. Red markers are estimates.')
       : (difference<.75 || difference>1.3)
       ? tr('Large duration difference. Check that the tab and recording are the same version.')
       : anomaly ? tr('Unusual tempo change ')+anomaly.label+tr('. Check the markers. All bars are retained.') : '';
     const beyond=map.bars.slice(0,-1).find(b=>map.media(b.time)>=map.duration);
     const lead=map.media(map.bars[0].time);
-    const notices=[el('structureInfo').textContent];
+    const notices=[structure];
     if(lead<-.05) notices.push(tr('Recording starts ')+(-lead).toFixed(2)+tr(' s after the first bar begins.'));
     if(beyond) notices.push(tr('Shortened ending · ')+beyond.label+tr(' and subsequent bars start after the recording ends.'));
-    el('structureInfo').textContent=notices.filter(Boolean).join(' ');
+    structureNotice.set(notices.filter(Boolean).join(' '));
     const uncertain = auto.filter(a=>a.confidence! < .68).length;
-    el('review').hidden = !uncertain;
-    el('review').textContent = tr('Review (') + uncertain + ')';
+    reviewCount.set(uncertain);
     detectedMeter.set(map.meter);
     recordingStatus.set(text + ' · ' + auto.length + tr(' automatic · ') + (anchors.length-auto.length) + tr(' pinned'));
   }
@@ -589,11 +587,8 @@ export class Editor {
     syncVisible.set(open);
     hasLocalRecording.set(!!this.map && !this.video);
     detectedMeter.set(this.map?.meter);
-    const button=el('compactVideo');
-    button.hidden=!this.map || !this.video;
+    hasVideo.set(!!this.map && !!this.video);
     document.body.classList.toggle('compactVideo',!!this.video && !open);
-    button.setAttribute('aria-expanded',String(open));
-    button.textContent=open?tr('Hide timeline'):tr('Show timeline');
     if(open && this.map){
       this.resize();
       this.center(this.audio.currentTime);
@@ -607,7 +602,7 @@ export class Editor {
   private showSelected() {
     if (!this.map) return;
     input('syncTime').value = this.selectedTime().toFixed(3);
-    (el('unpin') as HTMLButtonElement).disabled = !this.map.anchors.some(a=>a.bar === barSelect.selectedIndex);
+    canUnpin.set(this.map.anchors.some(a=>a.bar===barSelect.selectedIndex));
   }
   private refitVideo(){
     if(!this.video || !this.active || !this.map) return;
@@ -637,7 +632,7 @@ export class Editor {
     this.cancelAnalysis();
     this.audio.pause();
     this.repeats.update(this.map!,this.events);
-    if(this.map!.hasSync) el('matchInfo').textContent=tr('Custom sync active · ')+this.map!.anchors.length+tr(' markers');
+    if(this.map!.hasSync) matchMessage.set(tr('Custom sync active · ')+this.map!.anchors.length+tr(' markers'));
     if(this.video) this.guide.reset();
     try {
       const anchors=this.map!.anchors;
@@ -665,11 +660,7 @@ export class Editor {
     const width=waveWidth(view.clientWidth,this.map.duration,slider.valueAsNumber);
     surface.style.width=width+'px';
     const scale=Number((width/view.clientWidth).toFixed(2))+'×';
-    el('waveScale').textContent=scale;
-    slider.setAttribute('aria-valuetext',scale);
-    (el('zoomOut') as HTMLButtonElement).disabled=width===view.clientWidth;
-    (el('zoomFit') as HTMLButtonElement).disabled=width===view.clientWidth;
-    (el('zoomIn') as HTMLButtonElement).disabled=width>=limit;
+    waveZoom.set({scale,fit:width===view.clientWidth,limit:width>=limit});
     this.update(this.audio.currentTime,false);
     canvas.width = view.clientWidth * devicePixelRatio;
     canvas.height = 140 * devicePixelRatio;

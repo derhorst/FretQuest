@@ -420,7 +420,7 @@ This is useful for checking the complete AudioWorklet path without an instrument
 | Location | Responsibility |
 | --- | --- |
 | `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
-| `player/ui/` | Svelte home page, language picker, course map, lessons, chord training and note game |
+| `player/ui/` | Svelte screens, navigation, dialogs, tuner and practice controls |
 | `player/src/course.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
 | `player/src/score.ts` | alphaTab tracks, targets, chord labels and repeats |
 | `player/src/main.ts`, `clock.ts` and `calibration.ts` | Playback, scoring, time mapping and calibration |
@@ -453,8 +453,8 @@ runs `npm ci` and `npm run build`. Run `npm run player` and open
 `http://localhost:4173/player/` through the forwarded port.
 Run `npm ci` again after changing the lockfile.
 
-The home page, language picker, course map, lessons, chord training and note game live in `player/ui`.
-The exercise engine and other screens continue to use TypeScript. Svelte components
+The Svelte screens live in `player/ui`. The practice page mounts `Practice.svelte` before loading the notation engine so the library and navigation appear immediately.
+The engine exposes typed actions and publishes updates through `practice-state.ts` and `recording-controls.ts`. TypeScript handles audio, scoring, alphaTab, the waveform canvas and draggable score markers. Svelte components
 use the existing translations and storage keys. Add new Svelte entry points to
 `player/build-ui.mjs`. Keep all asset URLs relative to the document or module.
 Run `npm run typecheck` for TypeScript and Svelte diagnostics, then `npm test`.

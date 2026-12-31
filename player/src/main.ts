@@ -1,4 +1,7 @@
+import {compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
+import {videoFormOpen,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
+  autoLabel,testSignal,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
 import {listenLabel,listenDisabled,recordingInfo,cursorLead} from './recording-controls.ts';
 import {tr} from './i18n.ts';
 import {strumNext,resetStrum} from './strum-next.ts';
@@ -17,8 +20,9 @@ import { SongLibrary } from './song-library.ts';
 import type { Song, Backing } from './song-store.ts';
 import { strumSignal, spoiled, clearVoices } from './test-signal.ts';
 import { $ } from './dom.ts';
-import { mountMenus } from './menus.ts';
-import { mountScales, startBpm, goalBpm, bpmInput } from './scale-panel.ts';
+import {calibrationDots,calibrationText,heardNote,leaderboard,level,pauseMenu,progress,
+  songs,upcoming,verdict} from './practice-state.ts';
+import { mountScales, startBpm, goalBpm, stepBpm, nextRoot } from './scale-panel.ts';
 import { nextScaleRound, perfectScale, scaleBest } from './scales.ts';
 import { Youtube, videoId } from './youtube.ts';
 import { fileId } from './file-id.ts';
@@ -49,19 +53,28 @@ type Mode = 'wait' | 'tempo' | 'rank';
 
 await initRecords();
 
+const scalePage = new URLSearchParams(location.search).has('scales');
 const ASSETS = new URL('../../node_modules/@coderline/alphatab/dist',import.meta.url).href;
+const narrowTab=matchMedia('(max-width:350px)');
 const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: `${ASSETS}/font/`, enableLazyLoading: false },
   display: { staveProfile: alphaTab.StaveProfile.Tab },
   notation: { rhythmMode: alphaTab.TabRhythmMode.ShowWithBars },
+  ...(scalePage?compactNotation(alphaTab,narrowTab.matches):{}),
   player: {
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
     soundFont: `${ASSETS}/soundfont/default.sf3`,
     enableCursor: true,
     enableUserInteraction: true,
-    scrollMode: alphaTab.ScrollMode.Continuous,
+    scrollMode: scalePage?alphaTab.ScrollMode.Off:alphaTab.ScrollMode.Continuous,
     scrollOffsetY: -250,
   },
+});
+
+if(scalePage)narrowTab.addEventListener('change',()=>{
+  api.settings.display.scale=compactNotation(alphaTab,narrowTab.matches).display.scale;
+  api.updateSettings();
+  if(api.score)api.render();
 });
 
 let score: alphaTab.model.Score | null = null;
@@ -158,6 +171,10 @@ async function openScore(file: File, song?: Song, audio?: File) {
 
 let recordingBeat: Beat | null = null;
 let recordingPoints:CursorPoint[]=[];
+// Subscribe once instead of allocating a store subscription on every audio frame.
+let leadMs=40,finishedExercise=false;
+cursorLead.subscribe(value=>leadMs=value);
+exerciseDone.subscribe(value=>finishedExercise=value);
 let cancelCount: (()=>void) | undefined;
 
 function beginCount(){
@@ -183,7 +200,7 @@ function beginCount(){
   cancelCount=cancel;
   const display=(beat:number)=>{
     const label=tr('Stop · ')+beat+' / '+pattern.beats;
-    $('play').textContent=label;
+    playLabel.set(label);
     listenLabel.set(label);
   };
   display(0);
@@ -213,7 +230,7 @@ export const editor = new Editor(() => {
   api.settings.player.enableSeekToClick=!editor.map;
   api.settings.player.enablePlaybackRangeSelection=!editor.map;
   listenLabel.set(tr('Listen'));
-  $<HTMLButtonElement>('play').disabled=!editor.map && !api.isReadyForPlayback;
+  playDisabled.set(!editor.map && !api.isReadyForPlayback);
   buildTempo();
   scoreMarkers.refresh();
   setVerdict('', '');
@@ -269,10 +286,10 @@ function playRecording(){
 }
 
 function setPlaying(active: boolean) {
-  if(active) $('exerciseEnd').hidden=true;
+  if(active) exerciseDone.set(false);
   playing = active;
   document.body.classList.toggle('playing', active);
-  $('play').textContent = active ? 'Pause' : tr('Play');
+  playLabel.set(active ? 'Pause' : tr('Play'));
 }
 
 function recordingState(active: boolean) {
@@ -312,7 +329,7 @@ function updateRecording() {
   if (playing && listener?.audioContext && !editor.audio.seeking) updateSongClock(seconds,listener.audioContext.currentTime);
   // The display lead is in wall-clock milliseconds. Keep scoring and
   // waveform positions on the original media clock, including after a seek.
-  const lead=playing && !editor.audio.seeking ? get(cursorLead)*clock.speed/1000 : 0;
+  const lead=playing && !editor.audio.seeking ? leadMs*clock.speed/1000 : 0;
   const beat=cursorAt(recordingPoints,seconds+lead);
   if (beat !== recordingBeat) {
     recordingBeat = beat;
@@ -374,15 +391,6 @@ function prepareRecording() {
 const speedSelect=$<HTMLSelectElement>('speed');
 const standardRates=Array.from(speedSelect.options);
 const modeSelect=$<HTMLSelectElement>('mode');
-const videoForm=$<HTMLFormElement>('youtubeForm');
-function showVideoForm(show:boolean){
-  videoForm.hidden=!show;
-  $('youtubeToggle').setAttribute('aria-expanded',String(show));
-  if(show) $('youtubeUrl').focus();
-}
-$('youtubeToggle').onclick=()=>showVideoForm(Boolean(videoForm.hidden));
-$('closeVideo').onclick=()=>editor.close();
-
 function setVideoRate(rate:number) {
   clock.speed=rate;
   clock.reset();
@@ -399,12 +407,11 @@ editor.onVideoClosed=()=>{
   speedSelect.replaceChildren(...standardRates);
   setVideoRate(1);
 };
-videoForm.onsubmit=event=>{
-  event.preventDefault();
-  const id=videoId($<HTMLInputElement>('youtubeUrl').value);
-  if(!id) return setMessage(tr('Please include a valid YouTube video link.'));
+function loadVideo(link:string){
+  const id=videoId(link);
+  if(!id)return setMessage(tr('Please include a valid YouTube video link.'));
   openVideo(id);
-};
+}
 
 function openVideo(id:string) {
   const prepared=prepareRecording();
@@ -414,7 +421,7 @@ function openVideo(id:string) {
   modeSelect.disabled=true;
   setVideoRate(1);
   speedSelect.disabled=true;
-  showVideoForm(false);
+  videoFormOpen.set(false);
   $('videoBox').hidden=false;
   recordingInfo.set(tr('YouTube is loaded...'));
   const frame=document.createElement('div');
@@ -440,20 +447,13 @@ function openVideo(id:string) {
     rate:setVideoRate,
     error(message){
       editor.close();
-      showVideoForm(true);
+      videoFormOpen.set(true);
       setMessage(message);
     }
   });
   editor.video=video;
   void video.open(frame,id);
 }
-
-$('recording').onchange = async () => {
-  const field = $<HTMLInputElement>('recording');
-  const file = field.files?.[0];
-  field.value = '';
-  if (file) await selectAudio(file);
-};
 
 async function selectAudio(file:File){
   const pending=reading??loadingScore;
@@ -504,14 +504,12 @@ api.scoreLoaded.on((loaded) => {
   fallbackTimeline=undefined;
   annotateChords(loaded);
   const tracks = listTracks(loaded);
-  const select = $<HTMLSelectElement>('track');
-  select.replaceChildren(...tracks.map((track) => new Option(track.playable ? track.name : `${track.name}${tr(" (no tab)")}`, String(track.index))));
-  for (const option of select.options) option.disabled = !tracks[Number(option.value)].playable;
+  trackChoices.set(tracks);
   const pending = loadingScore;
   loadingScore = undefined;
   const first = tracks.find(t => t.playable && t.index === pending?.song?.track) ?? tracks.find(t => t.playable);
   scoreTitle = [loaded.title, loaded.artist].filter(Boolean).join(' – ') || tr('Untitled');
-  $('title').textContent = scoreTitle;
+  scoreName.set(scoreTitle);
   if (pending?.song) library?.select(pending.song);
   if (!first) {
     targets = [];
@@ -523,7 +521,7 @@ api.scoreLoaded.on((loaded) => {
     renderStatus();
     return;
   }
-  select.value = String(first.index);
+  selectedTrack.set(first.index);
   if (pending) {
     scoreFile = pending.file;
     if (pending.song?.backing || pending.audio) restore = {song:pending.song,audio:pending.audio};
@@ -555,11 +553,11 @@ function restoreRecording(){
 let startFromGrid=false;
 let demoRound=false;
 api.playerReady.on(() => {
-  $<HTMLButtonElement>('play').disabled = false;
-  $('play').textContent = tr('Play');
+  playDisabled.set(false);
+  playLabel.set(tr('Play'));
   if(startFromGrid){
     startFromGrid=false;
-    if((mode==='tempo' || (mode==='rank' && listener)) && !measuring) $('play').click();
+    if((mode==='tempo' || (mode==='rank' && listener)) && !measuring) play();
     else if(!listener) setMessage(tr('Enable the microphone or test signal to play along.'));
   }
 });
@@ -587,7 +585,7 @@ api.beatMouseDown.on((beat) => {
 });
 
 function selectTrack(index: number, render: boolean): void {
-  $('exerciseEnd').hidden=true;
+  exerciseDone.set(false);
   if (!score) return;
   stopAuto();
   if (playing || editor.map) stopPlayback();
@@ -601,7 +599,7 @@ function selectTrack(index: number, render: boolean): void {
   if(editor.map) updateRecording();
   setVerdict('', '');
   const capo = fretboard.uniformCapo;
-  $('tuning').textContent = `${tr("Tuning: ")}${fretboard.tuning.map((midi,i) => stringLabel(midi,i,fretboard.strings)).join(' ')}${capo ? tr(' · Capo at fret {fret}').replace('{fret}',String(capo)) : ''}`;
+  tuningLabel.set(`${tr("Tuning: ")}${fretboard.tuning.map((midi,i) => stringLabel(midi,i,fretboard.strings)).join(' ')}${capo ? tr(' · Capo at fret {fret}').replace('{fret}',String(capo)) : ''}`);
   if (render) api.renderTracks([track]);
   applyMute();
   renderStatus();
@@ -655,7 +653,9 @@ function placeCursor(scroll: boolean): void {
   cursor.style.top = `${bar.y}px`;
   cursor.style.width = `${width}px`;
   cursor.style.height = `${bar.h}px`;
-  if (scroll && editor.video) {
+  if(scroll && scalePage){
+    followStaff($('wrap').parentElement!,bar.y,bar.h);
+  }else if (scroll && editor.video) {
     const sheet=$('wrap').parentElement!;
     const top=cursor.offsetTop;
     if(top<sheet.scrollTop || top+cursor.offsetHeight>sheet.scrollTop+sheet.clientHeight)
@@ -720,8 +720,7 @@ function short(target: ScoreTarget): string {
 
 
 function setVerdict(text: string, kind: '' | 'hit' | 'warn' | 'miss' | 'early' | 'late'): void {
-  $('verdict').textContent = text;
-  $('verdict').className = `verdict ${kind}`;
+  verdict.set({text,kind});
 }
 
 const ranking = new Ranking();
@@ -735,18 +734,13 @@ function selectRanking() {
 function renderRanking() {
   if (mode !== 'rank') return;
   const total = played.filter(t => t.notes.length).length;
-  $('points').textContent = (tempo ? points(tempo.stats) : 0) + ' / ' + total * 100 + tr(' Points');
-  $('best').textContent = tr('High score ') + (ranking.entries[0]?.points ?? '–');
   const source = bus ? tr('Test signal') : tr('Microphone');
-  $('rankStatus').textContent = source + ' · ' + Math.round(clock.speed * 100) + ' % · ' +
-    (ranking.message || (listener ? tr('Ready') : tr('Start input')));
-  $('leaders').replaceChildren(...ranking.entries.map(entry => {
-    const row = document.createElement('li');
-    row.textContent = entry.points + tr(' Points · ') + new Date(entry.date).toLocaleDateString(document.documentElement.lang);
-    if (entry === ranking.latest) row.className = 'latest';
-    return row;
-  }));
-  if (!ranking.entries.length) $('leaders').textContent = tr('No result yet');
+  leaderboard.set({
+    points:tempo?points(tempo.stats):0,total:total*100,
+    entries:ranking.entries,latest:ranking.latest,
+    status:source+' · '+Math.round(clock.speed*100)+' % · '+
+      (ranking.message || (listener ? tr('Ready') : tr('Start input')))
+  });
 }
 
 function resetRanking() {
@@ -767,12 +761,11 @@ function renderStatus(): void {
     const playable = played.filter((target) => target.notes.length > 0).length;
     const stats = tempo?.stats;
     const judged = stats ? stats.onTime + stats.early + stats.late + stats.wrong + stats.missed : 0;
-    $('progress').style.width = playable ? `${(judged / playable) * 100}%` : '0';
-    $('progressText').textContent = `${judged}${tr(" of ")}${playable}`;
-    $('stats').textContent = stats
+    const details = stats
       ? `${tr("On time ")}${stats.onTime}${tr(" · early ")}${stats.early}${tr(" · late ")}${stats.late}${tr(" · wrong ")}${stats.wrong}${tr(" · skipped ")}${stats.missed}${tr(" · extra ")}${stats.extra}` +
         (stats.onTime + stats.early + stats.late ? ` · Ø ${stats.meanOffset >= 0 ? '+' : '−'}${Math.abs(Math.round(stats.meanOffset * 1000))} ms` : '')
       : tr('Preparing playback…');
+    progress.set({done:judged,total:playable,details});
     return;
   }
   const playable = targets.filter((target) => target.notes.length > 0).length;
@@ -781,15 +774,14 @@ function renderStatus(): void {
   const hits = practice?.hits ?? 0;
   const misses = practice?.misses ?? 0;
   const done = practice ? targets.slice(0, practice.index).filter((target) => target.notes.length > 0).length : 0;
-  $('progress').style.width = playable ? `${(done / playable) * 100}%` : '0';
-  $('progressText').textContent = `${done}${tr(" of ")}${playable}`;
-  $('stats').textContent = `${tr("Hits ")}${hits}${tr(" · mistakes ")}${misses}${tr(" · accuracy ")}${hits + misses ? `${Math.round((hits / (hits + misses)) * 100)} %` : '–'}`;
+  const details = `${tr("Hits ")}${hits}${tr(" · mistakes ")}${misses}${tr(" · accuracy ")}${hits + misses ? `${Math.round((hits / (hits + misses)) * 100)} %` : '–'}`;
+  progress.set({done,total:playable,details});
 }
 
-const gripButton = $<HTMLButtonElement>('gripButton');
+let shownName='–';
 let shownTarget: ScoreTarget | undefined;
 
-gripButton.onclick = () => {
+function showDiagram(){
   const selected = shownTarget;
   if (!selected) return;
   pauseForMenu();
@@ -802,20 +794,24 @@ gripButton.onclick = () => {
 
 function showNext(target: ScoreTarget | null | undefined, finished = false): void {
   const next = target ? short(target) : finished ? tr('Complete') : '–';
-  if ($('next').textContent !== next) $('next').textContent = next;
-  if (shownTarget === target) return;
+  if (shownTarget === (target??undefined) && shownName===next) return;
+  shownName=next;
   shownTarget = target ?? undefined;
   const pos=target?.positions?.length===1 ? target.positions[0] : undefined;
-  $('nextString').textContent=pos
-    ? tr('string ')+(fretboard.strings-pos.string)+' · '+(pos.fret?tr('Fret ')+pos.fret:tr('open')) : '';
+  const detail=pos ? tr('string ')+(fretboard.strings-pos.string)+' · '+
+    (pos.fret?tr('Fret ')+pos.fret:tr('open')) : '';
+  upcoming.set({name:next,detail,idle:!target,grip:!scalePage && !!target?.positions?.length});
   if(scalePage){
+    const bounds=target && api.boundsLookup?.findBeat(target.data);
+    if(bounds){
+      const bar=bounds.barBounds.masterBarBounds.visualBounds;
+      followStaff($('wrap').parentElement!,bar.y,bar.h);
+    }
     const sequence=mode==='wait'?targets:played;
     const i=target?sequence.indexOf(target):-1;
     markPattern($('scalePattern'),target?.positions,i>=0?sequence[i+1]?.positions:undefined);
   }
-  $('next').classList.toggle('idle', !target);
-  gripButton.disabled = scalePage || !target?.positions?.length;
-  gripButton.setAttribute('aria-label', tr('Show chord diagram · ') + next);
+
 }
 
 function handleWait(event: PracticeEvent<Beat>): void {
@@ -881,9 +877,8 @@ function renderLive(): void {
   }
   const frame = latest;
   const heard = !frame || frame.silent ? '' : frame.pitch && !frame.polyphonic ? frame.pitch.name : (frame.activeChord?.symbol ?? frame.notes.map((note) => note.name).join(' '));
-  if ($('heard').textContent !== (heard || '–')) $('heard').textContent = heard || '–';
-  $('heard').classList.toggle('idle', !heard);
-  $('level').style.width = frame ? `${Math.max(0, Math.min(100, ((frame.levelDb + 60) / 60) * 100))}%` : '0';
+  heardNote.set(heard);
+  level.set(frame?Math.max(0,Math.min(100,(frame.levelDb+60)/60*100)):0);
   if (mode !== 'wait') {
     const song = songNow() ?? api.timePosition / 1000;
     showUpcoming(song);
@@ -908,7 +903,7 @@ function songNow(): number | null {
   return now === undefined || !playing ? null : clock.songAt(now);
 }
 
-const scalePage = new URLSearchParams(location.search).has('scales');
+
 const adaptive = $<HTMLInputElement>('adaptive');
 let exercise = '';
 let attemptBpm = 0;
@@ -916,9 +911,9 @@ let attemptBpm = 0;
 function showBest(bpm=0) {
   try {
     const best = scaleBest(records, exercise, bpm);
-    $('scaleBest').textContent = tr('Best tempo · ') + (best ? best.toLocaleString(document.documentElement.lang) + ' BPM' : '–');
+    bestTempo.set(tr('Best tempo · ') + (best ? best.toLocaleString(document.documentElement.lang) + ' BPM' : '–'));
   } catch {
-    $('scaleBest').textContent = tr('Best tempo · Storage unavailable');
+    bestTempo.set(tr('Best tempo · Storage unavailable'));
   }
 }
 let round = { bpm: startBpm(), clean: 0, done: false };
@@ -928,13 +923,13 @@ const training = () => scalePage && adaptive.checked && mode === 'tempo';
 function cancelRound() {
   clearTimeout(repeatTimer);
   repeatTimer = undefined;
-  $('stopRound').hidden = true;
+  loopPending.set(false);
 }
 
 function showRound() {
-  $('roundStatus').textContent = training()
+  roundLabel.set(training()
     ? round.bpm + ' BPM · ' + (round.done ? tr('Goal reached!') : round.clean + tr('/2 perfect rounds · target ') + goalBpm() + ' BPM')
-    : '';
+    : '');
 }
 
 function resetTrainer() {
@@ -957,39 +952,32 @@ function finishRound() {
   if (!expected) return;
   if (bpm && !bus && perfectScale(expected,tempo.stats)) showBest(bpm);
   if (!training() || demoRound) return;
-  round = nextScaleRound(round.bpm, round.clean, expected, tempo.stats, goalBpm(), bpmInput('scaleStep').valueAsNumber);
+  round = nextScaleRound(round.bpm, round.clean, expected, tempo.stats, goalBpm(), stepBpm());
   showRound();
   if (round.done) return;
-  $('stopRound').hidden = false;
+  loopPending.set(true);
   repeatTimer = window.setTimeout(() => {
     cancelRound();
     if (!training() || playing || measuring || !listener) return;
-    $('play').click();
+    play();
   }, 1800);
 }
 
 function showExerciseEnd(){
   if(measuring || !score || !targets.length) return;
-  $('advance').title=scalePage?tr('Next root note'):tr('My songs');
-  $('exerciseEnd').hidden=false;
+  exerciseDone.set(true);
 }
 
-$('repeatExercise').onclick=()=>{
-  $('restart').click();
-  if(mode!=='wait') $('play').click();
-};
-$('advance').onclick=()=>{
-  $('restart').click();
-  if(!scalePage) return $('openLibrary').click();
-  const root=$('rootNote') as HTMLSelectElement;
-  root.selectedIndex=(root.selectedIndex+1)%root.options.length;
-  root.dispatchEvent(new Event('change',{bubbles:true}));
-};
-$('stopRound').onclick = ()=>{cancelRound();showExerciseEnd();};
-adaptive.onchange = () => {
-  stopPlayback();
-  resetTrainer();
-};
+function repeatExercise(){
+  restart();
+  if(mode!=='wait')play();
+}
+
+function advance(){
+  restart();
+  if(!scalePage)return $('openLibrary').click();
+  get(nextRoot)();
+}
 
 api.playerStateChanged.on((event) => {
   if (editor.map) return;
@@ -1037,7 +1025,7 @@ function applyMute(): void {
 }
 
 function setMode(next: Mode): void {
-  $('exerciseEnd').hidden=true;
+  exerciseDone.set(false);
   cancelCount?.();
   if (mode === 'rank' || next === 'rank') {
     ranking.abort();
@@ -1060,7 +1048,7 @@ function setMode(next: Mode): void {
   stopAuto();
   if (next === 'wait' && playing) pausePlayback();
   setVerdict('', '');
-  $('auto').textContent = next !== 'wait' ? tr('Auto-play (with mistakes)') : tr('Auto-play');
+  autoLabel.set(next !== 'wait' ? tr('Auto-play (with mistakes)') : tr('Auto-play'));
   renderStatus();
   placeCursor(false);
   drawMarks();
@@ -1090,8 +1078,7 @@ async function start(useSynth: boolean): Promise<void> {
     resetRanking();
     clock.reset();
     $('mic').textContent = useSynth ? tr('Start microphone') : tr('Stop microphone');
-    $('synth').textContent = useSynth ? tr('Stop test signal') : tr('Use test signal instead of microphone');
-    $('testPanel').hidden = !useSynth;
+    testSignal.set(useSynth);
   } catch (error) {
     if (useSynth) stop();
     const failure = error as Error;
@@ -1101,7 +1088,7 @@ async function start(useSynth: boolean): Promise<void> {
 
 function onFrame(frame: Frame): void {
   if(tuningFrame(frame)){resetStrum();return;}
-  if(strumNext(frame,$('advance'),!$('exerciseEnd').hidden && !bus && !playing && !measuring))return;
+  if(strumNext(frame,$('advance'),finishedExercise && !bus && !playing && !measuring))return;
   latest = frame;
   if (measuring) {
     const song = frame.onset ? clickClock.songAt(frame.time) : null;
@@ -1158,8 +1145,7 @@ function stop(): void {
   clearVoices();
   clock.reset();
   $('mic').textContent = tr('Start microphone');
-  $('synth').textContent = tr('Use test signal instead of microphone');
-  $('testPanel').hidden = true;
+  testSignal.set(false);
 }
 
 // ---------------------------------------------------------------- latency measurement
@@ -1206,33 +1192,20 @@ async function startMeasuring(): Promise<void> {
   setMessage('');
   stopAuto();
   if (playing) pausePlayback();
-  $('calibration').hidden = false;
-  $('calibrationText').textContent = tr('The click track is being prepared...');
-  $('calibrationClicks').replaceChildren(
-    ...Array.from({ length: CALIBRATION_BEATS }, (_, index) => {
-      const dot = document.createElement('i');
-      dot.className = index < CALIBRATION_LEAD_IN ? 'click lead' : 'click';
-      return dot;
-    }),
-  );
+  calibrationText.set(tr('The click track is being prepared...'));
+  calibrationDots.set({current:-1,tapped:new Set()});
   const player = await clickPlayer();
   taps.clear();
   clickClock.reset();
   measuring = true;
-  $('calibrationText').textContent = `${tr("You’ll hear ")}${CALIBRATION_BEATS}${tr(" clicks. Listen to the first ")}${CALIBRATION_LEAD_IN}${tr(" without playing, then pick a string on each click.")}`;
+  calibrationText.set(`${tr("You’ll hear ")}${CALIBRATION_BEATS}${tr(" clicks. Listen to the first ")}${CALIBRATION_LEAD_IN}${tr(" without playing, then pick a string on each click.")}`);
   player.stop();
   player.play();
 }
 
 /** Lights up the clicks that have passed and marks those that got an attack. */
 function renderClicks(song: number): void {
-  const dots = $('calibrationClicks').children;
-  const current = Math.floor(song / CALIBRATION_BEAT);
-  const tapped = new Set(taps.clicks);
-  for (let index = 0; index < dots.length; index++) {
-    dots[index].classList.toggle('passed', index <= current);
-    dots[index].classList.toggle('tapped', tapped.has(index));
-  }
+  calibrationDots.set({current:Math.floor(song/CALIBRATION_BEAT),tapped:new Set(taps.clicks)});
 }
 
 function finishMeasuring(): void {
@@ -1244,18 +1217,18 @@ function finishMeasuring(): void {
     const value = String(Math.round(result.latency * 1000));
     $<HTMLInputElement>('latency').value = value;
     localStorage.setItem('guitar-detect.latency', value);
-    $('calibrationText').textContent = `${tr("Measured and applied: ")}${value} ms (${result.count}${tr(" notes, ")}${spread}).`;
+    calibrationText.set(`${tr("Measured and applied: ")}${value} ms (${result.count}${tr(" notes, ")}${spread}).`);
   } else if (result.reason === 'tooFew') {
-    $('calibrationText').textContent = `${tr("Only ")}${result.count}${tr(" notes detected. Try again and play louder.")}`;
+    calibrationText.set(`${tr("Only ")}${result.count}${tr(" notes detected. Try again and play louder.")}`);
   } else {
-    $('calibrationText').textContent = `${tr("Your notes were too far apart (")}${spread}${tr("). Try again and play evenly with the click.")}`;
+    calibrationText.set(`${tr("Your notes were too far apart (")}${spread}${tr("). Try again and play evenly with the click.")}`);
   }
 }
 
 function cancelMeasuring(): void {
   measuring = false;
   clicks?.stop();
-  $('calibration').hidden = true;
+  calibrationText.set('');
 }
 
 /**
@@ -1292,7 +1265,7 @@ function stopAuto(): void {
   autoTimer = null;
   scripted = false;
   checkSignal.disabled = false;
-  $('auto').textContent = mode !== 'wait' ? tr('Auto-play (with mistakes)') : tr('Auto-play');
+  autoLabel.set(mode !== 'wait' ? tr('Auto-play (with mistakes)') : tr('Auto-play'));
 }
 
 /**
@@ -1374,29 +1347,24 @@ function toggleAuto(): void {
     playCurrent(false);
     autoTimer = window.setInterval(() => (practice?.finished ? stopAuto() : playCurrent(false)), 700);
   }
-  $('auto').textContent = tr('Stop');
+  autoLabel.set(tr('Stop'));
 }
 
 // ---------------------------------------------------------------- wiring
 
-$('file').addEventListener('change', async (event) => {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
+async function loadFile(file:File){
   try { await openScore(file); }
   catch(error) { setMessage(file.name+tr(' Could not open. ')+(error instanceof Error?error.message:'')); }
-});
-$('example').addEventListener('click', loadExample);
-$('track').addEventListener('change', (event) => {
-  selectTrack(Number((event.target as HTMLSelectElement).value), true);
-  if (library?.active && !restore && (!backing || editor.map)) rememberSong();
-});
-$('mode').addEventListener('change', (event) => setMode((event.target as HTMLSelectElement).value as Mode));
-$('mic').addEventListener('click', () => (listener && !bus ? stop() : void start(false)));
-$('synth').addEventListener('click', () => (bus ? stop() : void start(true)));
-$('restart').addEventListener('click', () => {
-  $('exerciseEnd').hidden=true;
+}
+
+function changeTrack(index:number){
+  selectedTrack.set(index);
+  selectTrack(index,true);
+  if(library?.active && !restore && (!backing || editor.map))rememberSong();
+}
+
+function restart(){
+  exerciseDone.set(false);
   cancelRound();
   stopAuto();
   ranking.abort();
@@ -1411,8 +1379,9 @@ $('restart').addEventListener('click', () => {
   setVerdict('', '');
   renderStatus();
   placeCursor(true);
-});
-$('play').addEventListener('click', () => {
+}
+
+function play(){
   if(cancelCount) return cancelCount();
   cancelRound();
   if (training() && !playing && atStart()) {
@@ -1446,11 +1415,12 @@ $('play').addEventListener('click', () => {
     drawMarks();
   }
   togglePlayback();
-});
-$('speed').addEventListener('change', (event) => {
+}
+
+function changeSpeed(speed:number){
   cancelCount?.();
   attemptBpm = 0;
-  clock.speed = Number((event.target as HTMLSelectElement).value);
+  clock.speed = speed;
   if (mode === 'rank') {
     ranking.abort();
     stopAuto();
@@ -1460,16 +1430,23 @@ $('speed').addEventListener('change', (event) => {
   editor.audio.playbackRate = clock.speed;
   api.playbackSpeed = clock.speed;
   clock.reset();
-});
-$('metronome').addEventListener('change', (event) => (api.metronomeVolume = (event.target as HTMLInputElement).checked ? 1 : 0));
-$('countIn').addEventListener('change', (event) => (api.countInVolume = (event.target as HTMLInputElement).checked ? 1 : 0));
-$('muteOwn').addEventListener('change', applyMute);
-$('measure').addEventListener('click', () => void startMeasuring());
-$('calibrationClose').addEventListener('click', cancelMeasuring);
-$('latency').addEventListener('change', (event) => localStorage.setItem('guitar-detect.latency', (event.target as HTMLInputElement).value));
-$('right').addEventListener('click', () => playCurrent(false));
-$('wrong').addEventListener('click', () => playCurrent(true));
-$('auto').addEventListener('click', toggleAuto);
+}
+
+export const controls={
+  markers:editor.markers,
+  loadFile,selectAudio,loadExample,changeTrack,loadVideo,showDiagram,play,restart,
+  repeatExercise,advance,changeSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
+  toggleSync:()=>editor.toggleSync(),
+  saveLead:(value:number)=>editor.saveLead(value),
+  detach:()=>editor.close(),
+  changeMode:(value:string)=>setMode(value as Mode),
+  microphone:()=>listener && !bus?stop():void start(false),
+  synth:()=>bus?stop():void start(true),
+  stopRound(){cancelRound();showExerciseEnd();},
+  adaptive(){stopPlayback();resetTrainer();},
+  metronome(enabled:boolean){api.metronomeVolume=enabled?1:0;},
+  countIn(enabled:boolean){api.countInVolume=enabled?1:0;}
+};
 
 try { $<HTMLInputElement>('latency').value = localStorage.getItem('guitar-detect.latency') ?? '0'; }
 catch { $<HTMLInputElement>('latency').value='0'; }
@@ -1482,7 +1459,7 @@ function pauseForMenu() {
   if (playing) pausePlayback();
 }
 
-mountMenus(pauseForMenu);
+pauseMenu.set(pauseForMenu);
 if (scalePage) {
   mountScales(selection => {
     startFromGrid = selection.fromGrid;
@@ -1494,10 +1471,11 @@ if (scalePage) {
     showBest();
     scoreId = 'scale-' + exercise + '-' + startBpm();
     api.tex(selection.tex);
-  }, pauseForMenu);
+  });
 } else {
   for(const id of ['file','newGP']) $<HTMLInputElement>(id).accept=scoreExtensions;
-  library = new SongLibrary(openScore,pauseForMenu);
+  library = new SongLibrary(openScore);
+  songs.set(library);
   mountDrop(async (file,audio)=>{
     if(file) {
       pauseForMenu();

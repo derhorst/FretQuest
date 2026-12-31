@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LessonScore from './LessonScore.svelte';
+  import {lessonScore} from '../src/lesson-score.ts';
   import {onMount,tick} from 'svelte';
   import TouchBoard from './TouchBoard.svelte';
   import GripDiagram from './GripDiagram.svelte';
@@ -48,6 +50,8 @@
   const explanation=$derived(question&&recognized
     ? explainSound(question.steps.map(step=>target(step).notes),midi=>tr(noteName(midi,{octave:false})))
     : '');
+  let notationFailed=$state(false);
+  const part=$derived(lessonScore(lesson,board));
   const ear=$derived(lesson.id.startsWith('ear'));
   const hiddenNote=$derived(ear&&!quiz.length);
   const target=(step:string)=>courseTarget(step,board);
@@ -143,6 +147,7 @@
     listen();
   }
   function start(l:Lesson,repeat=false){
+    notationFailed=false;
     cancelPlayback();
     resetStrum();
     if(phase==='map')returnY=window.scrollY;
@@ -323,6 +328,9 @@
 
   onMount(()=>{
     map();
+    const requested=new URLSearchParams(location.search).get('lesson');
+    const initial=course.find(l=>l.id===requested);
+    if(initial) start(initial);
     const dispose=autoMic(()=>void connect(),stop);
     return ()=>{cancelPlayback();dispose();};
   });
@@ -387,7 +395,9 @@
         {/if}
         <div id="performance" hidden={!!question&&!recognized}>
           {#if active&&(!question||recognized)}
-            {#if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
+            {#if part&&!notationFailed}
+              <LessonScore {part} {index} failed={()=>notationFailed=true}/>
+            {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>
                 {#each lesson.steps as item,i}
                   {#if lesson.steps.length<=20||(i>=index-3&&i<=index+7)}

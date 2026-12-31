@@ -1,114 +1,46 @@
 import {tr} from './i18n.ts';
 import {importSong} from './import-score.ts';
-import { $ } from './dom.ts';
 import { fileId } from './file-id.ts';
 import { listTracks } from './score.ts';
 import { videoId } from './youtube.ts';
-import { saveSong, readSong, songKey, type Song } from './song-store.ts';
-import { songInfo, suggest, type Info } from './song-meta.ts';
+import { readSong, songKey, type Song } from './song-store.ts';
+import { suggest, type Info } from './song-meta.ts';
 
-export function mountSongForm(done:(song:Song, file:File, audio:File|undefined, editing:boolean)=>Promise<void>) {
-  const dialog = $<HTMLDialogElement>('songEditor');
-  const form = $<HTMLFormElement>('songForm');
-  const input = (id:string)=>$<HTMLInputElement>(id);
-  const gp=input('newGP'), audio=input('newAudio'), video=input('newVideo');
-  const fields={title:input('newTitle'),artist:input('newArtist')};
-  const save=$<HTMLButtonElement>('saveEntry'), error=$('songError');
-  let existing:Song|undefined;
-  let parsed: {file:File; scoreId:string; track:number; trackName:string}|undefined;
-  let version=0;
-  const dirty=new Set<string>();
-  for (const [key,field] of Object.entries(fields)) field.oninput=()=>dirty.add(key);
+export interface ParsedSong {file:File;scoreId:string;track:number;trackName:string}
 
-  const paste=$<HTMLTextAreaElement>('songText');
-  let timer:number|undefined;
-  gp.onchange=()=>{paste.value='';void refresh();};
-  audio.onchange=()=>void refresh();
-  paste.oninput=()=>{
-    if(paste.value.trim()) gp.value='';
-    version++;
-    parsed=undefined;
-    save.disabled=true;
-    clearTimeout(timer);
-    timer=window.setTimeout(refresh,250);
-  };
-  async function refresh(){
-    clearTimeout(timer);
-    const request=++version;
-    const recording=audio.files?.[0];
-    const file=paste.value.trim()?new File([paste.value],tr('Tablature.txt'),{type:'text/plain'}):gp.files?.[0];
-    parsed=undefined;
-    save.disabled=true;
-    error.textContent=tr('Reading files…');
+export async function inspectSong(file:File|undefined,recording:File|undefined,pasted:boolean){
+  let tags:Partial<Info>={};
+  if(recording){
     try {
-      let tags:Partial<Info>={};
-      if(recording) {
-        try {
-          const {parseBlob}=await import('music-metadata');
-          tags=(await parseBlob(recording,{skipCovers:true})).common;
-        } catch { /* Untagged or unsupported recording, use the filename. */ }
-      }
-      const bytes=await file?.arrayBuffer();
-      const score=bytes && await importSong(new Uint8Array(bytes),undefined,file?.name);
-      const track=score && listTracks(score).find(t=>t.playable);
-      const scoreId=bytes && await fileId(bytes);
-      if(request!==version) return;
-      if(file && scoreId && track) parsed={file,scoreId,track:track.index,trackName:track.name};
-      const info=suggest(score??{},tags,paste.value.trim()?'':file?.name??'',recording?.name??'');
-      for(const key of ['title','artist'] as const) if(!dirty.has(key)) fields[key].value=info[key] || (key==='title' && track?tr('Tablature'):'');
-      error.textContent=file && !track?tr('No playable guitar track found.'):score && paste.value.trim()?score.masterBars.length+tr(' Bars detected · Estimated rhythm'):'';
-      save.disabled=!parsed;
-    } catch (e) { if(request===version) error.textContent=e instanceof Error ? e.message : tr('Could not read score.'); }
-  };
-  $('cancelEntry').onclick=()=>dialog.close();
-  form.onsubmit=async event=>{
-    event.preventDefault();
-    const info={title:fields.title.value.trim(),artist:fields.artist.value.trim(),updated:Date.now()};
-    if(!info.title) {error.textContent=tr('Please enter a title.');return;}
-    const link=video.value.trim(), id=videoId(link), recording=audio.files?.[0];
-    if(link && (!id || recording)) {error.textContent=tr('Please select a recording or a valid YouTube link.');return;}
-    save.disabled=true;
-    const edit=existing;
-    const request=version;
-    try {
-      let entry:Song, file:File, sound:File|undefined;
-      if(edit) {
-        entry={...edit,...info};
-        [file,sound]=await readSong(edit);
-      } else {
-        if(!parsed) return;
-        const {file:source,...data}=parsed;
-        file=source;
-        sound=recording;
-        const backing=recording?{kind:'local' as const,id:await fileId(await recording.arrayBuffer()),name:recording.name}
-          :id?{kind:'youtube' as const,id}:undefined;
-        entry={...data,...info,name:file.name,key:songKey(data.scoreId,backing),backing};
-      }
-      if(request!==version || !dialog.open) return;
-      await saveSong(entry,file,sound);
-      if(request!==version || !dialog.open) return;
-      dialog.close();
-      await done(entry,file,sound,!!edit);
-    } catch { error.textContent=tr('Save failed. Please check browser memory.'); }
-    finally { if(request===version) save.disabled=false; }
-  };
-  return (song?:Song)=>{
-    version++;
-    clearTimeout(timer);
-    form.reset();
-    parsed=undefined;
-    existing=song;
-    dirty.clear();
-    error.textContent='';
-    $('songFiles').hidden=!!song;
-    $('songHeading').textContent=song?tr('Edit song'):tr('Add song');
-    save.textContent=song?tr('Save'):tr('Save & open');
-    save.disabled=!song;
-    if(song) {
-      const info=songInfo(song);
-      fields.title.value=info.title;
-      fields.artist.value=info.artist;
-    }
-    dialog.showModal();
-  };
+      const {parseBlob}=await import('music-metadata');
+      tags=(await parseBlob(recording,{skipCovers:true})).common;
+    } catch { /* Untagged or unsupported recording, use the filename. */ }
+  }
+  const bytes=await file?.arrayBuffer();
+  const score=bytes && await importSong(new Uint8Array(bytes),undefined,file?.name);
+  const track=score && listTracks(score).find(t=>t.playable);
+  const scoreId=bytes && await fileId(bytes);
+  const parsed=file && scoreId && track?{file,scoreId,track:track.index,trackName:track.name}:undefined;
+  const info=suggest(score??{},tags,pasted?'':file?.name??'',recording?.name??'');
+  if(!info.title && track)info.title=tr('Tablature');
+  const message=file && !track?tr('No playable guitar track found.'):score && pasted?
+    score.masterBars.length+tr(' Bars detected · Estimated rhythm'):'';
+  return {parsed,info,message};
+}
+
+export async function prepareSong(info:Info,existing:Song|undefined,parsed:ParsedSong|undefined,
+  recording:File|undefined,link:string){
+  const metadata={...info,updated:Date.now()};
+  if(existing){
+    const [file,sound]=await readSong(existing);
+    return {entry:{...existing,...metadata},file,sound};
+  }
+  const id=videoId(link);
+  if(link && (!id || recording))throw Error(tr('Please select a recording or a valid YouTube link.'));
+  if(!parsed)throw Error(tr('No playable guitar track found.'));
+  const {file,...data}=parsed;
+  const backing=recording?{kind:'local' as const,id:await fileId(await recording.arrayBuffer()),name:recording.name}
+    :id?{kind:'youtube' as const,id}:undefined;
+  const entry={...data,...metadata,name:file.name,key:songKey(data.scoreId,backing),backing};
+  return {entry,file,sound:recording};
 }

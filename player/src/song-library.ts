@@ -1,112 +1,55 @@
 import {tr} from './i18n.ts';
-import { mountSongForm } from './song-form.ts';
+import {get} from 'svelte/store';
+import {scoreName,trackChoices,libraryStatus} from './practice-state.ts';
+import {writable} from 'svelte/store';
 import { displaySong } from './song-meta.ts';
-import { $ } from './dom.ts';
-import { listSongs, readSong, removeSong, saveSong, songKey, type Song, type Backing } from './song-store.ts';
+import { saveSong, songKey, type Song, type Backing } from './song-store.ts';
 
 export class SongLibrary {
-  private dialog = $<HTMLDialogElement>('library');
-  private status = $('libraryStatus');
-  private current?: Song;
+  private current?:Song;
+  readonly revision=writable(0);
+  readonly load:(file:File,song:Song,audio?:File)=>Promise<void>;
 
-  private edit: ReturnType<typeof mountSongForm>;
-  private load: (file: File, song: Song, audio?: File) => Promise<void>;
+  constructor(load:SongLibrary['load']){this.load=load;}
 
-  constructor(load: (file: File, song: Song, audio?: File) => Promise<void>, pause: () => void) {
-    this.load = load;
-    this.edit = mountSongForm(async (song,file,audio,editing)=>{
-      if(editing) {
-        if(this.current?.key===song.key) this.select(song);
-        await this.refresh();
-      } else {
-        this.dialog.close();
-        await load(file,song,audio);
-      }
-    });
-    $('addSong').onclick=()=>this.edit();
-    $<HTMLButtonElement>('addSong').disabled=false;
-    if(this.dialog.open) void this.refresh();
-    $('openLibrary').onclick = () => {
-      pause();
-      this.dialog.showModal();
-      void this.refresh();
-    };
+  removed(song:Song){
+    if(this.current?.key===song.key)this.clear();
+  }
+
+  edited(song:Song){
+    if(this.current?.key===song.key)this.select(song);
+    this.revision.update(n=>n+1);
   }
 
   get active() { return !!this.current; }
 
   select(song:Song) {
     this.current=song;
-    $('title').textContent=displaySong(song);
+    scoreName.set(displaySong(song));
   }
 
   clear() {
     this.current = undefined;
-    this.status.textContent = '';
+    libraryStatus.set('');
   }
 
   async remember(score: File, scoreId: string, track: number, backing?: Backing, audio?: File) {
     const song: Song = {
       key: songKey(scoreId,backing), scoreId, name:score.name, backing, track,
-      title:this.current?.title || $('title').textContent || score.name, artist:this.current?.artist,
-      trackName:$<HTMLSelectElement>('track').selectedOptions[0]?.text ?? '',
+      title:this.current?.title || get(scoreName) || score.name, artist:this.current?.artist,
+      trackName:get(trackChoices)[track]?.name ?? '',
       updated: Date.now()
     };
     this.current = song;
-    this.status.textContent = tr('Saving locally…');
+    libraryStatus.set(tr('Saving locally…'));
     try {
       await saveSong(song,score,audio,true);
       if (this.current===song && song.artist!==undefined) this.select(song);
-      if (this.current===song) this.status.textContent = tr('✓ Saved locally');
-      if (this.dialog.open) await this.refresh();
+      if (this.current===song) libraryStatus.set(tr('✓ Saved locally'));
+      this.revision.update(n=>n+1);
     } catch {
-      if (this.current===song) this.status.textContent = tr('Save failed. Check storage and connection.');
+      if (this.current===song) libraryStatus.set(tr('Save failed. Check storage and connection.'));
     }
   }
 
-  private async refresh() {
-    const list = $('songList');
-    try {
-      const songs = await listSongs();
-      list.replaceChildren();
-      if (!songs.length) list.textContent = tr('No saved songs yet. Add your first score.');
-      for (const song of songs) {
-        const row = document.createElement('div');
-        const open = document.createElement('button');
-        const title = document.createElement('strong');
-        title.textContent = displaySong(song);
-        const info = document.createElement('span');
-        const source = song.backing;
-        const label = !source ? tr('No recording') : source.kind==='youtube' ? 'YouTube · '+source.id : source.name;
-        info.textContent = [song.name, song.trackName, label].join(' · ');
-        open.append(title,info);
-        open.onclick = async () => {
-          open.disabled = true;
-          try {
-            const [file,audio] = await readSong(song);
-            this.dialog.close();
-            await this.load(file,song,audio);
-          } catch {
-            $('message').textContent = tr('Could not open song. Select the original files again.');
-            this.dialog.close();
-          } finally { open.disabled = false; }
-        };
-        const remove = document.createElement('button');
-        remove.textContent = tr('Remove');
-        remove.onclick = async () => {
-          if (!confirm('„'+song.title+tr('” from “My songs”? Original files and markers will be kept.'))) return;
-          try {
-            await removeSong(song);
-            if (this.current?.key===song.key) this.clear();
-            await this.refresh();
-          } catch { list.textContent = tr('Removal failed.'); }
-        };
-        const edit=document.createElement('button');
-        edit.textContent=tr('Edit');
-        edit.onclick=()=>this.edit(song);
-        row.append(open,edit,remove);
-        list.append(row);
-      }
-    } catch { list.textContent = tr('Library unavailable. Check storage and connection.'); }
-  }
 }

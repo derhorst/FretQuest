@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Midnight from './Midnight.svelte';
   import {tr} from '../src/i18n.ts';
   import {course, recommended, stars, type Lesson, type Progress} from '../src/course.ts';
   import {grades, ordered, findLessons, nextLesson} from '../src/lesson-map.ts';
@@ -51,6 +52,7 @@
 </script>
 
 <header>
+  <Midnight />
   <small id="rank">{ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]} · {total*50} XP</small>
   <h1>{tr('Your practice plan')}</h1>
   <p id="stats">{done} / {course.length}{tr(' lessons · ★ ')}{total} / {course.length*3}</p>
@@ -100,7 +102,7 @@
       <div class="list">
         {#each group.visible as lesson (lesson.id)}
           {let n = $derived(stars(progress[lesson.id]))}
-          <button onclick={()=>start(lesson)}>
+          <button class={{recommended:lesson===next,completed:n>0}} onclick={()=>start(lesson)}>
             {group.lessons.indexOf(lesson)+1} · {lesson.title}
             {#if lesson.id.startsWith('ear')}<span class="earIntro">{lesson.tip}</span>{/if}
             <span>{topics?'':lesson.path+' · '}{lengthText(lesson)}</span>

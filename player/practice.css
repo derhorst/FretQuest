@@ -5,7 +5,7 @@ header {
   position: sticky;
   top: var(--nav-height);
   z-index: 5;
-  background:linear-gradient(130deg,#171932,var(--bg) 75%);
+  background:linear-gradient(130deg,#161522,var(--bg) 75%);
   border-bottom: 1px solid var(--line);
 }
 .inner {
@@ -345,8 +345,8 @@ body:not(.scales) .scalesOnly, body:not([data-mode="tempo"]) .tempoOnly {display
 .gameNav .inner {min-height:calc(var(--nav-height) - 1px);padding-block:8px}
 .home {
   display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:6px 14px;
-  margin-right:auto;border:1px solid #675597;border-radius:10px;
-  background:#342958;color:var(--text);font-weight:700;text-decoration:none;
+  margin-right:auto;border:1px solid #493968;border-radius:10px;
+  background:#292140;color:var(--text);font-weight:700;text-decoration:none;
 }
 .home span {font-size:21px;line-height:1;color:var(--accent)}
 .home:hover {background:#48387b;border-color:var(--accent)}
@@ -355,7 +355,7 @@ button:not(:disabled):hover,.file:hover,select:hover {border-color:var(--accent)
 button:disabled {opacity:.65}
 button.primary {background:var(--good);color:var(--bg);border-color:transparent;font-weight:750}
 button.primary:not(:disabled):hover {filter:brightness(1.12)}
-#mic {background:#7354df;color:white}
+#mic {background:#7252df;color:white}
 #play {min-width:132px}
 #play::before {content:'▶';margin-right:8px;font-size:12px}
 body.playing #play::before {content:'Ⅱ'}
@@ -535,3 +535,94 @@ summary {cursor:pointer}
 #recordingSummary:has(#audioInfo:not(:empty)) {margin-bottom:10px}
 #toggleSync {font-size:14px;min-height:32px;padding:5px 12px}
 #toggleSync[hidden],#compactVideo[hidden],#syncPanel[hidden] {display:none}
+
+/* Keep the fretboard in view. Only the notation scrolls for long repeats. */
+body.scales {display:flex;flex-direction:column;height:100dvh}
+body.scales header,body.scales .gameNav {position:static;flex:none}
+body.scales main {margin:0 auto;width:100%;display:flex;flex-direction:column;min-height:144px;padding-block:6px 10px;flex:1}
+body.scales .sheet {overflow:auto;overflow-anchor:none;min-height:0}
+body.scales main>.sub {font-size:0;min-height:0;line-height:1;text-align:right}
+body.scales main>.sub :is(#title,#tuning,.jumpHint){display:none}
+body.scales .legend {font-size:12px}
+body.scales[data-mode=wait] main>.sub {display:none}
+body.scales #patternPanel {margin-top:5px}
+body.scales #patternPanel summary {font-size:13px;color:var(--muted)}
+body.scales .patternGrid {margin-top:5px}
+body.scales .patternGrid .wire {height:clamp(27px,4dvh,41px)}
+body.scales .patternGrid b:not(.openLabel b){height:clamp(20px,2.7dvh,26px)}
+body.scales .patternKey,body.scales .patternFingers {margin:5px auto;line-height:1.3}
+@media(max-height:900px),(max-width:760px){
+  body.scales .inner {padding-block:6px}
+  body.scales .gameNav .inner {min-height:0}
+  body.scales .exerciseLine,body.scales .playLine,body.scales #trainer {gap:5px 9px}
+  body.scales .playLine,body.scales .status {margin-top:6px}
+  body.scales .status {grid-template-columns:1fr 1fr 2fr;gap:6px}
+  body.scales .status>div {padding:6px 9px;height:76px;border-radius:10px}
+  body.scales .status>div:last-child {grid-column:auto}
+  body.scales .status .big {font-size:21px}
+  body.scales .status h2 {margin-bottom:2px;letter-spacing:.04em}
+  body.scales #progressText,body.scales .verdict {font-size:12px}
+  body.scales .bar {height:5px;margin:4px 0}
+  body.scales .patternGrid {padding-block:4px}
+  body.scales .patternKey,body.scales .patternFingers {font-size:12px}
+  body.scales :is(.playLine,.exerciseLine,.gameNav) :is(button,select,a) {min-height:34px;padding-block:4px}
+}
+@media(max-width:600px){
+  body.scales .inner,body.scales main {padding-inline:8px}
+  body.scales .status {grid-template-columns:1fr 1fr 1.65fr}
+  body.scales .status>div {padding:6px;height:85px}
+  body.scales #nextString {font-size:11px}
+  body.scales .exerciseLine,body.scales #trainer {font-size:12px}
+  body.scales .exerciseLine {justify-content:space-between}
+  body.scales #trainer {margin:0}
+  body.scales .patternGrid {font-size:11px}
+  body.scales .patternGrid .wire {height:clamp(24px,3.8dvh,32px)}
+  body.scales .patternFingers,body.scales .patternKey {font-size:11px}
+  body.scales .patternFingers .fingerKey {margin-inline:2px}
+  body.scales .status .breakdown {float:none;margin:0;font-size:11px}
+  body.scales .legend {font-size:11px}
+}
+@media(max-height:590px) and (min-width:640px){
+  body.scales header .inner {display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
+  body.scales #patternPanel {grid-column:2;grid-row:1 / span 6;min-width:0;margin:0}
+  body.scales #patternPanel:not([open]) {grid-row:1}
+  body.scales .patternGrid {font-size:11px;margin-top:3px}
+  body.scales .patternGrid .wire {height:23px}
+  body.scales .patternGrid b:not(.openLabel b){height:17px}
+  body.scales .patternKey,body.scales .patternFingers {margin-block:3px;font-size:11px}
+  body.scales .patternFingers .fingerKey {margin-inline:2px}
+  body.scales .playLine,body.scales .status {margin:0}
+  body.scales main>.sub {display:none}
+}
+@media(max-width:600px),(max-height:590px){
+  body.scales #play {min-width:80px}
+  body.scales #mode {width:clamp(125px,42vw,166px)}
+  body.scales .playLine :is(button,select){padding-inline:7px;font-size:12px}
+  body.scales #restart {margin-left:0}
+  body.scales .exerciseLine button span {display:none}
+  body.scales .exerciseLine button::after {content:' ▾'}
+  body.scales .exerciseLine button {padding-inline:6px}
+}
+@media(max-height:760px) and (max-width:600px),(max-height:430px){
+  body.scales .inner {padding-block:3px}
+  body.scales .patternGrid .wire {height:21px}
+  body.scales .patternGrid b:not(.openLabel b){height:16px}
+  body.scales .patternFingers {display:none}
+  body.scales .patternKey {margin:2px auto}
+  body.scales .status>div {padding:4px;height:72px}
+  body.scales .status h2 {font-size:10px}
+  body.scales .status .big {font-size:18px}
+  body.scales .exerciseLine,body.scales #trainer {font-size:11px;gap:3px}
+  body.scales .exerciseLine button {font-size:11px}
+  body.scales main>.sub {display:none}
+  body.scales main {padding-block:3px;min-height:120px}
+}
+@media(max-width:350px) and (max-height:680px){
+  body.scales .patternKey {line-height:1.05;font-size:10px}
+  body.scales .patternGrid .wire {height:20px}
+  body.scales .status {grid-template-columns:1.2fr 1fr 1.65fr}
+  body.scales .status>div {height:76px}
+  body.scales .status .bar {margin:2px 0}
+  body.scales .status .breakdown {font-size:10px}
+  body.scales .playLine {margin-top:3px;row-gap:3px}
+}

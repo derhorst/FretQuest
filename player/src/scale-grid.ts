@@ -1,4 +1,5 @@
 import {tr} from './i18n.ts';
+import {writable} from 'svelte/store';
 import {records} from './shared.ts';
 import { bestVariant, roots, scaleBest, scaleId, scales, type Segment } from './scales.ts';
 
@@ -10,43 +11,26 @@ function describe(v:Variant){
   return v.octaves+tr(' oct. ')+arrows[v.direction]+(part?tr(' · degrees ')+part.first+'–'+part.last+' · '+part.passes+'×':'');
 }
 
-export function renderGrid(container:HTMLElement, current:Variant, exact:boolean,
-  start:(root:number,name:string,variant:Variant)=>void){
-  const table=document.createElement('table');
-  const head=table.createTHead().insertRow();
-  for(const label of [tr('Scale'),...roots]){
-    const th=document.createElement('th');
-    th.scope='col';
-    th.textContent=label;
-    head.append(th);
-  }
-  const body=table.createTBody();
-  for(const [name,steps] of scales){
-    const row=body.insertRow();
-    const th=document.createElement('th');
-    th.scope='row';
-    th.textContent=tr(name);
-    row.append(th);
-    roots.forEach((root,i)=>{
-      const cell=row.insertCell();
-      if(exact && current.segment && current.segment.last>steps.length*current.octaves+1){
-        cell.textContent=tr('N/A');
-        cell.title=tr('Not enough notes for this section');
-        return;
-      }
-      const best=exact ? { ...current,bpm:scaleBest(records,scaleId(i,name,current.octaves,current.direction,current.segment)) }
-        : bestVariant(records,i,name);
-      const variant=exact || best.bpm ? best : {...current,segment:undefined};
-      const button=document.createElement('button');
-      button.textContent=best.bpm ? best.bpm.toLocaleString(document.documentElement.lang) : '–';
-      if(best.bpm) button.className='record';
-      button.title=roots[i]+' · '+tr(name)+' · '+describe(variant)+' · '+(best.bpm?button.textContent+' BPM':tr('unplayed'));
-      button.setAttribute('aria-label',button.title+tr(' · Start exercise'));
-      button.onclick=()=>start(i,name,variant);
-      cell.append(button);
-    });
-  }
-  container.replaceChildren(table);
-  return exact ? describe(current)+(current.segment?tr(' · N/A means too few notes.'):tr(' · Full scales'))
+export interface GridSelection {
+  current:Variant;
+  start:(root:number,name:string,variant:Variant)=>void;
+}
+export const gridSelection=writable<GridSelection>();
+
+export function gridData(current:Variant,exact:boolean){
+  const hint=exact ? describe(current)+(current.segment?tr(' · N/A means too few notes.'):tr(' · Full scales'))
     : tr('Best tempo across all ranges and directions for full scales.');
+  const rows=Array.from(scales,([name,steps])=>({
+    name,
+    cells:roots.map((root,i)=>{
+      if(exact && current.segment && current.segment.last>steps.length*current.octaves+1)return null;
+      const best=exact ? {...current,bpm:scaleBest(records,scaleId(i,name,current.octaves,current.direction,current.segment))}
+        :bestVariant(records,i,name);
+      const variant=exact || best.bpm ? best : {...current,segment:undefined};
+      const value=best.bpm?best.bpm.toLocaleString(document.documentElement.lang):'–';
+      const title=root+' · '+tr(name)+' · '+describe(variant)+' · '+(best.bpm?value+' BPM':tr('unplayed'));
+      return {variant,value,title,record:!!best.bpm};
+    })
+  }));
+  return {hint,rows};
 }
