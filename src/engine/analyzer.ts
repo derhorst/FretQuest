@@ -7,7 +7,7 @@ import { estimateNotes, type NoteEstimate } from './multipitch.ts';
 import { frequencyToMidi, midiToFrequency, noteName, parseNote, pitchClass } from './music.ts';
 import { OnsetDetector, type OnsetOptions } from './onset.ts';
 import { PitchDetector } from './pitch.ts';
-import { attackPeaks, hasPluck, strongestNear } from './attack.ts';
+import { attackPeaks, bassAttack, hasPluck, strongestNear } from './attack.ts';
 import { Spectrum, type Peak } from './spectrum.ts';
 
 export interface AnalyzerOptions extends FretboardOptions {
@@ -159,6 +159,7 @@ export class GuitarAnalyzer {
   private beforeAttack: Peak[] = [];
   private spreadStroke = false;
   private beforePluck: Peak[] = [];
+  private pluckOverChord = false;
   private pluckAge = Infinity;
   private lowestNew = Infinity;
   private hold = ATTACK_HOLD;
@@ -233,6 +234,7 @@ export class GuitarAnalyzer {
     this.beforeAttack = [];
     this.spreadStroke = false;
     this.beforePluck = [];
+    this.pluckOverChord = false;
     this.pluckAge = Infinity;
     this.lowestNew = Infinity;
     this.hold = ATTACK_HOLD;
@@ -288,13 +290,20 @@ export class GuitarAnalyzer {
     const notes = expected.map(parseNote);
     const baseline = notes.length === 1 ? this.beforePluck : this.beforeAttack;
     const a4 = options.a4 ?? this.a4;
-    const fresh = attackPeaks(this.peaks, baseline, notes, a4, this.pluckAge);
+    const bass = options.verifyAttack && this.pluckOverChord && notes.length === 1
+      ? bassAttack(this.peaks, baseline, midiToFrequency(notes[0], a4),
+        this.lowBuffer, this.decimator.outputRate, this.pluckAge)
+      : undefined;
+    const fresh = attackPeaks(this.peaks, baseline, notes, a4, this.pluckAge, bass);
     const result = matchNotes(fresh, notes, { a4, candidates: this.candidates, ...options });
     if (!options.verifyAttack) return result;
-    const plucked = (frequency: number) => hasPluck(this.peaks, fresh, baseline, frequency, this.options.minLevelDb ?? -55);
+    const minimumDb = this.options.minLevelDb ?? -55;
+    const plucked = (frequency: number) => hasPluck(this.peaks, fresh, baseline, frequency, minimumDb);
     if (notes.length === 1) {
       const other = result.hit ? undefined : result.extra[0];
-      result.freshAttack = plucked(other?.frequency ?? midiToFrequency(notes[0] + (result.notes[0].cents ?? 0) / 100, a4));
+      if (other) result.freshAttack = plucked(other.frequency);
+      else if (bass?.root !== undefined) result.freshAttack = !!bass.root && bass.root.amplitude >= 10 ** (minimumDb / 20);
+      else result.freshAttack = plucked(midiToFrequency(notes[0] + (result.notes[0].cents ?? 0) / 100, a4));
     } else if (notes.length >= 3 && !result.hit && baseline.length) {
       // Re-striking a ringing chord more softly replaces its fundamentals
       // without raising them. Require multiple pick contacts and recheck the
@@ -392,6 +401,7 @@ export class GuitarAnalyzer {
     this.pluckAge += this.hop / this.sampleRate;
     if (onset.onset) {
       this.beforePluck = this.peaks;
+      this.pluckOverChord = this.notes.length > 1;
       this.pluckAge = 0;
     }
     if (onset.onset && time - this.attack > STRUM_SPAN) {
