@@ -6,9 +6,9 @@ import {compile} from 'svelte/compiler';
 await rm('player/dist/ui-chunks',{recursive:true,force:true});
 await build({
   splitting:true, chunkNames:'ui-chunks/[hash]',
-  entryPoints: ['home','language','learn','frets','chords'].map(page => 'player/ui/'+page+'.ts'),
+  entryPoints: ['home','language','learn','frets','chords','player'].map(page => 'player/ui/'+page+'.ts'),
   outdir:'player/dist', bundle:true, format:'esm', platform:'browser',
-  target:'es2022', minify:true, conditions:['browser'], external:['fretquest'],
+  target:'es2022', minify:true, conditions:['browser'], external:['fretquest','@coderline/alphatab','music-metadata','midi-file','@noble/hashes/sha2.js'],
   plugins:[{
     name:'svelte',
     setup(builder){

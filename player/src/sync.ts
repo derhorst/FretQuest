@@ -18,6 +18,7 @@ export class TimeMap {
   readonly bars: Bar[];
   readonly duration: number;
   anchors: Anchor[] = [];
+  meter?: import('./meter.ts').Meter;
 
   get hasSync() { return this.anchors.length > 0; }
 

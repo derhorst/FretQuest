@@ -211,21 +211,9 @@
         <button id="compactVideo" aria-controls="syncPanel" aria-expanded="false" hidden>Hide timeline</button>
         <button id="closeVideo">Close video</button>
       </section>
-      <div id="recordingSummary">
-        <div id="audioInfo" role="status"></div>
-        <button id="toggleSync" aria-controls="syncPanel" aria-expanded="false" hidden>Show sync</button>
-      </div>
+      <div id="recordingSummary"></div>
       <section id="syncPanel" hidden aria-label="Recording sync">
-        <div class="controls">
-          <strong>Recording</strong><span id="audioTime"></span>
-          <button id="listen" class="primary">Listen</button>
-          <label title="Positive values show notes earlier. Only the display shifts.">Playhead
-            <input id="cursorOffset" type="range" min="-250" max="250" step="10" value="40">
-            <output id="cursorValue" for="cursorOffset">+40 ms</output>
-          </label>
-          <span id="syncStatus" role="status" class="sub"></span>
-          <button id="detach">Back to MIDI</button>
-        </div>
+        <div class="controls" id="recordingControls"></div>
         <div id="matchPanel" hidden>
           <div class="controls">
             <strong>Local match</strong>
@@ -334,7 +322,7 @@
         document.getElementById('songList').textContent=text;
       }
       const loading=setTimeout(()=>showStartup(tr('Still loading… If this continues, reload the page.')),8000);
-      import('./dist/player.js?v=14').then(()=>{
+      import('./dist/player.js?v=15').then(()=>{
         clearTimeout(loading);
         startup.textContent='';
       }).catch(error=>{

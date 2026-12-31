@@ -1,3 +1,4 @@
+import {recordingInfo,recordingTime,recordingStatus,detectedMeter,hasLocalRecording,syncVisible,cursorLead} from './recording-controls.ts';
 import {waveWidth,zoomScroll} from './wave-zoom.ts';
 import {tr} from './i18n.ts';
 import {fileId} from './file-id.ts';
@@ -38,6 +39,7 @@ export class Editor {
   private file?:File;
   private events:EventNote[]=[];
   private preparing=false;
+  private leadKey = '';
   private key = '';
   readonly matchProviders:MatchProvider[]=[localMatches];
   private profile?:Profile;
@@ -74,9 +76,7 @@ export class Editor {
       this.save();
       (el('guide') as HTMLDetailsElement).open=false;
     });
-    for(const id of ['toggleSync','compactVideo']){
-      el(id).onclick=()=>this.showSync(!!el('syncPanel').hidden);
-    }
+    el('compactVideo').onclick=()=>this.toggleSync();
     el('analyze').onclick = () => this.worker ? this.cancelAnalysis() : this.analyze();
     el('checkPhrase').onclick=()=>{
       const point=this.map?.anchors.find(a=>a.uncertain);
@@ -98,7 +98,6 @@ export class Editor {
       this.center(a.seconds);
       this.draw();
     };
-    el('detach').onclick = () => this.close();
     el('pin').onclick = () => this.pin(this.audio.currentTime);
     el('setTime').onclick = () => this.pin(input('syncTime').valueAsNumber);
     el('unpin').onclick = () => {
@@ -111,6 +110,7 @@ export class Editor {
     el('syncReset').onclick = () => {
       if (!this.map || !confirm(tr('Reset all markers for this recording?'))) return;
       this.map.anchors = [];
+      this.map.meter=undefined;
       this.active=undefined;
       this.save();
     };
@@ -228,7 +228,7 @@ export class Editor {
 
   private rememberVersion(plan?:PracticeVersion){
     try { storeRecord(this.key+'.repeat',plan ? repeatChoice(plan) : 'original'); }
-    catch { el('syncStatus').textContent=tr('Selection could not be saved.'); }
+    catch { recordingStatus.set(tr('Selection could not be saved.')); }
   }
 
   private restoreVersion(){
@@ -258,6 +258,7 @@ export class Editor {
       }
       this.original={map:this.map,samples:this.samples,fileUrl:this.local.src,plan};
       this.samples=samples;
+      plan.map.meter=this.map.meter;
       this.map=plan.map;
       if(this.video) this.video.setReplays(plan.replays);
       else this.local.src=url;
@@ -317,7 +318,7 @@ export class Editor {
       this.status(message);
     };
     try {
-      const worker = this.worker = new Worker(new URL('./sync-worker.js?v=2',import.meta.url),{type:'module'});
+      const worker = this.worker = new Worker(new URL('./sync-worker.js?v=3',import.meta.url),{type:'module'});
       el('repeatPanel').hidden=true;
       el('analyze').textContent = tr('Cancel analysis');
       this.status(tr('Starting analysis…'));
@@ -327,7 +328,7 @@ export class Editor {
         if (data.status) return this.status(tr(data.status));
         if (data.error) return fail(tr(data.error));
         this.cancelAnalysis();
-        try { map.restore(data.anchors); }
+        try { map.restore(data.anchors); map.meter=data.meter; }
         catch { return fail(tr('No clear bar sequence found.')); }
         this.save(data.adjusted===undefined ? undefined :
           tr('Chord matching · ')+data.adjusted+tr(' markers adjusted'));
@@ -343,7 +344,7 @@ export class Editor {
     const generation = ++this.generation;
     this.preparing=false;
     if(!this.original) this.repeats.state('idle');
-    el('audioInfo').textContent = tr('Calculating waveform…');
+    recordingInfo.set(tr('Calculating waveform…'));
     const audio = new Audio();
     const url = URL.createObjectURL(file);
     try {
@@ -376,7 +377,7 @@ export class Editor {
       this.attach(scoreId,id,bars,duration,file.name,events,fingerprint(mono));
       return id;
     } catch {
-      if (generation === this.generation) el('audioInfo').textContent = tr('File not readable. Please select a browser supported audio format.');
+      if (generation === this.generation) recordingInfo.set(tr('File not readable. Please select a browser supported audio format.'));
     } finally {
       if (url !== this.local.src) URL.revokeObjectURL(url);
     }
@@ -387,19 +388,13 @@ export class Editor {
       this.repeats.state('idle');
       this.key = 'guitar-detect.sync.v1.' + scoreId + '.' + id;
       this.map = new TimeMap(bars,duration);
-      const lead=input('cursorOffset');
-      const key='guitar-detect.cursor.'+scoreId+'.'+id;
-      try {lead.value=localStorage.getItem(key)??'40';} catch {lead.value='40';}
-      const showLead=()=>{
-        el('cursorValue').textContent=(lead.valueAsNumber>0?'+':'')+lead.value+' ms';
-        lead.setAttribute('aria-valuetext',Math.abs(lead.valueAsNumber)+tr(' Milliseconds ')+(lead.valueAsNumber<0?tr('later'):tr('earlier')));
-      };
-      showLead();
-      lead.oninput=showLead;
-      lead.onchange=()=>{try{localStorage.setItem(key,lead.value);}catch{ /* session only */ }};
+      this.leadKey='guitar-detect.cursor.'+scoreId+'.'+id;
+      let lead=40;
+      try {lead=Number(localStorage.getItem(this.leadKey)??40);} catch { /* session only */ }
+      cursorLead.set(Number.isFinite(lead)?Math.max(-250,Math.min(250,lead)):40);
       barSelect.replaceChildren(...bars.map(b=>new Option(b.label)));
       input('zoom').value = '0';
-      el('audioInfo').textContent = name + ' · ' + stamp(duration);
+      recordingInfo.set(name + ' · ' + stamp(duration));
       let restored=false;
       document.body.classList.add('recording');
       this.active=undefined;
@@ -409,6 +404,8 @@ export class Editor {
         const data=JSON.parse(saved ?? '[]');
         const videoData=this.video && data?.version===2;
         const legacy=this.map.restore(videoData ? data.anchors : data);
+        const meter=records.getItem(this.key+'.meter');
+        if(this.map.hasSync && (meter==='4/4'||meter==='3/4'||meter==='6/8'))this.map.meter=meter;
         first = !this.map.hasSync;
         if(legacy){
           first=true;
@@ -514,7 +511,7 @@ export class Editor {
     this.local.load();
     this.map = null;
     this.samples = new Float32Array(0);
-    el('audioInfo').textContent = '';
+    recordingInfo.set('');
     this.showSync(false);
     document.body.classList.remove('recording');
     if (hadAudio) this.changed();
@@ -557,7 +554,8 @@ export class Editor {
     const uncertain = auto.filter(a=>a.confidence! < .68).length;
     el('review').hidden = !uncertain;
     el('review').textContent = tr('Review (') + uncertain + ')';
-    el('syncStatus').textContent = text + ' · ' + auto.length + tr(' automatic · ') + (anchors.length-auto.length) + tr(' pinned');
+    detectedMeter.set(map.meter);
+    recordingStatus.set(text + ' · ' + auto.length + tr(' automatic · ') + (anchors.length-auto.length) + tr(' pinned'));
   }
   get canEditScore(){
     return !!this.map && !this.original && !this.preparing && document.body.dataset.mode==='tempo';
@@ -580,16 +578,22 @@ export class Editor {
     this.pin(seconds,true);
   }
 
+  saveLead(value:number){
+    try { localStorage.setItem(this.leadKey,String(value)); } catch { /* session only */ }
+  }
+
+  toggleSync(){ this.showSync(!!el('syncPanel').hidden); }
+
   private showSync(open:boolean){
     el('syncPanel').hidden=!open;
-    el('toggleSync').hidden=!this.map || !!this.video;
-    el('compactVideo').hidden=!this.map || !this.video;
+    syncVisible.set(open);
+    hasLocalRecording.set(!!this.map && !this.video);
+    detectedMeter.set(this.map?.meter);
+    const button=el('compactVideo');
+    button.hidden=!this.map || !this.video;
     document.body.classList.toggle('compactVideo',!!this.video && !open);
-    const button=el(this.video?'compactVideo':'toggleSync');
     button.setAttribute('aria-expanded',String(open));
-    button.textContent=this.video
-      ? (open?tr('Hide timeline'):tr('Show timeline'))
-      : (open?tr('Hide sync'):tr('Show sync'));
+    button.textContent=open?tr('Hide timeline'):tr('Show timeline');
     if(open && this.map){
       this.resize();
       this.center(this.audio.currentTime);
@@ -639,6 +643,7 @@ export class Editor {
       const anchors=this.map!.anchors;
       const data=this.video && this.active ? {version:2,template:this.active,anchors} : anchors;
       storeRecord(this.key,JSON.stringify(data));
+      storeRecord(this.key+'.meter',this.map!.meter??'');
       this.indexCurrent();
       this.status(detail ? detail+tr(' · Saved') : tr('Saved automatically'));
     } catch { this.status(tr('Active for this session only. Save failed.')); }
@@ -676,7 +681,7 @@ export class Editor {
     const x = this.x(time);
     position.style.left = Math.min(surface.clientWidth-2,x) + 'px';
     if (follow && !this.drag && (x < view.scrollLeft || x > view.scrollLeft + view.clientWidth - 4)) view.scrollLeft = x - 30;
-    el('audioTime').textContent = stamp(time);
+    recordingTime.set(stamp(time));
   }
   private draw(preview?:number) {
     const map = this.map;

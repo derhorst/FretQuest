@@ -149,7 +149,7 @@ export function refineSheetPulse(req:RequestData,anchors:Anchor[],flux:Float32Ar
 
 // A lyric sheet gives the order of chords but does not measure their durations.
 // Compare the notes unique to each harmony across the two adjacent spans.
-export function refineFreeChanges(req:RequestData,anchors:Anchor[],audio:Float32Array,flux:Float32Array){
+export function refineFreeChanges(req:RequestData,anchors:Anchor[],audio:Float32Array,flux:Float32Array,meter?:import('./meter.ts').Meter){
   if(!req.estimated || anchors.length!==req.bars.length)return 0;
   const symbols=new Map(req.events.filter(e=>e.untimed&&e.attack)
     .map(e=>[Math.round(e.time*1000),new Set(e.notes.map(n=>n%12))]));
@@ -197,11 +197,12 @@ export function refineFreeChanges(req:RequestData,anchors:Anchor[],audio:Float32
       changed++;
       // A strum can anticipate a metrical change by an eighth. Require a
       // steady grid, a second attack and sustained incoming harmony.
-      const beat=(end-start)/8;
+      const pulses=meter==='3/4'?3:meter==='6/8'?2:4;
+      const beat=(end-start)/(2*pulses);
       const position=(best-start)/beat;
       const next=Math.round(position+.5);
-      if(next<2 || next>7 || Math.abs(position+.5-next)>.09 ||
-        Math.abs(mid-start-4*beat)>.2*beat)continue;
+      if(next<2 || next>=2*pulses || Math.abs(position+.5-next)>.09 ||
+        Math.abs(mid-start-pulses*beat)>.2*beat)continue;
       const time=start+next*beat;
       if(peak(time-beat,beat)<.45 || peak(time-2*beat,beat)<.45)continue;
       const attack=peak(time,beat);

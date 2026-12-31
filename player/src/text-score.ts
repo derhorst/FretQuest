@@ -235,18 +235,19 @@ export function textScore(text:string,settings=new at.Settings()){
 
 // Durations in eighth notes. Split non-standard values into tied notes.
 const values=[12,8,6,4,3,2,1];
-const printedLengths=new WeakMap<at.model.Beat,number>();
-function printLength(first:at.model.Beat,eighths:number){
-  const voice=first.voice;
-  const next=voice.beats.at(-1)!.nextBeat;
-  voice.beats.length=1;
+const layouts=new WeakMap<at.model.Score,{beats:(at.model.Beat|undefined)[];key:string}>();
+
+// The original four-quarter tick grid remains the source for audio lookup.
+// Display beats may cross that grid, but every chord keeps its attack tick.
+function printLength(first:at.model.Beat,eighths:number,voices:at.model.Voice[],index:number,
+  start:number,width:number){
   for(const note of first.notes)note.tieDestination=null;
-  const master=voice.bar.masterBar;
-  master.timeSignatureNumerator=eighths%2?eighths:eighths/2;
-  master.timeSignatureDenominator=eighths%2?8:4;
   let beat=first;
   for(let offset=0;offset<eighths;){
-    const units=values.find(n=>n<=eighths-offset)!;
+    const column=index+Math.floor((start+offset)/width);
+    const voice=voices[column];
+    const position=start+offset-(column-index)*width;
+    const units=values.find(n=>n<=eighths-offset && n<=width-position)!;
     if(offset){
       const previous=beat;
       beat=new at.model.Beat();
@@ -266,34 +267,38 @@ function printLength(first:at.model.Beat,eighths:number){
       // The recording map still spans the original four quarter-note ticks.
       beat.playbackStart=Math.round(3840*offset/eighths);
       beat.playbackDuration=Math.round(3840*(offset+units)/eighths)-beat.playbackStart;
+    }else{
+      voice.addBeat(first);
+      first.playbackStart=0;
     }
+    beat.playbackStart+=(index-column)*3840;
     beat.dots=units===12||units===6||units===3?1:0;
     beat.duration=8/(beat.dots?units*2/3:units);
-    beat.displayStart=offset*480;
+    beat.displayStart=position*480;
     beat.displayDuration=units*480;
     offset+=units;
   }
-  beat.nextBeat=next;
-  if(next)next.previousBeat=beat;
-  printedLengths.set(first,eighths);
 }
 
 export function showChordLengths(score:at.model.Score,map:import('./sync.ts').TimeMap|null){
   if(!estimatedScores.has(score))return false;
-  const beats=score.tracks[0].staves[0].bars.map(bar=>{
-    const first=bar.voices[0].beats[0];
-    return untimedChords.has(first) && (first.voice.beats.length===1 || printedLengths.has(first)) ? first : undefined;
-  });
-  const counts=beats.map(()=>8);
-  if(map && map.bars.length===beats.length+1 && map.anchors.length===map.bars.length){
+  const voices=score.tracks[0].staves[0].bars.map(bar=>bar.voices[0]);
+  const saved=layouts.get(score);
+  const beats=saved?.beats??voices.map(v=>v.beats.length===1 && untimedChords.has(v.beats[0])?v.beats[0]:undefined);
+  if(!beats.some(Boolean))return false;
+  const aligned=map && map.bars.length===beats.length+1 && map.anchors.length===map.bars.length;
+  const meter=map?.meter;
+  const width:number=meter==='3/4'||meter==='6/8'?6:8;
+  const counts=beats.map(()=>width);
+  if(aligned){
     const candidates=[];
     for(let i=0;i<beats.length-1;i++){
       if(!beats[i]||!beats[i+1])continue;
       const [a,b,c]=map.anchors.slice(i,i+3);
       if(a.uncertain||b.uncertain||c.uncertain)continue;
-      const raw=16*(b.seconds-a.seconds)/(c.seconds-a.seconds);
+      const raw=2*width*(b.seconds-a.seconds)/(c.seconds-a.seconds);
       const units=Math.round(raw);
-      if(units<=0||units>=16||units===8||Math.abs(raw-units)>.42)continue;
+      if(units<=0||units>=2*width||units===width||Math.abs(raw-units)>.42)continue;
       // Prefer the pair whose total still fits two bars at the local tempo.
       const nearby=map.anchors.slice(Math.max(0,i-4),i+7);
       const spans=nearby.slice(1).map((p,j)=>p.seconds-nearby[j].seconds).sort((x,y)=>x-y);
@@ -304,16 +309,36 @@ export function showChordLengths(score:at.model.Score,map:import('./sync.ts').Ti
     }
     candidates.sort((a,b)=>Number(b.manual)-Number(a.manual)||a.error-b.error);
     for(const {i,units} of candidates){
-      if(counts[i]!==8||counts[i+1]!==8)continue;
+      if(counts[i]!==width||counts[i+1]!==width)continue;
       counts[i]=units;
-      counts[i+1]=16-units;
+      counts[i+1]=2*width-units;
     }
   }
-  let changed=false;
-  beats.forEach((beat,i)=>{
-    if(!beat || (printedLengths.get(beat)??8)===counts[i])return;
-    printLength(beat,counts[i]);
-    changed=true;
+  const key=(meter??'')+':'+counts.join(',');
+  if(saved?.key===key || (!saved&&!meter&&counts.every(n=>n===8)))return false;
+  layouts.set(score,{beats,key});
+  voices.forEach((v,i)=>{
+    if(!beats[i])return;
+    v.beats.length=0;
+    const master=v.bar.masterBar;
+    master.timeSignatureNumerator=meter?Number(meter[0]):counts[i]%2?counts[i]:counts[i]/2;
+    master.timeSignatureDenominator=meter?Number(meter[2]):counts[i]%2?8:4;
   });
-  return changed;
+  let offset=0;
+  beats.forEach((beat,i)=>{
+    if(beat)printLength(beat,counts[i],voices,i,offset,meter?width:counts[i]);
+    if(meter)offset+=counts[i]-width;
+  });
+  const sequence=voices.flatMap(v=>v.beats);
+  sequence.forEach((beat,i)=>{
+    beat.previousBeat=sequence[i-1]??null;
+    beat.nextBeat=sequence[i+1]??null;
+  });
+  return true;
+}
+
+// A sync handle follows the chord attack even if it moved across a barline.
+export function shiftedAttack(score:at.model.Score,index:number){
+  const beat=layouts.get(score)?.beats[index];
+  if(beat && (beat.voice.bar.index!==index || beat.displayStart!==0))return beat;
 }

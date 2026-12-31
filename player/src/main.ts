@@ -1,9 +1,11 @@
+import {get} from 'svelte/store';
+import {listenLabel,listenDisabled,recordingInfo,cursorLead} from './recording-controls.ts';
 import {tr} from './i18n.ts';
 import {strumNext,resetStrum} from './strum-next.ts';
 import {stringLabel} from './string-label.ts';
 import {tuningFrame} from './tuner.ts';
 import {markPattern} from './pattern.ts';
-import {estimatedScores,showChordLengths} from './text-score.ts';
+import {estimatedScores,showChordLengths,shiftedAttack} from './text-score.ts';
 import {countIn,countPattern} from './count-in.ts';
 import {autoMic,openMic,cancelMicStart} from './microphone.ts';
 import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from './recording-cursor.ts';
@@ -156,7 +158,6 @@ async function openScore(file: File, song?: Song, audio?: File) {
 
 let recordingBeat: Beat | null = null;
 let recordingPoints:CursorPoint[]=[];
-const cursorOffset=$<HTMLInputElement>('cursorOffset');
 let cancelCount: (()=>void) | undefined;
 
 function beginCount(){
@@ -172,7 +173,7 @@ function beginCount(){
     void ctx.close();
     cancelCount=undefined;
     setPlaying(false);
-    $('listen').textContent=tr('Listen');
+    listenLabel.set(tr('Listen'));
   };
   const cancel=()=>{
     clear();
@@ -181,7 +182,9 @@ function beginCount(){
   };
   cancelCount=cancel;
   const display=(beat:number)=>{
-    $('play').textContent=$('listen').textContent=tr('Stop · ')+beat+' / '+pattern.beats;
+    const label=tr('Stop · ')+beat+' / '+pattern.beats;
+    $('play').textContent=label;
+    listenLabel.set(label);
   };
   display(0);
   void ctx.resume().then(()=>{
@@ -198,7 +201,7 @@ function beginCount(){
   function ctxIsActive(){return cancelCount===cancel;}
 }
 
-const editor = new Editor(() => {
+export const editor = new Editor(() => {
   if(score && showChordLengths(score,editor.map)) api.render();
   cancelCount?.();
   ranking.abort();
@@ -209,7 +212,7 @@ const editor = new Editor(() => {
   recordingBeat = null;
   api.settings.player.enableSeekToClick=!editor.map;
   api.settings.player.enablePlaybackRangeSelection=!editor.map;
-  $('listen').textContent = tr('Listen');
+  listenLabel.set(tr('Listen'));
   $<HTMLButtonElement>('play').disabled=!editor.map && !api.isReadyForPlayback;
   buildTempo();
   scoreMarkers.refresh();
@@ -220,7 +223,13 @@ const editor = new Editor(() => {
 
 const scoreMarkers = new ScoreMarkers(editor, () => currentTimeline()?.masterBars.map(
   bar => bar.masterBar.index
-) ?? [], index => api.boundsLookup?.findMasterBarByIndex(index)?.visualBounds);
+) ?? [], index => {
+  const attack=score && shiftedAttack(score,index);
+  const bounds=attack && api.boundsLookup?.findBeat(attack);
+  if(!bounds)return api.boundsLookup?.findMasterBarByIndex(index)?.visualBounds;
+  const bar=bounds.barBounds.masterBarBounds.visualBounds;
+  return {x:bounds.visualBounds.x,y:bar.y,w:bar.x+bar.w-bounds.visualBounds.x,h:bar.h};
+});
 
 
 function atStart() {
@@ -273,7 +282,7 @@ function recordingState(active: boolean) {
   clock.reset();
   waiting = [];
 
-  $('listen').textContent = active ? 'Pause' : tr('Listen');
+  listenLabel.set(active ? 'Pause' : tr('Listen'));
 }
 
 function seekRecording(time: number) {
@@ -303,7 +312,7 @@ function updateRecording() {
   if (playing && listener?.audioContext && !editor.audio.seeking) updateSongClock(seconds,listener.audioContext.currentTime);
   // The display lead is in wall-clock milliseconds. Keep scoring and
   // waveform positions on the original media clock, including after a seek.
-  const lead=playing && !editor.audio.seeking ? cursorOffset.valueAsNumber*clock.speed/1000 : 0;
+  const lead=playing && !editor.audio.seeking ? get(cursorLead)*clock.speed/1000 : 0;
   const beat=cursorAt(recordingPoints,seconds+lead);
   if (beat !== recordingBeat) {
     recordingBeat = beat;
@@ -325,7 +334,7 @@ editor.local.onended = () => {
   if (editor.map && !editor.video && tempo && listener) for (const event of tempo.end(clock.speed)) handleTempo(event);
 };
 editor.local.onseeked = () => { clock.reset(); updateRecording(); };
-$('listen').onclick = () => $('play').click();
+
 function currentTimeline(){
   const cache=api.tickCache;
   return cache?.masterBars.length ? cache : fallbackTimeline;
@@ -407,7 +416,7 @@ function openVideo(id:string) {
   speedSelect.disabled=true;
   showVideoForm(false);
   $('videoBox').hidden=false;
-  $('audioInfo').textContent=tr('YouTube is loaded...');
+  recordingInfo.set(tr('YouTube is loaded...'));
   const frame=document.createElement('div');
   $('videoFrame').replaceChildren(frame);
   const video:Youtube=new Youtube({
@@ -1044,7 +1053,7 @@ function setMode(next: Mode): void {
   mode = next;
   resetTrainer();
   $<HTMLSelectElement>('mode').value = next;
-  $<HTMLButtonElement>('listen').disabled = next === 'wait';
+  listenDisabled.set(next==='wait');
   selectRanking();
   document.body.dataset.mode = next;
   scoreMarkers.refresh();

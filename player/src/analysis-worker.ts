@@ -1,3 +1,4 @@
+import {detectMeter} from './meter.ts';
 import {tr} from './i18n.ts';
 import {refineEdges} from './edge-sync.ts';
 import {refineChords,refineSheetPulse,refineFreeChanges} from './chord-sync.ts';
@@ -53,10 +54,11 @@ self.onmessage=async({data}:MessageEvent<RequestData & {pcm:Blob}>)=>{
     const anchors=align(timeline,audio);
     refineAttacks(timeline,anchors,flux);
     self.postMessage({status:tr('Matching chords and strums…')});
+    const meter=detectMeter(anchors,flux);
     const adjusted=(refineChords(timeline,anchors,audio,flux)??0)+refineSheetPulse(timeline,anchors,flux)
-      +refineFreeChanges(timeline,anchors,audio,flux);
+      +refineFreeChanges(timeline,anchors,audio,flux,meter);
     refineEdges(timeline,anchors,audio,flux);
-    self.postMessage({anchors,adjusted});
+    self.postMessage({anchors,adjusted,meter});
   } catch(e) {
     self.postMessage({error:e instanceof Error ? e.message : tr('Analysis failed.')});
   }

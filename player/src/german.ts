@@ -1,5 +1,6 @@
 // German UI messages. The English source text is the lookup key.
 export const german: Readonly<Record<string, string>> = {
+  "Estimated meter": "Geschätzte Taktart",
   "(attempt {number})": "({number}. Versuch)",
   "(no tab)": "(keine Tabulatur)",
   "(suggested)": "(Vorschlag)",
