@@ -155,6 +155,14 @@ export function refineFreeChanges(req:RequestData,anchors:Anchor[],audio:Float32
     .map(e=>[Math.round(e.time*1000),new Set(e.notes.map(n=>n%12))]));
   const chords=req.bars.map(b=>symbols.get(Math.round(b.time*1000)));
   const times=anchors.map(a=>a.seconds);
+  const anticipations=new Map<string,{index:number;time:number;strong:boolean}[]>();
+  const peak=(seconds:number,beat:number)=>{
+    const center=Math.round(seconds*200),radius=Math.round(Math.min(.05,beat*.08)*200);
+    let value=0;
+    for(let k=center-radius;k<=center+radius;k++)value=Math.max(value,flux[k]??0);
+    return value;
+  };
+  const signature=(pcs:Set<number>)=>[...pcs].sort((a,b)=>a-b).join(',');
   let changed=0;
   for(let i=1;i<anchors.length-1;i++){
     const a=chords[i-1],b=chords[i];
@@ -187,6 +195,29 @@ export function refineFreeChanges(req:RequestData,anchors:Anchor[],audio:Float32
     if(best!==mid && best>anchors[i-1].seconds && best<end){
       anchors[i].seconds=best;
       changed++;
+      // A strum can anticipate a metrical change by an eighth. Require a
+      // steady grid, a second attack and sustained incoming harmony.
+      const beat=(end-start)/8;
+      const position=(best-start)/beat;
+      const next=Math.round(position+.5);
+      if(next<2 || next>7 || Math.abs(position+.5-next)>.09 ||
+        Math.abs(mid-start-4*beat)>.2*beat)continue;
+      const time=start+next*beat;
+      if(peak(time-beat,beat)<.45 || peak(time-2*beat,beat)<.45)continue;
+      const attack=peak(time,beat);
+      if(attack<.22 || integral(time+.5*beat)-integral(time)>-.04*beat)continue;
+      const key=signature(a)+'>'+signature(b)+'@'+next;
+      const group=anticipations.get(key)??[];
+      group.push({index:i,time,strong:attack>=Math.max(.5,.4*peak(best,beat))});
+      anticipations.set(key,group);
+    }
+  }
+  // An isolated syncopation stays on the offbeat. Repeated passages can
+  // support a weaker accent if another occurrence has a clear pulse.
+  for(const group of anticipations.values()){
+    if(group.length<2 || !group.some(p=>p.strong))continue;
+    for(const {index,time} of group){
+      if(time<anchors[index+1].seconds)anchors[index].seconds=time;
     }
   }
   return changed;

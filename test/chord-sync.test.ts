@@ -76,3 +76,28 @@ test('untimed chord sheets allow six plus two beats in either order with harmoni
     assert.equal(refineFreeChanges(sheet,points(),new Float32Array(chroma.length),attacks),0);
   }
 });
+
+test('repeated anticipations need a corroborating pulse, harmony and an unpinned change',()=>{
+  const sheet={...req,estimated:true,bars:bars.slice(0,5),events:events.slice(0,4).map((e,i)=>
+    ({...e,untimed:true,notes:events[i%2].notes}))};
+  const chroma=new Float32Array(8*20*13);
+  const attacks=new Float32Array(8*200);
+  const run=(pin=false)=>{
+    const points:Anchor[]=sheet.bars.map(({time},bar)=>({bar,seconds:time,confidence:.85}));
+    if(pin)delete points[1].confidence;
+    refineFreeChanges(sheet,points,chroma,attacks);
+    return points.map(p=>p.seconds);
+  };
+  for(let f=0;f<160;f++){
+    for(const n of sheet.events[f%80<45?0:1].notes)chroma[f*13+n%12]=.55;
+  }
+  for(const start of [0,4]){
+    for(const offset of [1.5,2,2.25])attacks[(start+offset)*200]=1;
+  }
+  assert.deepEqual(run(),[0,2.25,4,6.25,8]);
+  attacks[500]=.9;
+  assert.deepEqual(run(),[0,2.25,4,6.25,8]);
+  attacks[1300]=.3;
+  assert.deepEqual(run(),[0,2.5,4,6.5,8]);
+  assert.deepEqual(run(true),[0,2,4,6.25,8]);
+});
