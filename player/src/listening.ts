@@ -54,7 +54,7 @@ export function guitarTone(midi:number,rate:number,duration:number){
 // Wait for audio playback to end before re-arming the mic.
 let context:AudioContext|undefined;
 export function playPitch(midi:number){return playExample([[midi]]);}
-export async function playExample(groups:number[][],slow=false,signal?:AbortSignal,pause=0){
+export async function playExample(groups:number[][],slow=false,signal?:AbortSignal,pause=0,spacing=slow?.95:.63,onStep?:(index:number)=>void){
   const ctx=context??=new AudioContext();
   if(ctx.state!=='running'){
     const resumed=ctx.resume();
@@ -63,11 +63,10 @@ export async function playExample(groups:number[][],slow=false,signal?:AbortSign
   if(signal?.aborted)return;
   const samples=await guitarSamples(ctx,groups.flat()).catch(()=>undefined);
   if(signal?.aborted)return;
-  const spacing=slow?.95:.63;
   const buffers=new Map<string,AudioBuffer>();
   const sources=groups.flatMap((notes,i)=>[...notes].sort((a,b)=>a-b).map((midi,string)=>{
     const offset=string*.014;
-    const duration=i===groups.length-1?1.45:spacing-offset;
+    const duration=i===groups.length-1?Math.max(1.45,spacing):spacing-offset;
     const key=midi+'/'+duration;
     const sample=samples?.get(midi);
     let buffer=sample?.buffer??buffers.get(key);
@@ -86,13 +85,20 @@ export async function playExample(groups:number[][],slow=false,signal?:AbortSign
       source.loopEnd=sample.loopEnd;
     }
     source.connect(gain).connect(ctx.destination);
-    return {source,gain,delay:i*spacing+offset,duration,volume:.34/Math.sqrt(notes.length)};
+    // The first string stops exactly when the next beat starts.
+    const next=string===0 && i+1<groups.length?i+1:undefined;
+    return {source,gain,next,delay:i*spacing+offset,duration,volume:.34/Math.sqrt(notes.length)};
   }));
   const start=ctx.currentTime+.03+pause;
   const stop=()=>sources.forEach(({source})=>source.stop());
   signal?.addEventListener('abort',stop,{once:true});
-  await Promise.all(sources.map(({source,gain,delay,duration,volume})=>new Promise<void>(resolve=>{
-    source.onended=()=>{gain.disconnect();resolve();};
+  onStep?.(0);
+  await Promise.all(sources.map(({source,gain,next,delay,duration,volume})=>new Promise<void>(resolve=>{
+    source.onended=()=>{
+      gain.disconnect();
+      resolve();
+      if(next!==undefined&&!signal?.aborted)onStep?.(next);
+    };
     const when=start+delay;
     gain.gain.setValueAtTime(volume,when);
     gain.gain.exponentialRampToValueAtTime(volume*.52,when+duration*.72);

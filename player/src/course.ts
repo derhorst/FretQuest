@@ -1,15 +1,19 @@
+import {studies} from './course-studies.ts';
 import {tr} from './i18n.ts';
 import {drills} from './ear-drills.ts';
 import {majorLessons} from './major-course.ts';
 // Numeric steps start with the string (1 = high E), followed by the fret.
-export type Lesson={id:string;path:string;title:string;tip:string;steps:string[];requires:string[];recall:boolean};
+export type Lesson={id:string;path:string;title:string;tip:string;steps:string[];requires:string[];recall:boolean;
+  rhythm?:'halves'|'quarters'|'eighths'|'waltz';hold?:boolean};
 export const course:Lesson[]=[];
+// These branches introduce a technique before the other exercises in their topic.
+const branches:Record<string,string[]>={sound4:['sound2','open2'],rock2:['chord4']};
 function path(name:string,id:string,requires:string[],rows:[string,string,string,boolean?][],order?:number[]){
   // Reorder the listening path without changing existing progress keys.
   for(const number of order??rows.map((_,i)=>i+1)){
     const [title,tip,sequence,recall=false]=rows[number-1];
     const key=id+number;
-    course.push({id:key,path:name,title,tip,steps:sequence.split(' '),requires,recall});
+    course.push({id:key,path:name,title,tip,steps:sequence.split(' '),requires:branches[key]??requires,recall});
     requires=[key];
   }
 }
@@ -32,7 +36,7 @@ path(tr('Melody'),'solo',['start2'],[
 path(tr('Chords'),'chord',['start2'],[
   [tr('E minor'),tr('Fret the A and D strings at fret 2 with your middle and ring fingers. Strum all six strings gently three times. Mute briefly between strums.'),'Em Em Em'],
   [tr('A minor'),tr('Move both fingers one string toward the floor. Put your index finger on the B string at fret 1. Strum from the A string.'),'Am Am Am'],
-  [tr('The First Change'),tr('Switch between the two minor chords. Keep your fingers close to the strings and move them together.'),'Em Am Em Am Em Am'],
+  [tr('The first change'),tr('Switch between the two minor chords. Keep your fingers close to the strings and move them together.'),'Em Am Em Am Em Am'],
   [tr('Switching to C major'),tr('Keep your index and middle fingers in place as you switch from Am to C. Only your ring finger moves.'),'Am C Am C Am C']
 ]);
 // Shapes are named for their open form. Every voicing here sounds C major.
@@ -72,7 +76,7 @@ path(tr('Rhythm'),'beat',['chord3'],[
   [tr('Alternate picking in eighth notes'),tr('Count one and two and three and four and. Play down on the numbers and up on each “and”.'),'40 42 43 42 40 42 43 42'],
   [tr('Feeling 6/8'),tr('Accent the first and fourth notes. Count two groups of three beats.'),'50 32 21 42 32 21 53 30 21 42 30 21']
 ]);
-path('Fingerpicking','pick',['solo2'],[
+path('Fingerpicking','pick',['chord4'],[
   [tr('Thumb and finger'),tr('Hold C. Play the bass note with your thumb, then pick the higher strings with your index, middle and ring fingers.'),'53 30 21 10 53 30 21 10'],
   [tr('Alternating bass'),tr('Hold Em. Alternate your thumb between the low E and D strings. Pick the higher strings in between.'),'60 30 42 20 60 30 42 20'],
   [tr('Bass across two chords'),tr('Keep your picking hand moving the same way. Switch from C to Am after eight notes.'),'53 30 21 10 42 30 21 10 50 32 21 10 42 32 21 10']
@@ -106,7 +110,8 @@ path(tr('Ear training'),'ear',['neck1'],[
   [tr('Recognize open strings'),tr('Listen to the note and try to match it to an open string. Then play that string.'),'60 50 40 30 20 10',true],
   [tr('Find a note on one string'),tr('Compare the pitch with the open high e string. Move up one fret at a time until the notes match.'),'10 11 12 13 14',true],
   ...drills.map((d):[string,string,string]=>[d.title,d.tip,d.options.slice(0,3).flatMap(o=>o.steps).join(' ')])
-],[1,9,2,10,3,4,11,5,6,14,7,12,8,13]);
+],[1,9,4,7,2,10,11,5,3,6,14,12,8,13]);
+course.push(...studies);
 path(tr('Beginner finale'),'final',['neck4','solo4','chord4'],[
   [tr('Your first play-along'),tr('Play the single note and then the whole chord. Keep the two attacks distinct.'),'60 Em 50 Am 53 C 50 Am 60 Em']
 ]);

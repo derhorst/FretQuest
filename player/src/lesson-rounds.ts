@@ -1,18 +1,21 @@
 import type {Lesson} from './course.ts';
 import {questions} from './ear-drills.ts';
 import {variation} from './listening.ts';
+import {variations} from './course-studies.ts';
 
 export function roundCount(l:Lesson,length:string){
   if(length==='short')return 1;
-  // Listening and identifying a sound takes longer than playing one note.
-  const standard=l.id.startsWith('ear') ? (l.recall?2:3) : Math.ceil(18/l.steps.length);
+  // Listening rounds include identification and playback. Other exercises end on a full phrase.
+  const standard=l.id.startsWith('ear') ? (l.recall?3:4) : Math.max(2,Math.ceil(36/l.steps.length));
   return length==='intensive'?standard*2:standard;
 }
 
 export function lessonRounds(l:Lesson,length:string){
-  return Array.from({length:roundCount(l,length)},()=>{
+  const passes=[undefined,...(variations[l.id]??[])];
+  return Array.from({length:roundCount(l,length)},(_,i)=>{
     const quiz=questions(l.id);
-    const lesson=quiz.length?{...l,steps:quiz.flatMap(q=>q.steps)}:variation(l);
+    const alternate=passes[i%passes.length];
+    const lesson=quiz.length?{...l,steps:quiz.flatMap(q=>q.steps)}:alternate?{...l,...alternate}:variation(l);
     return {lesson,quiz};
   });
 }

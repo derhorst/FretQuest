@@ -9,9 +9,10 @@ export function majorBox(low:number,high:number){
 const boxes=[[2,5],[4,8],[7,10],[9,13],[12,16]].map(([lo,hi])=>majorBox(lo,hi));
 export const octave=boxes[0].slice(0,8);
 const roundTrip=(notes:string[])=>[...notes,...notes.slice(0,-1).reverse()];
+const halfSteps=[octave[2],octave[3],octave[2],octave[3],octave[6],octave[7],octave[6],octave[7]];
 const thirds=octave.slice(0,-2).flatMap((step,i)=>[step,octave[i+2]]);
 export const majorLessons:[string,string,string][]=[
-  [tr('Understand G major'),tr('Each fret is a semitone. Follow the steps 2–2–1–2–2–2–1. Listen closely to B–C and F♯–G. Start slowly and finish on G.'),roundTrip(octave).join(' ')],
+  [tr('Understand G major'),tr('Play G, then isolate the half steps B–C and F♯–G twice each. Now play the octave up and down. Listen for those smaller steps inside the pattern 2–2–1–2–2–2–1.'),[octave[0],...halfSteps,...roundTrip(octave)].join(' ')],
   [tr('Pattern 1 · E shape'),tr('Place your middle finger on G at fret 3 of string 6. Play to the highest note, descend below the starting note and return to G. Find all three gold G notes before starting.'),boxes[0].join(' ')],
   [tr('Target notes · G major'),tr('Degrees 1, 3 and 5 form G major. Play G, B and D, then the higher G. Let each note ring separately and listen for the return to the root.'),roundTrip([octave[0],octave[2],octave[4],octave[7]]).join(' ')],
   [tr('Your own phrase'),tr('Choose four notes and sing the sequence first, play it twice, the second time with a different rhythm, and finally you land on G. Only the sequence is evaluated.'),[...octave.slice(0,4),...octave.slice(0,4),octave[0]].join(' ')],

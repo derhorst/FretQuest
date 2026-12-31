@@ -6,7 +6,7 @@
   import EarHub from './EarHub.svelte';
   import {read as saved,save} from '../src/profile.ts';
   const hub=location.pathname.endsWith('ear.html');
-  let examLevel=$state(0),examStep=$state(0),examItems:Lesson[]=[];
+  let examLevel=$state(0),examStep=$state(0),examItems=$state.raw<Lesson[]>([]);
   let examClean=$state(true);
   let earProgress=$state.raw<Progress>({});
   let streak=$state(0);
@@ -14,14 +14,13 @@
     track(lesson.title,kind,(hub?'ear':'learn')+'.html?lesson='+lesson.id);
   }
   function exam(n:number){
-    const choices=grades[n-1].lessons;
     examLevel=n;examStep=0;examClean=true;
-    examItems=[choices[0],choices[Math.floor(choices.length/2)],choices.at(-1)!];
+    examItems=grades[n-1].exam;
     start(examItems[0]);
   }
   function advance(){
     if(examLevel){
-      if(examStep>=2)return map();
+      if(examStep===examItems.length-1)return map();
       examStep++;start(examItems[examStep]);return;
     }
     if(following)start(following);else map();
@@ -41,7 +40,7 @@
   import {explainSound,type Question} from '../src/ear-drills.ts';
   import {lessonRounds} from '../src/lesson-rounds.ts';
   import {isLegato,playExample,listeningHints} from '../src/listening.ts';
-  import {grades} from '../src/lesson-map.ts';
+  import {grades,lessonLocation} from '../src/lesson-map.ts';
   import {majorLessons,octave,phraseSteps} from '../src/major-course.ts';
   import {pattern,drawPattern,markPattern} from '../src/pattern.ts';
   import {noteName,Fretboard,GuitarListener,WaitModePractice} from 'fretquest';
@@ -81,6 +80,8 @@
     : '');
   let notationFailed=$state(false);
   const part=$derived(lessonScore(lesson,board));
+  const place=$derived(lessonLocation(lesson));
+  const moduleComplete=$derived(place.unit.lessons.every(l=>earProgress[l.id]));
   const ear=$derived(lesson.id.startsWith('ear'));
   const hiddenNote=$derived(ear&&!quiz.length);
   const target=(step:string)=>courseTarget(step,board);
@@ -95,11 +96,30 @@
     if(question)quizFeedback=text;
     else feedback=text;
   }
+  // Preview has its own cursor. Scoring resumes at the same target after playback.
+  let previewIndex=$state<number>();
+  const shown=$derived(previewIndex??index);
   let playback:AbortController|undefined;
   function cancelPlayback(){
     playback?.abort();
     playback=undefined;
+    previewIndex=undefined;
     playingPitch=false;
+  }
+  async function demonstrate(){
+    if(playingPitch){cancelPlayback();listen();return;}
+    const controller=playback=new AbortController();
+    playingPitch=true;judge=undefined;feedback='';
+    stopTracking();
+    try{
+      // One full pass at 80 quarter notes per minute, following the tab values.
+      const spacing=part?3/part.duration:.75;
+      await playExample(lesson.steps.map(step=>target(step).notes),false,controller.signal,0,spacing,i=>previewIndex=i);
+    }catch{
+      if(!controller.signal.aborted)feedback=ui('Audio unavailable. Try again.','Audio nicht verfügbar. Versuche es erneut.');
+    }finally{
+      if(playback===controller){cancelPlayback();listen();}
+    }
   }
   function answer(name:string){
     if(!active||playingPitch||recognized||!heard)return;
@@ -160,10 +180,11 @@
     if(location.search.includes('lesson='))history.replaceState(null,'',location.pathname);
     judge=undefined;
     read();
-    courseMap.refresh(progress);earProgress={...progress};
+    courseMap.refresh(progress,lesson);earProgress={...progress};
     void tick().then(()=>window.scrollTo(0,returnY));
   }
   function overview(){
+    cancelPlayback();stopTracking();
     phase='overview';
     judge=undefined;
     window.scrollTo(0,0);
@@ -205,9 +226,11 @@
     byHand=false;
     feedback=strikeText=strikeKind='';
     patternSteps=['major3','major4','major9'].includes(l.id)?majorLessons[1][2].split(' '):l.steps;
-    scaleFrets=(/^(scale|bridge|major)/.test(l.id)||l.id==='blues1')?
+    scaleFrets=(/^(scale|bridge|major|link)/.test(l.id)||l.id==='blues1')?
       patternSteps.filter(step=>/^\d/.test(step)).map(step=>Number(step.slice(1))):[];
-    path=tr('Level ')+(grades.findIndex(g=>g.lessons.some(x=>x.id===l.id))+1)+' · '+l.path+' · '+courseMap.lengthText(lesson,rounds.length);
+    const {level,number,position,unit}=lessonLocation(l);
+    path=(hub?l.path:tr('Level ')+level+' · '+ui('Module','Modul')+' '+number+' · '+position+'/'+unit.lessons.length)
+      +' · '+courseMap.lengthText(lesson,rounds.length);
 
     if(scaleFrets.length||['solo3','solo4'].includes(l.id)){overview();return;}
     patternSteps=[];
@@ -235,14 +258,16 @@
 
   const rootSteps=$derived(new Set(patternSteps.length?pattern(patternSteps).cells
     .filter(c=>c.used&&c.root).map(c=>String(6-c.string)+c.fret):[]));
-  const step=$derived(lesson.steps[index]??lesson.steps[0]);
+  const step=$derived(lesson.steps[shown]??lesson.steps[0]);
   const t=$derived(target(step)), p=$derived(t.positions[0]), single=$derived(t.notes.length===1);
   const usePattern=$derived(single&&rootSteps.size>0);
   const previous=$derived(index?lesson.steps[index-1]:rounds[roundIndex-1]?.lesson.steps.at(-1));
-  const repeated=$derived(step===previous&&!lesson.recall&&!quiz.length&&!isLegato(lesson,index));
+  const repeated=$derived(!playingPitch&&step===previous&&!lesson.recall&&!quiz.length&&!isLegato(lesson,index));
   const findString=$derived(lesson.id==='neck4');
   const frets=$derived(single&&scaleFrets.length?scaleFrets:t.positions.map(p=>p.fret));
-  const hold=$derived(lesson.id.startsWith('sound')&&single?target(lesson.steps[0]).positions:t.positions);
+  const grip=$derived(single&&(lesson.hold||lesson.id.startsWith('sound')||/^chord[12]$/.test(lesson.id))
+    ?lesson.steps.find(step=>!/^\d/.test(step)):undefined);
+  const hold=$derived(grip?target(grip).positions:t.positions);
   const tips=$derived(listeningHints(lesson.id,p.string,p.fret));
   const stringName=(s:number)=>stringLabel(board.openNotes()[s],s,board.strings)+tr(' string');
   const labelFor=(step:ReturnType<typeof target>)=>{
@@ -252,7 +277,7 @@
 
   const next=$derived.by(()=>{
     const boundary=quiz[which+1]?.start??lesson.steps.length;
-    return index+1<boundary?target(lesson.steps[index+1]):
+    return shown+1<boundary?target(lesson.steps[shown+1]):
       !quiz.length && !lesson.id.startsWith('ear') && rounds[roundIndex+1]?target(rounds[roundIndex+1].lesson.steps[0]):null;
   });
   $effect(()=>{
@@ -270,31 +295,31 @@
   const cue=$derived.by(()=>{
     const location=tr('string ')+(6-p.string)+(p.fret?tr(' · Fret ')+p.fret:tr(' · open'));
     let where=single?(lesson.recall?tr('string ')+(6-p.string):location):tr('Strum all strings marked with ○ or a finger');
-    let first=index,last=index;
+    let first=shown,last=shown;
     if(!single && !quiz.length && !lesson.recall){
-      while(first>0 && lesson.steps[first-1]===lesson.steps[index])first--;
-      while(last+1<lesson.steps.length && lesson.steps[last+1]===lesson.steps[index])last++;
+      while(first>0 && lesson.steps[first-1]===lesson.steps[shown])first--;
+      while(last+1<lesson.steps.length && lesson.steps[last+1]===lesson.steps[shown])last++;
     }
     if(last>first){
-      where=tr('Strum ')+(index-first+1)+tr(' of ')+(last-first+1)+' · '+(index===first?tr('Strum all highlighted strings'):tr('Hold the chord, mute briefly and strum again.'));
+      where=tr('Strum ')+(shown-first+1)+tr(' of ')+(last-first+1)+' · '+(shown===first?tr('Strum all highlighted strings'):tr('Hold the chord, mute briefly and strum again.'));
     }
     let upcoming=roundIndex+1<rounds.length?tr('Next round coming up'):tr('Last note');
     if(next){
-      upcoming=tr('Up next ')+(index<last?tr('again '):'')+labelFor(next);
+      upcoming=tr('Up next ')+(shown<last?tr('again '):'')+labelFor(next);
       if(next.notes.length===1 && !lesson.recall){
         const pos=next.positions[0];
         upcoming=tr('Up next ')+stringName(pos.string)+(pos.fret?tr(' · Fret ')+pos.fret+' ('+labelFor(next)+')':'');
       }
     }
-    if(next && index+1===lesson.steps.length)upcoming=upcoming.replace(tr('Up next '),tr('Next round · '));
+    if(next && shown+1===lesson.steps.length)upcoming=upcoming.replace(tr('Up next '),tr('Next round · '));
 
     if(findString)where=stringName(p.string)+tr(' · No. ')+(6-p.string);
     if(hiddenNote){
       where=lesson.id==='ear1'?tr('Which open string?'):tr('String 1 · Which fret?');
       upcoming='';
     }
-    if(lesson.id.startsWith('gym'))where+=' · '+(!isLegato(lesson,index)?tr('Pick'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
-    if(hold!==t.positions)where+=' · '+lesson.steps[0]+tr(' hold');
+    if(lesson.id.startsWith('gym'))where+=' · '+(!isLegato(lesson,shown)?tr('Pick'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
+    if(grip)where+=' · '+grip+tr(' hold');
     return {where:revealed?location:where,upcoming};
   });
   function strike(correct:boolean){
@@ -302,7 +327,7 @@
     strikeText=tr('Strum ')+(index+1)+(correct?tr(' ✓ Correct'):tr(' ✕ Wrong'));
     if(prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
       badge.getAnimations().forEach(animation=>animation.cancel());
-      if(prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches)badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
+      badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
     }
   }
   function miss(msg:string){
@@ -310,7 +335,7 @@
     errors++;streak=0;log('miss');feedback=msg;
   }
   function hit(manual=false){
-    if(!active)return;
+    if(!active||playingPitch)return;
     strike(true);streak++;log('hit');
     byHand ||= manual;
     index++;
@@ -333,7 +358,7 @@
     read();
     const before=progress[lesson.id];
     const mask=award(lesson,progress,errors,hints,!byHand);
-    progress[lesson.id]=mask;
+    progress[lesson.id]=mask;earProgress={...progress};
     storeRecord(prefix+lesson.id,String(mask));
     reward='★'.repeat(stars(mask))+'☆'.repeat(3-stars(mask))+'  +'+(stars(mask)-stars(before))*50+' XP';
     const cleanRun=errors===0&&hints===0;
@@ -342,7 +367,7 @@
     following=examLevel?examItems[examStep+1]:hub?undefined:courseMap.following(lesson,progress);
     if(examLevel){
       examClean=examClean&&cleanRun;
-      if(examStep===2&&examClean)save('badge.'+examLevel,true);
+      if(examStep===examItems.length-1&&examClean)save('badge.'+examLevel,true);
     }
     summary=(quiz.length?firstTry+tr(' of ')+(quiz.length*rounds.length)+tr(' correct on the first try. '):tr('Well done! '))+(rounds.length>1?rounds.length+tr(' rounds · '):'')+errors+tr(' Mistakes · ')+hints+tr(' hints.')+
       (!(mask&clean)?tr(' Earn another star by finishing without errors or hints.'):'')+
@@ -378,7 +403,7 @@
   }
 
   onMount(()=>{
-    pauseGame.set(()=>{if(active){stopTracking();cancelPlayback();overview();}});
+    pauseGame.set(()=>{if(active)overview();});
     const afterTuning=tuningOffer.subscribe(open=>{
       if(!open&&active&&waitingForPitch&&!heard)void replay(false,true);
     });
@@ -403,12 +428,32 @@
   <section id="game" hidden={phase==='map'}>
     <button id="back" onclick={map}>{hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
     <article>
-      {#if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / 3 · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
+      {#if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
       <small id="path">{path}</small><h1 id="title">{lesson.title}</h1>
-      <p id="tip" class={{earTip:ear}}>
-        {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
-        {lesson.tip}
-      </p>
+      {#if phase!=='result'}
+        <p id="tip" class={{earTip:ear}}>
+          {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
+          {lesson.tip}
+        </p>
+        {#if !hub}
+          <div class="lessonTools">
+            {#key lesson.id}
+              <details class="coach">
+                <summary>{place.unit.title} · {ui('Practice tips','Übetipps')}</summary>
+                <p><strong>{ui('Goal','Ziel')}</strong> · {place.unit.objectives[lesson.id]}</p>
+                <p>{place.unit.why}</p>
+                <p>{place.unit.check}</p>
+                {#if part}<p>{ui('Follow the pulse in the tab. Scoring checks the notes at your own pace.','Folge dem Puls der Tabulatur. Die Bewertung prüft die Töne in deinem Tempo.')}</p>{/if}
+              </details>
+            {/key}
+            {#if active&&!ear&&!lesson.recall&&!examLevel}
+              <button id="demoLesson" aria-pressed={playingPitch} onclick={demonstrate}>
+                {playingPitch?ui('■ Stop example','■ Beispiel stoppen'):ui('▶ Hear this round','▶ Runde anhören')}
+              </button>
+            {/if}
+          </div>
+        {/if}
+      {/if}
       <div id="scalePattern" bind:this={patternHost} hidden={phase!=='overview'&&!(active&&usePattern)}></div>
       <div id="overview" hidden={phase!=='overview'}>
         {#if lesson.id==='major4'&&!index}
@@ -431,8 +476,14 @@
         <button id="reviewPattern" hidden={!patternSteps.length} onclick={overview}>{tr('Pause highlighting')}</button>
         <progress id="bar" max={Math.max(1,rounds.length*lesson.steps.length)} value={roundIndex*lesson.steps.length+index}></progress>
         <div class="strikeLine">
-          <p id="counter">{#if streak>1}🔥 {streak} · {/if}{rounds.length>1?tr('Round ')+(roundIndex+1)+' / '+rounds.length+' · ':''}{Math.min(index+1,lesson.steps.length)} / {lesson.steps.length} · {errors}{tr(' Mistakes')}</p>
-          <strong id="strike" bind:this={badge} role="status" class={strikeKind}>{strikeText}</strong>
+          <p id="counter">
+            {#if previewIndex!==undefined}
+              {ui('Example','Beispiel')} · {shown+1} / {lesson.steps.length}
+            {:else}
+              {#if streak>1}🔥 {streak}{' · '}{/if}{rounds.length>1?tr('Round ')+(roundIndex+1)+' / '+rounds.length+' · ':''}{Math.min(index+1,lesson.steps.length)} / {lesson.steps.length} · {errors}{tr(' Mistakes')}
+            {/if}
+          </p>
+          <strong id="strike" bind:this={badge} role="status" class={strikeKind}>{previewIndex===undefined?strikeText:''}</strong>
         </div>
         {#if question}
           <section id="quiz">
@@ -454,16 +505,16 @@
         <div id="performance" hidden={!!question&&!recognized}>
           {#if active&&(!question||recognized)}
             {#if part&&!notationFailed}
-              <LessonScore {part} {index} failed={()=>notationFailed=true}/>
+              <LessonScore {part} index={shown} failed={()=>notationFailed=true}/>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>
                 {#each lesson.steps as item,i}
-                  {#if lesson.steps.length<=20||(i>=index-3&&i<=index+7)}
+                  {#if lesson.steps.length<=20||(i>=shown-3&&i<=shown+7)}
                     {let note=$derived(target(item))}
                     {let pos=$derived(note.positions[0])}
                     {let label=$derived(labelFor(note).replace(tr('C major · '),''))}
-                    <span class={{current:i===index,done:i<index}} aria-current={i===index?'step':undefined}>
-                      {i<index?'✓ ':''}{rootSteps.has(item)?'▣ ':''}
+                    <span class={{current:i===shown,done:i<shown}} aria-current={i===shown?'step':undefined}>
+                      {i<shown?'✓ ':''}{rootSteps.has(item)?'▣ ':''}
                       {#if note.notes.length===1}
                         <b>{stringName(pos.string)}</b>{pos.fret?tr(' · Fret ')+pos.fret+' ('+label+')':''}
                       {:else}{label}{/if}
@@ -475,7 +526,7 @@
             <div class="panel">
               <div>
                 <small id="prompt" aria-live="polite" class={{repeatCue:repeated}}>
-                  {earPaused?tr('Try it out'):repeated
+                  {playingPitch?tr('Listening…'):earPaused?tr('Try it out'):repeated
                     ? (touch?(single?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
                     : (touch?tr('Choose now'):tr('Play now'))}
                 </small>
@@ -521,8 +572,13 @@
       {/if}
       <div id="result" hidden={phase!=='result'} role="status">
         {#if phase==='result'}
+          {#if !hub&&!examLevel}
+            <p class="milestone">{place.unit.title} · {moduleComplete?ui('Module complete','Modul geschafft'):
+              place.unit.lessons.filter(l=>earProgress[l.id]).length+' / '+place.unit.lessons.length}</p>
+            <p>{place.unit.check}</p>
+          {/if}
           <Result title={reward} hits={rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
-          {#if examLevel&&examStep===2}<p>{examClean?ui('🏅 Level badge earned!','🏅 Levelabzeichen verdient!'):ui('Repeat the level check for the badge.','Wiederhole die Levelprüfung für das Abzeichen.')}</p>{/if}
+          {#if examLevel&&examStep===examItems.length-1}<p>{examClean?ui('🏅 Level badge earned!','🏅 Levelabzeichen verdient!'):ui('Repeat the level check for the badge.','Wiederhole die Levelprüfung für das Abzeichen.')}</p>{/if}
         {/if}<p id="summary">{summary}</p>
         <p id="destination">{following?tr('Up next · ')+following.title:hub?tr('Ear training'):tr('Back to practice plan')}</p>
         <div class="finishButtons">

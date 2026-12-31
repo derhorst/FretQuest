@@ -1,9 +1,10 @@
 <script lang="ts">
+  import {tick} from 'svelte';
   import {ui,read} from '../src/profile.ts';
   import Midnight from './Midnight.svelte';
   import {tr} from '../src/i18n.ts';
   import {course, recommended, stars, type Lesson, type Progress} from '../src/course.ts';
-  import {grades, ordered, findLessons, nextLesson} from '../src/lesson-map.ts';
+  import {grades, ordered, findLessons, nextLesson, lessonLocation} from '../src/lesson-map.ts';
   import {roundCount} from '../src/lesson-rounds.ts';
 
   let {start,exam}: {start:(lesson:Lesson)=>void;exam:(grade:number)=>void} = $props();
@@ -11,6 +12,21 @@
   let query = $state('');
   let cards=$state(false);
   let expanded=$state<number>();
+  let selected=$state<Record<number,number>>({});
+  const moduleLabel=ui('Module','Modul');
+  function selectModule(level:number,number:number){
+    selected[level]=number;
+    expanded=level;
+  }
+  async function showLevel(level:number,number?:number){
+    if(number)selectModule(level,number);
+    else expanded=level;
+    // Collapsing the previous level can move the selected one above the viewport.
+    await tick();
+    const header=document.getElementById('level-'+level);
+    header?.querySelector<HTMLButtonElement>(number?'.modulePicker [aria-pressed=true]':'.worldToggle')?.focus({preventScroll:true});
+    header?.scrollIntoView({block:'start'});
+  }
   let topics = $state(false);
   let unfinished = $state(false);
   const lengthKey = 'guitar-detect.lessonLength.v1';
@@ -29,7 +45,12 @@
 
   // The exercise controller owns the active round. The map receives a snapshot on return.
   let badges=$state.raw<boolean[]>([]);
-  export function refresh(records:Progress){
+  export function refresh(records:Progress,returning?:Lesson){
+    if(returning&&!topics&&!cards){
+      const {level,number,unit}=lessonLocation(returning);
+      const nextUnit=grades[level-1].units.findIndex(u=>u.lessons.some(l=>!records[l.id]));
+      selectModule(level,unit.lessons.every(l=>records[l.id])&&nextUnit>=0?nextUnit+1:number);
+    }
     progress={...records};
     badges=grades.map((_,i)=>read('badge.'+(i+1),false));
   }
@@ -38,10 +59,13 @@
     return nextLesson(lesson,topics,query,unfinished,records);
   }
   export function lengthText(lesson:Lesson,count=roundCount(lesson,length)){
-    return (count>1?count+' × ':'')+lesson.steps.length+tr(' notes');
+    const size=lesson.steps.length;
+    return (count>1?count+' × ':'')+(lesson.id.startsWith('ear')&&!lesson.recall?
+      ui('3 questions','3 Fragen'):size+ui(' steps',' Schritte'));
   }
-  const byTopic=[...new Set(course.map(l=>l.path))].map((title,i)=>({
-    title,level:tr('Topic'),tone:grades[i%grades.length].tone,goal:'',lessons:course.filter(l=>l.path===title)
+  const byTopic=[...new Set(ordered.map(l=>l.path))].map((title,i)=>({
+    title,level:tr('Topic'),tone:grades[i%grades.length].tone,goal:'',lessons:ordered.filter(l=>l.path===title),
+    units:[],exam:[]
   }));
   const ranks=[tr('Newcomer'),tr('String starter'),tr('Explorer'),tr('Guitarist'),tr('Stage ready')];
   let groups=$derived((topics?byTopic:grades).map((group,i)=>({
@@ -49,11 +73,13 @@
     done:group.lessons.filter(l=>progress[l.id]).length,
     visible:findLessons(group.lessons,query).filter(l=>!unfinished||!progress[l.id])
   })).filter(group=>group.visible.length));
+  // Filters show all matching modules, even when another module was selected.
+  let browsing=$derived(!topics&&!cards&&!query.trim()&&!unfinished);
   let matches=$derived(groups.reduce((sum,g)=>sum+g.visible.length,0));
   let done=$derived(course.filter(l=>progress[l.id]).length);
   let total=$derived(course.reduce((sum,l)=>sum+stars(progress[l.id]),0));
   let first=$derived(ordered.find(l=>!progress[l.id]));
-  let next=$derived((topics?course.find(l=>recommended(l,progress)&&!progress[l.id]):first)
+  let next=$derived((topics?ordered.find(l=>recommended(l,progress)&&!progress[l.id]):first)
     ??course.find(l=>progress[l.id]!==7)??course[0]);
 </script>
 
@@ -61,7 +87,8 @@
   <Midnight />
   <small id="rank">{ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]} · {total*50} XP</small>
   <h1>{tr('Your practice plan')}</h1>
-  <p id="stats">{done} / {course.length}{tr(' lessons · ★ ')}{total} / {course.length*3}</p>
+  <div class="courseMeta">{grades.length} {ui('levels','Stufen')} · {grades.reduce((n,g)=>n+g.units.length,0)} {ui('modules','Module')} · {course.length} {tr('lessons')}</div>
+  <p id="stats">{done} / {course.length} {tr('complete')} · ★ {total} / {course.length*3}</p>
   <progress id="progress" max={course.length} value={done}></progress>
   <div class="lessonOptions">
     <button id="resume" class="primary" onclick={()=>start(next)}>
@@ -85,7 +112,7 @@
 </div>
 <div class="filters">
   <div class="views">
-    <button aria-pressed={!topics&&!cards} onclick={()=>{topics=false;cards=false;expanded=undefined}}>{ui('Map','Karte')}</button>
+    <button aria-pressed={!topics&&!cards} onclick={()=>{topics=false;cards=false;expanded=undefined;selected={}}}>{ui('Map','Karte')}</button>
     <button id="grades" aria-pressed={!topics&&cards} onclick={()=>{topics=false;cards=true}}>{tr('By level')}</button>
     <button id="topics" aria-pressed={topics} onclick={()=>topics=true}>{tr('By topic')}</button>
   </div>
@@ -100,33 +127,102 @@
 </details>
 <div id="paths">
   {#each groups as group (group.title)}
-    {let open=$derived(cards||topics||!!query||group.number===(expanded??(groups.find(g=>g.visible.includes(next))??groups[0]).number))}
-    <section class={["lane",{world:!topics&&!cards}]} style:--tone={group.tone}>
+    {let open=$derived(!browsing||group.number===(expanded??(groups.find(g=>g.visible.includes(next))??groups[0]).number))}
+    {let current=$derived(selected[group.number]??(group.units.findIndex(u=>u.lessons.some(l=>!progress[l.id]))+1||1))}
+    <section id={'level-'+group.number} class={["lane",{world:!topics&&!cards}]} style:--tone={group.tone}>
       <h2>
-        {#if !topics&&!cards}<button class="worldToggle" aria-expanded={open} onclick={()=>expanded=open?0:group.number}>{open?'−':'+'}</button>{/if}
+        {#if browsing}<button class="worldToggle" aria-label={group.title} aria-expanded={open} onclick={()=>{if(open)expanded=0;else void showLevel(group.number)}}>{open?'−':'+'}</button>{/if}
         <strong>{topics?'#':group.number}</strong>
         <span><small>{group.level}{topics?'':tr(' · Level ')+group.number}</small>{group.title}</span>
         {#if !topics&&badges[group.number-1]}<span title={ui('Level badge','Levelabzeichen')}>🏅</span>{/if}
         <span class="count">{group.done} / {group.lessons.length}</span>
       </h2>
-      {#if open}
       {#if group.goal}<p>{group.goal}</p>{/if}
-      <div class="list">
-        {#each group.visible as lesson (lesson.id)}
-          {let n = $derived(stars(progress[lesson.id]))}
-          <button class={{recommended:lesson===next,completed:n>0}} onclick={()=>start(lesson)}>
-            {group.lessons.indexOf(lesson)+1} · {lesson.title}
-            {#if lesson.id.startsWith('ear')}<span class="earIntro">{lesson.tip}</span>{/if}
-            <span>{topics?'':lesson.path+' · '}{lengthText(lesson)}</span>
-            <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Repeat'):
-              (topics?recommended(lesson,progress):lesson===first)?tr('Recommended →'):tr('Start →')}</span>
-          </button>
+      {#if open}
+      {#if browsing}
+        <div class="modulePicker" role="group" aria-label={ui('Choose a module','Modul wählen')}>
+          {#each group.units as unit,i}
+            {let count=$derived(unit.lessons.filter(l=>progress[l.id]).length)}
+            <button aria-pressed={current===i+1} onclick={()=>selectModule(group.number,i+1)}>
+              <span>{moduleLabel} {i+1} <b>{count===unit.lessons.length?'✓':count+' / '+unit.lessons.length}</b></span>
+              {unit.title}
+            </button>
+          {/each}
+        </div>
+      {/if}
+      {#if topics}
+        {@render lessonList(group.visible,group.lessons)}
+      {:else}
+        {#each group.units as unit,i}
+          {let visible=$derived(unit.lessons.filter(l=>group.visible.includes(l)))}
+          {#if visible.length&&(!browsing||current===i+1)}
+            <div class="moduleIntro">
+              <h3>{moduleLabel} {i+1} · {unit.title}</h3>
+              <p>{unit.why}</p>
+            </div>
+            {@render lessonList(visible,group.lessons)}
+            {#if browsing}
+              <aside class="selfCheck">
+                <strong>{ui('Check yourself','Selbsttest')}</strong> {unit.check}
+                {#if current<group.units.length}
+                  <button onclick={()=>showLevel(group.number,current+1)}>
+                    {ui('Next module','Nächstes Modul')} · {group.units[current].title} →
+                  </button>
+                {/if}
+              </aside>
+            {/if}
+          {/if}
         {/each}
-      </div>
+      {/if}
       {#if !topics&&!query}
-        <button class="checkpoint" onclick={()=>exam(group.number)}>⚑ {ui('Level check · 3 challenges','Levelprüfung · 3 Aufgaben')} →</button>
+        <div class="exam">
+          <div>
+            <strong>{ui('Level check','Levelprüfung')} {group.number}</strong>
+            <p>{group.exam.map(l=>l.title).join(' · ')}</p>
+          </div>
+          <button class="checkpoint" onclick={()=>exam(group.number)}>⚑ {ui('Start check','Prüfung starten')} →</button>
+        </div>
       {/if}
       {/if}
     </section>
   {/each}
 </div>
+
+{#snippet lessonList(lessons:Lesson[],all:Lesson[])}
+  <div class="list">
+    {#each lessons as lesson (lesson.id)}
+      {let n=$derived(stars(progress[lesson.id]))}
+      <button class={{recommended:lesson===next,completed:n>0}} onclick={()=>start(lesson)}>
+        <strong>{all.indexOf(lesson)+1} · {lesson.title}</strong>
+        <span class="lessonBrief">{lessonLocation(lesson).unit.objectives[lesson.id]}</span>
+        <span>{topics?tr('Level ')+lessonLocation(lesson).level:lesson.path} · {lengthText(lesson)}</span>
+        <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Repeat'):
+          (topics?recommended(lesson,progress):lesson===first)?tr('Recommended →'):tr('Start →')}</span>
+      </button>
+    {/each}
+  </div>
+{/snippet}
+
+<style>
+  .world{scroll-margin-top:78px}
+  .world h2{position:relative}
+  .worldToggle::after{content:'';position:absolute;inset:0;cursor:pointer}
+  .selfCheck button{display:block;margin:12px 0 0;text-align:left;color:var(--good)}
+  .courseMeta{font-size:14px;color:#dacbff;margin-bottom:8px}
+  .modulePicker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}
+  .modulePicker button{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:14px;text-align:left;overflow-wrap:anywhere}
+  .modulePicker span{display:flex;justify-content:space-between;font-size:12px;width:100%;color:var(--muted)}
+  .modulePicker b{color:var(--good)}
+  .modulePicker button[aria-pressed=true]{border-color:var(--accent);background:#352954}
+  .moduleIntro{margin:22px 0 12px}
+  h3{margin:0 0 6px;font-size:18px}
+  .moduleIntro p,.selfCheck,.exam p{font-size:14px;line-height:1.55;color:var(--muted);max-width:76ch}
+  .list .lessonBrief{font-weight:400;line-height:1.45;margin:2px 0 6px;color:#d9d7e9}
+  .list button{min-width:0;overflow-wrap:anywhere}
+  .selfCheck{background:#121521;border-radius:12px;padding:12px 16px;margin:14px auto}
+  .selfCheck strong{color:var(--good);margin-right:5px}
+  .exam{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+  .exam p{margin:5px 0 0}
+  .exam button{margin:0}
+  @media(max-width:760px){.modulePicker{grid-template-columns:repeat(2,minmax(0,1fr))}.modulePicker button{padding:10px;font-size:13px}}
+</style>

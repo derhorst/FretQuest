@@ -2,6 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readLanguage,tr} from '../player/src/i18n.ts';
 import {scales,scaleId} from '../player/src/scales.ts';
+import {grades} from '../player/src/lesson-map.ts';
+import {variations} from '../player/src/course-studies.ts';
 import {course} from '../player/src/course.ts';
 
 test('language defaults to English unless German is explicitly saved',()=>{
@@ -21,4 +23,10 @@ test('every scale and lesson has a German translation without changing record ke
   for(const lesson of course){
     assert.notEqual(tr(lesson.tip,'de'),lesson.tip,lesson.id);
   }
+});
+test('module instructions and alternate passes have German translations',()=>{
+  for(const g of grades){
+    for(const text of [g.goal,...g.units.flatMap(u=>[u.why,u.check,...Object.values(u.objectives)])])assert.notEqual(tr(text,'de'),text);
+  }
+  for(const {tip} of Object.values(variations).flat())assert.notEqual(tr(tip,'de'),tip);
 });

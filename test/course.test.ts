@@ -91,13 +91,34 @@ test('motifs repeat the selected pitches before resolving to G',()=>{
   assert.deepEqual(phraseSteps(motif),[...motif,...motif,octave[0]]);
 });
 
-import {grades,ordered,findLessons,nextLesson} from '../player/src/lesson-map.ts';
+import {grades,ordered,findLessons,nextLesson,lessonLocation} from '../player/src/lesson-map.ts';
 test('all lessons appear exactly once in the seven grades and retain their topic identity',()=>{
   assert.equal(grades.length,7);
   assert.equal(ordered.length,course.length);
   assert.deepEqual(new Set(ordered),new Set(course));
   assert.deepEqual(findLessons(ordered,'jazz keys').map(l=>l.id),['jazz3']);
   assert.ok(findLessons(ordered,'caged').some(l=>l.id==='caged3'));
+});
+test('modules teach prerequisites first and each level assesses three of its own lessons',()=>{
+  const seen=new Set<string>();
+  for(const [level,g] of grades.entries()){
+    assert.equal(g.units.length,4);
+    assert.equal(new Set(g.exam).size,3);
+    for(const l of g.exam)assert.ok(g.lessons.includes(l),l.id);
+    for(const [number,unit] of g.units.entries()){
+      assert.equal(unit.lessons.length,4);
+      assert.ok(unit.title&&unit.why&&unit.check);
+      for(const [position,l] of unit.lessons.entries()){
+        assert.ok(unit.objectives[l.id],l.id);
+        assert.deepEqual(lessonLocation({...l}),{level:level+1,number:number+1,position:position+1,unit});
+        for(const req of l.requires)assert.ok(seen.has(req),l.id+' requires '+req);
+        assert.ok(!seen.has(l.id));
+        seen.add(l.id);
+      }
+    }
+  }
+  assert.equal(seen.size,112);
+  assert.deepEqual(findLessons(ordered,'Find your strings'),grades[0].units[0].lessons);
 });
 test('new grips have the expected pitch classes',()=>{
   for(const [name,pcs] of Object.entries({Fsmall:[5,9,0],G5:[7,2],A5:[9,4],C7:[0,4,10],Dm7:[2,5,9,0],Am7:[9,0,4,7],Gmaj7:[7,11,2,6]})){
@@ -188,22 +209,33 @@ test('length presets keep complete phrases and lengthen short practice sessions'
     assert.equal(roundCount(l,'short'),1);
     assert.equal(roundCount(l,'intensive'),2*count);
     if(!l.id.startsWith('ear')){
-      assert.ok(count*l.steps.length>=18);
-      assert.ok((count-1)*l.steps.length<18);
-    }
+      assert.equal(count,Math.max(2,Math.ceil(36/l.steps.length)));
+      assert.ok(count*l.steps.length>=36);
+    }else assert.equal(count,l.recall?3:4);
+    const original=l.steps.slice();
     const rounds=lessonRounds(l,'standard');
     assert.equal(rounds.length,count);
+    if(!l.id.startsWith('ear'))assert.deepEqual(rounds[0].lesson.steps,original);
+    assert.deepEqual(l.steps,original);
     for(const {lesson,quiz} of rounds){
       assert.equal(lesson.steps.length,l.steps.length);
       if(quiz.length){
         assert.deepEqual(lesson.steps,quiz.flatMap(q=>q.steps));
         assert.equal(quiz[0].start,0);
-        assert.equal(quiz.length*count,9);
-      }else if(!l.id.startsWith('ear'))assert.deepEqual(lesson.steps,l.steps);
+        assert.equal(quiz.length*count,12);
+      }else for(const step of lesson.steps)assert.ok(courseTarget(step,board).notes.length,l.id+' '+step);
     }
   }
 });
 
+test('new passes change the instructions together with the exercise',()=>{
+  const passes=(id:string)=>lessonRounds(course.find(l=>l.id===id)!,'standard').map(r=>r.lesson);
+  const strings=passes('start1');
+  assert.deepEqual(strings[1].steps,strings[0].steps.slice().reverse());
+  assert.notEqual(strings[1].tip,strings[0].tip);
+  assert.deepEqual(strings[3],strings[0]);
+  assert.deepEqual(passes('chord1')[2].steps,['52','42','Em']);
+});
 import {listeningHints} from '../player/src/listening.ts';
 test('listening hints always leave multiple possible strings or frets',()=>{
   for(const id of ['ear1','ear2']){
@@ -259,4 +291,23 @@ test('ear training answers describe the playable pitches',()=>{
   }
   assert.equal(explainSound([[60],[64],[67]],String),'60 → 64 → 67 · Semitones between notes +4 / +3');
   assert.equal(explainSound([[52,55],[48,52]],String),'Bass notes · 52 → 48');
+});
+
+test('the half-step study isolates both semitones before the full G major octave',()=>{
+  const pitch=(step:string)=>courseTarget(step,board).notes[0];
+  const study=course.find(l=>l.id==='major1')!.steps.map(pitch);
+  const octaveStudy=course.find(l=>l.id==='scale4')!.steps.map(pitch);
+  assert.deepEqual(study.slice(0,9),[43,47,48,47,48,54,55,54,55]);
+  assert.deepEqual(study.slice(9),octaveStudy);
+});
+
+test('linked scale positions stay in G major and change strings on the same pitch',()=>{
+  for(const id of ['link1','link2','link3','link4']){
+    const notes=course.find(l=>l.id===id)!.steps.map(step=>courseTarget(step,board).notes[0]);
+    assert.deepEqual(new Set(notes.map(n=>n%12)),new Set([7,9,11,0,2,4,6]));
+    assert.equal(notes[0]%12,7);
+    assert.equal(notes.at(-1)!%12,7);
+    if(id==='link2')assert.equal(notes[0],notes[1]);
+    if(id==='link3')assert.deepEqual(notes.slice(0,8),notes.slice(8));
+  }
 });

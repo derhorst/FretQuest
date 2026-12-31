@@ -14,18 +14,28 @@ under **Settings → Profile & language**. Changing the language reloads the pag
    active input. Select it to turn the microphone off or on. Use headphones so
    the microphone picks up your guitar without the backing track. You can tune
    before you begin.
-2. Select a lesson by level or topic. Every lesson is available from the start.
-   The course covers open chords, rhythm, fingerpicking, CAGED shapes, scales,
-   ear training, blues and jazz harmony.
+2. Choose any of the 112 lessons. The map groups them into seven levels, each
+   with four modules of four lessons. Each module explains the skill and gives
+   you a way to check it by ear or by feel. Use **By topic** to focus on one
+   skill, such as fingerpicking, CAGED shapes or ear training.
 3. Choose a short, standard or intensive exercise. Earn a star for finishing, another for
    playing without mistakes or hints, and a third for playing the entire exercise with
    the microphone. Each new star adds 50 XP.
 4. Repeat the lesson or advance to the next one. Where the strum shortcut is available,
    mute the strings until the prompt appears, then strum firmly to continue.
 
-Use **Map** to expand a level or **By topic** to explore the course in a different
-order. A level check samples the first, middle and last lesson of a level. Complete
-all three without mistakes or hints to earn the badge.
+**Short** plays one full pass. **Standard** gives you at least two passes and
+36 playing steps, or three recall rounds or twelve questions in ear training.
+**Intensive** doubles the standard length. Some lessons change direction, picking
+order or starting chord between passes.
+
+Open **Practice tips** during a lesson to review the module goal. **Hear this
+round** previews a playing exercise and returns to your current step. Scoring
+waits for you to play each target, so you can practice the tab at your own pace.
+The preview stays off during recall exercises and level checks.
+
+Each level check lists three selected lessons. Finish one pass of each without
+mistakes or hints to earn the badge.
 
 **Home** links to your latest exercise and suggests drills based on past mistakes.
 Continuing opens the exercise from the beginning. Each daily challenge earns 10 XP
@@ -454,7 +464,7 @@ This is useful for checking the complete AudioWorklet path without an instrument
 | `src/` | Detection, audio input, fretboard, pitch matching and practice engines |
 | `player/ui/` | Svelte screens, navigation, dialogs, tuner and practice controls |
 | `player/src/profile.ts` and `daily-goals.ts` | Preferences, activity history, recommendations and daily rewards |
-| `player/src/course.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
+| `player/src/course.ts`, `course-studies.ts` and `lesson-map.ts` | Lesson content, search, prerequisites and ordering |
 | `player/src/score.ts` | alphaTab tracks, targets, chord labels and repeats |
 | `player/src/main.ts`, `clock.ts` and `calibration.ts` | Playback, scoring, time mapping and calibration |
 | `player/src/scales.ts`, `scale-grid.ts` and `scale-panel.ts` | Scale patterns, selection and personal bests |

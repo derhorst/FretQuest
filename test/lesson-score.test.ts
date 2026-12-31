@@ -36,3 +36,18 @@ test('First play-along pairs a bass note and chord in each measure',()=>{
     assert.deepEqual(bar.voices[0].beats.map(b=>b.duration),[2,2]);
   }
 });
+test('guided rhythm studies have the prescribed meter and attack lengths',()=>{
+  for(const [id,bars,beats,duration] of [['time2',8,4,2],['time3',4,3,4],['study4',8,4,4]] as const){
+    const part=lessonScore(course.find(l=>l.id===id)!,board)!;
+    const score=at.importer.ScoreLoader.loadAlphaTex(part.tex,new at.Settings());
+    assert.equal(part.duration,duration);
+    assert.equal(score.masterBars.length,bars);
+    for(const bar of score.masterBars){
+      assert.equal(bar.timeSignatureNumerator,beats);
+      assert.equal(bar.timeSignatureDenominator,4);
+    }
+    for(const bar of score.tracks[0].staves[0].bars){
+      assert.deepEqual(bar.voices[0].beats.map(b=>b.duration),Array(beats*duration/4).fill(duration));
+    }
+  }
+});

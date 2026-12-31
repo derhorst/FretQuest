@@ -163,3 +163,14 @@ nav strong{display:none}
  #game #tip{font-size:14px}
  #game .panel{margin-top:6px}
 }
+
+.lessonTools{display:flex;align-items:flex-start;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-bottom:8px}
+.lessonTools .coach{margin:0;padding:0;border:0;flex:1 1 200px;min-width:0}
+.coach summary,.coach p,#demoLesson{font-size:14px;line-height:1.45}
+.coach summary{color:var(--accent)}
+#demoLesson{padding:7px 12px}
+#demoLesson[aria-pressed=true]{color:var(--good);border-color:currentColor}
+.milestone{font-size:18px;font-weight:bold;color:var(--good)}
+@media(min-width:1000px){
+  .lane:not(.world) .list:has(button:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+}

@@ -89,7 +89,6 @@
 <a href="scales.html#patterns"><svg viewBox="0 0 160 90" aria-hidden="true"><path d="M8 15H152M8 35H152M8 55H152M8 75H152M40 15V75M80 15V75M120 15V75" stroke="currentColor" opacity=".6"/>{#each [[20,75],[60,75],[60,55],[100,35],[140,15]] as p}<circle cx={p[0]} cy={p[1]} r="7" fill="currentColor"/>{/each}</svg>
 <h2>{tr('Scale patterns')} →</h2><p>{ui('Connect positions across the neck.','Verbinde die Lagen auf dem Griffbrett.')}</p></a>
 </nav>
-<footer><a href="songs.html" style="color:var(--good);margin-right:24px">{tr("My songs →")}</a><a style="color:var(--gold);display:inline-block;margin-bottom:12px" href="practice.html?scales#records">{tr("View personal bests →")}</a><br>{tr("No guitar? Find the test signal under Settings → Debug.")}</footer>
 </main>
 
 <style>
@@ -104,7 +103,7 @@
   .play,.path{display:inline-block;font-weight:700}
   .play{margin:26px 18px 0 0;padding:13px 22px;background:var(--good);color:#08241f;border-radius:12px}
   .play:hover{filter:brightness(1.12)}
-  .path:hover,footer a:hover{text-decoration:underline}
+  .path:hover{text-decoration:underline}
   h2{margin:27px 0 14px;font-size:22px;letter-spacing:-.035em}
   .goals,nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
   nav{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -126,9 +125,8 @@
   nav a:last-child{--tone:#81baff}
   nav svg{width:37%;height:90px;float:right;margin-left:12px;color:var(--tone)}
   nav h2{margin:0 0 7px;font-size:20px}
-  nav p,footer{font-size:14px;color:var(--muted)}
+  nav p{font-size:14px;color:var(--muted)}
   .goals a:hover,nav a:hover{border-color:var(--accent);filter:brightness(1.13)}
-  footer{margin:28px 0;line-height:1.8}
   @media(max-width:1000px){
     nav svg{width:30%}
   }
