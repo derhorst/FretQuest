@@ -6,7 +6,7 @@ import {starterFromQuery,starterKey,starterLink,partNames} from '../library/star
 import {starterScore} from '../library/starter-score.ts';
 import {activeStarter,barHistory,coachedBar} from './practice-state.ts';
 import {read as loadProgress,save as saveProgress} from '../progress/profile.ts';
-import {compactNotation,followStaff} from "./practice-notation.ts";
+import {chordLabels,compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
 import {videoFormOpen,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
   autoLabel,testSignal,scoreDetails,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
@@ -67,7 +67,7 @@ const scalePage = new URLSearchParams(location.search).has('scales');
 const narrowTab=matchMedia('(max-width:350px)');
 const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: notationAsset('font/'), enableLazyLoading: false },
-  display: { staveProfile: alphaTab.StaveProfile.Tab },
+  display: { staveProfile: alphaTab.StaveProfile.Tab, ...chordLabels(alphaTab) },
   notation: {
     rhythmMode: alphaTab.TabRhythmMode.ShowWithBars,
     elements:new Map([[alphaTab.NotationElement.ScoreTitle,false],[alphaTab.NotationElement.ScoreArtist,false]])

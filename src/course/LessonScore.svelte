@@ -1,7 +1,7 @@
 <script lang="ts">
   import type {AlphaTabApi,model} from '@coderline/alphatab';
   import {notationAsset} from '../notation/assets.ts';
-  import {compactNotation} from '../playback/practice-notation.ts';
+  import {compactNotation,tabCursorBounds} from '../playback/practice-notation.ts';
   import {tr} from '../i18n/i18n.ts';
 
   let {part,index,follow,failed}:{part:{tex:string;labels:string[];free:boolean};index:number;follow:boolean;failed:()=>void}=$props();
@@ -14,12 +14,7 @@
   function marker(i:number){
     const bounds=beats[i] && api?.boundsLookup?.findBeat(beats[i]);
     if(!bounds)return;
-    const bar=bounds.barBounds.masterBarBounds.visualBounds;
-    const staff=bounds.barBounds.visualBounds;
-    const {x,w}=bounds.visualBounds;
-    // Include the chord name, leaving the round heading above it readable.
-    const y=Math.max(bar.y,staff.y-14);
-    return {x:x+w/2-Math.max(w,14)/2,y,w:Math.max(w,14),h:bar.y+bar.h-y};
+    return tabCursorBounds(bounds);
   }
   function highlight(i:number){
     const current=marker(i);
@@ -112,6 +107,6 @@
 <style>
   .lessonScore{position:relative;background:white;color:var(--black);border-radius:5px;min-height:110px;
     overflow-x:auto;overflow-anchor:none}
-  .cue{position:absolute;background:#ba82183b;outline:2px solid #8c570f;border-radius:4px;pointer-events:none}
+  .cue{position:absolute;background:#ba82183b;outline:2px solid #8c570f;border-radius:4px;pointer-events:none;mix-blend-mode:multiply}
   .cue.upcoming{background:#206ca610;outline:1px dashed #206ca6}
 </style>

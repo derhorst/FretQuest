@@ -244,6 +244,7 @@ main {
 }
 #cursor {
   position: absolute;
+  mix-blend-mode: multiply;
   border-radius: 4px;
   background: rgba(170, 104, 22, 0.22);
   outline: 2px solid rgba(170, 104, 22, 0.75);

@@ -3,7 +3,7 @@ import type {TempoResult} from 'fretted';
 import type {ScoreTarget} from './score.ts';
 import {tr} from '../i18n/i18n.ts';
 import {$} from '../shared/dom.ts';
-import {followStaff} from '../playback/practice-notation.ts';
+import {followStaff,tabCursorBounds} from '../playback/practice-notation.ts';
 
 type Beat=model.Beat;
 export type TimingMark={result:TempoResult;offset?:number};
@@ -15,14 +15,14 @@ export function placeCursor(api:AlphaTabApi,beat:Beat|null|undefined,scroll:bool
     cursor.hidden = true;
     return;
   }
-  const bar = bounds.barBounds.masterBarBounds.visualBounds;
-  const width = Math.max(14, bounds.visualBounds.w);
+  const {x,y,w,h} = tabCursorBounds(bounds);
   cursor.hidden = false;
-  cursor.style.left = `${bounds.visualBounds.x + bounds.visualBounds.w / 2 - width / 2}px`;
-  cursor.style.top = `${bar.y}px`;
-  cursor.style.width = `${width}px`;
-  cursor.style.height = `${bar.h}px`;
+  cursor.style.left = `${x}px`;
+  cursor.style.top = `${y}px`;
+  cursor.style.width = `${w}px`;
+  cursor.style.height = `${h}px`;
   if(scroll && scalePage){
+    const bar = bounds.barBounds.masterBarBounds.visualBounds;
     followStaff($('wrap').parentElement!,bar.y,bar.h);
   }else if (scroll && video) {
     const sheet=$('wrap').parentElement!;
