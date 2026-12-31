@@ -11,7 +11,7 @@ import {records} from './shared.ts';
 import {course,stars} from '../course/course.ts';
 
 export const ui=(en:string,de:string)=>language==='de'?de:en;
-export const defaults={guitar:'',threshold:-55,recognition:'normal' as Recognition,light:true,device:'',tuning:'standard' as 'standard'|'dropD'|'halfStepDown'|'dadgad'|'openG',capo:0,left:false,
+export const defaults={guitar:'',threshold:-55,recognition:'relaxed' as Recognition,light:true,device:'',tuning:'standard' as 'standard'|'dropD'|'halfStepDown'|'dadgad'|'openG',capo:0,left:false,
   fingers:true,labels:'notes',motion:true,contrast:false,bpm:50,step:5,passes:2,window:90,debug:false};
 export const prefs={...defaults,...read('preferences',defaults)};
 export const recognition=recognitionOptions(prefs.recognition);

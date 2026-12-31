@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onMount} from 'svelte';
-  import {profile,changed,focusPlay,pauseGame,ui,prefs,save,stopTracking} from '../progress/profile.ts';
+  import {profile,changed,focusPlay,pauseGame,ui,prefs,defaults,save,stopTracking} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
   import {snapshot} from '../progress/progress-sync.ts';
   import AudioSetup from './AudioSetup.svelte';
@@ -16,6 +16,7 @@
     ['./#practice',ui('Practice','Üben')],['songs.html','Songs']
   ];
   const games=[['scales.html',tr('Scales')],['chords.html',tr('Practice chords')],['frets.html',tr('Find notes')],['ear.html',tr('Ear training')]];
+  const recognitionLevels={relaxed:ui('Relaxed','Locker'),normal:'Normal',strict:ui('Strict','Streng')};
   let dropdown=$state(false),settings=$state<HTMLDialogElement>(null!);
   let stats=$state(profile()),config=$state({...prefs}),devices=$state<MediaDeviceInfo[]>([]);
   let error=$state(''),latency=$state(0);
@@ -99,9 +100,9 @@
       </select></label>
       <label>{ui('Note & chord recognition','Noten- und Akkorderkennung')}
         <select id="recognition" aria-describedby="recognitionHint" bind:value={config.recognition}>
-          <option value="relaxed">{ui('Relaxed','Locker')}</option>
-          <option value="normal">Normal</option>
-          <option value="strict">{ui('Strict','Streng')}</option>
+          {#each Object.entries(recognitionLevels) as [level,label]}
+            <option value={level}>{label}{level===defaults.recognition?ui(' (default)',' (Standard)'):''}</option>
+          {/each}
         </select>
       </label>
       <p id="recognitionHint">

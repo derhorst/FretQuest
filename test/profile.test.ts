@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {track,day,dayKey,profile,stopTracking,recommendations,forgetActivity,safeLink,read} from '../src/progress/profile.ts';
+import {track,day,dayKey,profile,stopTracking,recommendations,forgetActivity,safeLink,read,prefs,recognition} from '../src/progress/profile.ts';
 import {scalePattern,scaleTex,scaleId,positionsFor,scales} from '../src/scales/scales.ts';
 import {songDetails} from '../src/library/song-stats.ts';
+
+test('a fresh profile uses relaxed note and chord recognition',()=>{
+  assert.equal(prefs.recognition,'relaxed');
+  assert.equal(recognition.allowMissingDoubling,true);
+  assert.equal(recognition.tolerance,50);
+});
 
 test('Progress combines modes, caps challenge rewards and excludes idle time',t=>{
   const data=new Map<string,string>();

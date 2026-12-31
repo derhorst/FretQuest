@@ -22,7 +22,7 @@ function play(samples:Float32Array,target:PracticeTarget){
   return {wait:wait.map(j=>j.finished),tempo:tempo.map(j=>j.results[0]==='onTime')};
 }
 
-test('normal keeps existing defaults and strict enforces intonation across both modes',()=>{
+test('normal keeps the original scoring rules and strict enforces intonation across both modes',()=>{
   assert.deepEqual(recognitionOptions('normal'),{});
   for(const [detuneCents,result] of [
     [0,[true,true,true]],[35,[true,true,false]],[100,[false,false,false]]

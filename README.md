@@ -110,7 +110,7 @@ provides a compact layout when the browser cannot enter native full screen.
 microphone-based lessons, drills, scales and songs, including scored runs. Save
 and reload to apply it in this browser.
 
-- **Relaxed** allows up to 50 cents of deviation and tolerates more spill from
+- **Relaxed (default)** allows up to 50 cents of deviation and tolerates more spill from
   other strings. In a voicing of four or more notes, one octave doubling can
   be missing if the same chord tone is still audible in another octave.
 - **Normal** is the original scoring behavior. It checks all required notes
