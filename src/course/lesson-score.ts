@@ -4,7 +4,16 @@ import {courseTarget} from './course-target.ts';
 import {isLegato} from './listening.ts';
 import {tr} from '../i18n/i18n.ts';
 
-export function lessonScore(input:Lesson|Lesson[],board:Fretboard){
+// Only scroll when a cue is clipped. Keep the current row and its chord
+// names visible if the next row cannot also fit on a short screen.
+export function lessonScroll(top:number,bottom:number,header:number,height:number){
+  if(top<header)return Math.floor(top-header-8);
+  if(bottom<=height)return 0;
+  const room=Math.max(0,Math.floor(top-header-8));
+  return Math.min(room,Math.ceil(bottom+8-height));
+}
+
+export function lessonScore(input:Lesson|Lesson[],board:Fretboard,previous?:{roundCount:number;barCount:number}){
   const rounds=Array.isArray(input)?input:[input];
   if(!rounds.length||rounds.some(round=>round.recall||round.id.startsWith('ear')||!round.steps.length))return;
   const lesson=rounds[0],{id}=lesson;
@@ -35,9 +44,14 @@ export function lessonScore(input:Lesson|Lesson[],board:Fretboard){
     for(let i=0;i<tokens.length;i+=perBar){
       const group=tokens.slice(i,i+perBar);
       while(!free&&group.length<perBar)group.push('r.'+duration);
-      const section=i===0&&rounds.length>1?'\\section "'+tr('Round ')+(index+1)+'" ':'';
+      const number=(previous?.roundCount??0)+index+1;
+      const section=i===0&&(previous||rounds.length>1)?'\\section "'+tr('Round ')+number+'" ':'';
       bars.push(section+group.join(' '));
     }
   }
-  return {labels,duration,free,tex:'\\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2) \\ts '+meter+' '+bars.join(' | ')};
+  const firstBar=previous?'\\barNumber '+(previous.barCount+1)+' ':'';
+  return {
+    labels,duration,free,continuation:!!previous,roundCount:rounds.length,barCount:bars.length,
+    tex:'\\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2) \\ts '+meter+' '+firstBar+bars.join(' | ')
+  };
 }

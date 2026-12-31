@@ -2,38 +2,43 @@
   import type {AlphaTabApi,model} from '@coderline/alphatab';
   import {notationAsset} from '../notation/assets.ts';
   import {compactNotation,tabCursorBounds} from '../playback/practice-notation.ts';
-  import {tr} from '../i18n/i18n.ts';
+  import {prefs} from '../progress/profile.ts';
+  import {lessonScroll,type lessonScore} from './lesson-score.ts';
 
-  let {part,index,follow,failed}:{part:{tex:string;labels:string[];free:boolean};index:number;follow:boolean;failed:()=>void}=$props();
+  let {part,index,follow,failed}:{part:NonNullable<ReturnType<typeof lessonScore>>;index:number;follow:boolean;failed:()=>void}=$props();
   let host:HTMLDivElement;
   let ready=$state(false);
   let cursor=$state<ReturnType<typeof marker>>();
-  let upcoming=$state<ReturnType<typeof marker>>();
   let api:AlphaTabApi|undefined;
   let beats:model.Beat[]=[];
   function marker(i:number){
     const bounds=beats[i] && api?.boundsLookup?.findBeat(beats[i]);
     if(!bounds)return;
-    return tabCursorBounds(bounds);
+    const bar=bounds.barBounds.masterBarBounds;
+    const row=bar.staffSystemBounds?.realBounds??bar.realBounds;
+    return {...tabCursorBounds(bounds),top:row.y,bottom:row.y+row.h};
   }
   function highlight(i:number){
     const current=marker(i);
     cursor=current;
-    upcoming=marker(i+1);
-    // Keep the following line in view for hands-free practice. Never scroll
-    // away from the on-screen fretboard when the player is using it.
-    if(follow&&i>0&&current){
-      const top=host.getBoundingClientRect().top+current.y;
-      const ahead=Math.min(host.clientHeight-current.y,current.h*2+55);
-      if(top<60||top+ahead>window.innerHeight)window.scrollBy(0,top-Math.max(72,window.innerHeight*.22));
+    // Look ahead only for scrolling. Leave the on-screen fretboard in view.
+    if(follow&&current&&(i>0||part.continuation)){
+      const bottom=marker(i+1)?.bottom??current.bottom;
+      const y=host.getBoundingClientRect().top;
+      const header=document.querySelector('.shell')?.getBoundingClientRect().bottom??0;
+      const top=lessonScroll(y+current.top,y+bottom,header,window.innerHeight);
+      if(top){
+        const smooth=prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollBy({top,behavior:smooth?'smooth':'instant'});
+      }
     }
   }
   $effect(()=>{if(ready)highlight(index);});
   $effect(()=>{
-    const {tex,labels,free}=part;
+    const {tex,labels,free,continuation}=part;
     let closed=false;
     ready=false;
-    cursor=upcoming=undefined;
+    cursor=undefined;
     void import('@coderline/alphatab').then(at=>{
       if(closed)return;
       const layout=compactNotation(at);
@@ -44,7 +49,7 @@
         player:{playerMode:at.PlayerMode.Disabled,enableUserInteraction:false}
       });
       const score=at.importer.ScoreLoader.loadAlphaTex(tex,engine.settings);
-      if(free)score.stylesheet.tabConfig.timeSignature={isVisible:false};
+      if(free||continuation)score.stylesheet.tabConfig.timeSignature={isVisible:false};
       const staff=score.tracks[0].staves[0];
       // Prefer whole rounds or an even subdivision when space permits.
       // Keep automatic wrapping for short screens and irregular measures.
@@ -85,8 +90,8 @@
       engine.error.on(()=>{if(!closed)failed();});
       engine.postRenderFinished.on(()=>{
         if(closed)return;
-        ready=true;
-        highlight(index);
+        if(ready)highlight(index);
+        else ready=true;
       });
       engine.renderScore(score);
     }).catch(()=>{if(!closed)failed();});
@@ -94,19 +99,16 @@
   });
 </script>
 
-<div class="lessonScore" role="group" aria-label={tr('Exercise sequence')}>
+<div class="lessonScore">
   <div bind:this={host}></div>
-  {#each [cursor,upcoming] as cue,i}
-    {#if cue}
-      <div class={['cue',{upcoming:i===1}]} aria-hidden="true" style:left={cue.x+'px'} style:top={cue.y+'px'}
-        style:width={cue.w+'px'} style:height={cue.h+'px'}></div>
-    {/if}
-  {/each}
+  {#if cursor}
+    <div class="cue" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
+      style:width={cursor.w+'px'} style:height={cursor.h+'px'}></div>
+  {/if}
 </div>
 
 <style>
   .lessonScore{position:relative;background:white;color:var(--black);border-radius:5px;min-height:110px;
     overflow-x:auto;overflow-anchor:none}
-  .cue{position:absolute;background:#ba82183b;outline:2px solid #8c570f;border-radius:4px;pointer-events:none;mix-blend-mode:multiply}
-  .cue.upcoming{background:#206ca610;outline:1px dashed #206ca6}
+  .cue{position:absolute;background:#206ca610;outline:1px dashed #206ca6;border-radius:4px;pointer-events:none;mix-blend-mode:multiply}
 </style>

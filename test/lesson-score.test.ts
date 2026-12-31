@@ -4,10 +4,39 @@ import * as at from '@coderline/alphatab';
 import {Fretboard} from 'fretted';
 import {course} from '../src/course/course.ts';
 import {courseTarget} from '../src/course/course-target.ts';
-import {lessonScore} from '../src/course/lesson-score.ts';
+import {lessonScore,lessonScroll} from '../src/course/lesson-score.ts';
 import {lessonRounds} from '../src/course/lesson-rounds.ts';
+import {recoverySteps} from '../src/progress/training.ts';
 
 const board=new Fretboard();
+test('a round change keeps visible rows still and only scrolls by the missing space',()=>{
+  assert.equal(lessonScroll(490,700,64,720),0);
+  assert.equal(lessonScroll(490,717,64,720),0);
+  const delta=lessonScroll(570,762,64,720);
+  assert.equal(delta,50);
+  assert.equal(lessonScroll(670-delta,762-delta,64,720),0);
+  // When both rows cannot fit, keep the current chord name below the header.
+  assert.equal(lessonScroll(100,320,64,220),28);
+  assert.equal(lessonScroll(45,180,64,220),-27);
+});
+
+test('repair phrases continue the round numbering on a separate staff with their own cursor steps',()=>{
+  for(const [id,count] of [['pick2',5],['time4',3]] as const){
+    const planned=lessonRounds(course.find(l=>l.id===id)!,'standard').map(r=>r.lesson);
+    const original=lessonScore(planned,board)!;
+    const lesson=planned[0];
+    const steps=recoverySteps(lesson.steps,1);
+    const repair=lessonScore({...lesson,steps},board,original)!;
+    const score=at.importer.ScoreLoader.loadAlphaTex(repair.tex,new at.Settings());
+    assert.equal(score.masterBars[0].section?.text,'Round '+(count+1));
+    assert.equal(score.masterBars[0].barNumber,id==='pick2'?6:25);
+    assert.equal(repair.duration,original.duration);
+    assert.equal(repair.labels.length,steps.length);
+    assert.equal(score.tracks[0].staves[0].bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest).length,steps.length);
+    assert.equal(original.labels.length,planned.flatMap(r=>r.steps).length);
+  }
+});
+
 test('the score spans the entire exercise, with named rounds and no cursor steps for rests',()=>{
   const rounds=lessonRounds(course.find(l=>l.id==='time1')!,'standard').map(r=>r.lesson);
   const repair={...rounds[0],steps:['Em','Am','Em']};

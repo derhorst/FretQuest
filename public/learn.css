@@ -81,6 +81,9 @@ nav strong{display:none}
 #quiz button:disabled{opacity:.65}
 
 #play{container-type:inline-size}
+/* Keep browser scroll anchoring on the fretboard for touch input only.
+   During hands-free play the notation cursor controls the viewport. */
+#game:not(:has(#touch[open])){overflow-anchor:none}
 .strikeLine{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:54px}
 .strikeLine #counter{margin:0}
 #strike{font-size:clamp(16px,3vw,21px);border-radius:5px;padding:7px 13px;font-weight:800;white-space:nowrap}
@@ -178,6 +181,10 @@ nav strong{display:none}
  #game .panel{margin-top:6px}
 }
 
+/* Size the shared slot to the tallest tip at the current width. */
+.roundTips{display:grid}
+.roundTips>span{grid-area:1/1}
+.roundTips>[aria-hidden=true]{visibility:hidden}
 .lessonTools{display:flex;align-items:flex-start;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;margin-bottom:8px}
 .lessonTools .coach{margin:0;padding:0;border:0;flex:1 1 200px;min-width:0}
 .coach summary,.coach p,#demoLesson{font-size:14px;line-height:1.45}

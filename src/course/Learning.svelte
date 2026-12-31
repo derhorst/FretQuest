@@ -67,7 +67,9 @@
   const preview=$derived(phase==='overview'||phase==='paused');
   $effect(()=>{focusPlay.set(active||preview)});
   let lesson=$state.raw<Lesson>(course[0]);
-  let rounds=$state.raw<ReturnType<typeof lessonRounds>>([]);
+  let plannedRounds=$state.raw<ReturnType<typeof lessonRounds>>([]);
+  let bonus=$state.raw<Lesson>();
+  const rounds=$derived(bonus?[...plannedRounds,{lesson:bonus,quiz:[]}]:plannedRounds);
   let quiz=$state.raw<Question[]>([]);
   let which=$state(0), recognized=$state(false), rejected=$state<string[]>([]);
   let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,byHand=false,firstTry=0;
@@ -84,7 +86,7 @@
   let flagged=$state<number[]>([]);
   let trouble=new Map<string,{lesson:Lesson;index:number;count:number}>();
   let roundErrors=0,cleanRounds=0;
-  let bpm=$state(80),pulse=$state(false),bonus=$state(false);
+  let bpm=$state(80),pulse=$state(false);
   let metronome:AudioContext|undefined;
   function togglePulse(){
     if(!pulse){
@@ -112,11 +114,20 @@
     ? explainSound(question.steps.map(step=>target(step).notes),midi=>tr(noteName(midi,{octave:false})))
     : '');
   let notationFailed=$state(false);
-  const part=$derived(lessonScore(rounds.map(r=>r.lesson),board));
+  const ear=$derived(lesson.id.startsWith('ear'));
+  // Keep the original systems intact when a repair phrase is added or removed.
+  const part=$derived(lessonScore(plannedRounds.map(r=>r.lesson),board));
+  const repairPart=$derived(bonus&&part&&lessonScore(bonus,board,part));
+  const repairTip=ui('Slow down and play this tricky transition three times.','Spiele diesen schwierigen Übergang dreimal langsam.');
+  const canRepair=$derived(!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym')&&plannedRounds.length>1);
+  const roundTips=$derived.by(()=>{
+    const tips=new Set(plannedRounds.map(r=>r.lesson.tip));
+    if(canRepair)tips.add(repairTip);
+    return [...tips];
+  });
   const roundStart=$derived(rounds.slice(0,roundIndex).reduce((n,r)=>n+r.lesson.steps.length,0));
   const place=$derived(lessonLocation(lesson));
   const moduleComplete=$derived(place.unit.lessons.every(l=>earProgress[l.id]));
-  const ear=$derived(lesson.id.startsWith('ear'));
   const hiddenNote=$derived(ear&&!quiz.length);
   const target=(step:string)=>courseTarget(step,board);
   const pairs:Record<string,string>={sound4:'A,D',open1:'A,D',chord3:'Em,Am',chord4:'Am,C',beat1:'Em,Am',open2:'E,Em'};
@@ -225,7 +236,7 @@
   function begin(){
     if(lesson.id==='major4'&&!index&&choices.length===4){
       lesson={...lesson,steps:phraseSteps(choices)};
-      rounds=rounds.map(r=>({...r,lesson}));
+      plannedRounds=plannedRounds.map(r=>({...r,lesson}));
     }
     phase='play';
     show();
@@ -241,12 +252,11 @@
       disposeMic=autoMic(()=>void connect(),stop);
     }
     // Keep the original questions and variations, without the previous attempt's repair round.
-    if(mode!=='new'&&bonus)rounds=rounds.slice(0,-1);
-    trouble.clear();roundErrors=cleanRounds=0;bpm=80;bonus=false;
+    trouble.clear();roundErrors=cleanRounds=0;bpm=80;bonus=undefined;
     if(mode!=='restart')pulse=false;
     if(mode==='new'){
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
-      rounds=lessonRounds(l,examLevel?'short':hub?['short','standard','intensive'][adaptive]:courseMap.selection());
+      plannedRounds=lessonRounds(l,examLevel?'short':hub?['short','standard','intensive'][adaptive]:courseMap.selection());
       if(hub&&adaptive<2)for(const r of rounds)for(const q of r.quiz){
         const keep=[q.answer,...q.choices.filter(c=>c!==q.answer).slice(0,adaptive+1)];
         q.choices=q.choices.filter(c=>keep.includes(c));
@@ -374,10 +384,9 @@
       badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
     }
   }
-  const repairTip=ui('Slow down and play this tricky transition three times.','Spiele diesen schwierigen Übergang dreimal langsam.');
   function miss(msg:string){
     roundErrors++;
-    if(!bonus&&!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym')&&rounds.length>1){
+    if(!bonus&&canRepair){
       const key=lesson.steps[Math.max(0,index-1)]+'>'+lesson.steps[index];
       const entry=trouble.get(key)??{lesson,index,count:0};
       entry.count++;trouble.set(key,entry);
@@ -402,8 +411,7 @@
       const worst=[...trouble.values()].sort((a,b)=>b.count-a.count)[0];
       if(worst.count>=2){
         bpm=Math.min(70,bpm);cleanRounds=0;
-        const repair={...worst.lesson,tip:repairTip,steps:recoverySteps(worst.lesson.steps,worst.index)};
-        rounds=[...rounds,{lesson:repair,quiz:[]}];bonus=true;
+        bonus={...worst.lesson,tip:repairTip,steps:recoverySteps(worst.lesson.steps,worst.index)};
       }
     }
     if(roundIndex+1<rounds.length){
@@ -514,9 +522,15 @@
       {:else if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} {examStep===examItems.length-1?ui('· Boss performance with a two-bar intro','· Boss-Auftritt mit zwei Takten Intro'):''} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
       <small id="path">{bonus?ui('Extra practice','Zusatzübung'):path}</small><h1 id="title">{lesson.title}</h1>
       {#if phase!=='result'}
-        <p id="tip" class={{earTip:ear}}>
+        <p id="tip" class={{earTip:ear,roundTips:roundTips.length>1}}>
           {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
-          {lesson.tip}
+          {#if roundTips.length>1}
+            {#each roundTips as tip}
+              <span aria-hidden={tip!==lesson.tip}>{tip}</span>
+            {/each}
+          {:else}
+            {lesson.tip}
+          {/if}
         </p>
         {#if !hub}
           <div class="lessonTools">
@@ -589,7 +603,12 @@
         <div id="performance" hidden={!!question&&!recognized}>
           {#if active&&(!question||recognized)}
             {#if part&&!notationFailed}
-              <LessonScore {part} index={roundStart+shown} follow={!touch} failed={()=>notationFailed=true}/>
+              <div role="group" aria-label={tr('Exercise sequence')}>
+                <LessonScore {part} index={roundStart+shown} follow={!touch} failed={()=>notationFailed=true}/>
+                {#if repairPart}
+                  <LessonScore part={repairPart} index={shown} follow={!touch} failed={()=>notationFailed=true}/>
+                {/if}
+              </div>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>
                 {#each lesson.steps as item,i}
