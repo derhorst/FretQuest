@@ -44,7 +44,7 @@
   import {explainSound,type Question} from './ear-drills.ts';
   import {roundPace,recoverySteps,schedule,type Review} from '../progress/training.ts';
   import {lessonRounds} from './lesson-rounds.ts';
-  import {isLegato,playExample,listeningHints} from './listening.ts';
+  import {isLegato,playExample,listeningHints,listeningPause} from './listening.ts';
   import {grades,levelCheck,lessonLocation} from './lesson-map.ts';
   import {majorLessons,octave,phraseSteps} from './major-course.ts';
   import {pattern,drawPattern,markPattern} from '../scales/pattern.ts';
@@ -174,10 +174,10 @@
     const q=quiz[which];
     const controller=playback=new AbortController();
     playingPitch=true;judge=undefined;
-    setMessage(tr('Listening…'));
     try{
       const steps=q?.steps??[lesson.steps[index]];
-      const pause=automatic && (roundIndex>0 || index>0) ? .45 : 0;
+      const pause=listeningPause(automatic,previous?target(previous).notes.length:0);
+      setMessage(pause>1?ui('Mute your strings and listen for the next chord.','Dämpfe die Saiten und höre auf den nächsten Akkord.'):tr('Listening…'));
       const sound=await playExample(steps.map(step=>target(step).notes),slower,controller.signal,pause);
       if(controller.signal.aborted)return;
       soundTitle=sound??'';

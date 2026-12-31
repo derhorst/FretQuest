@@ -236,7 +236,14 @@ test('new passes change the instructions together with the exercise',()=>{
   assert.deepEqual(strings[3],strings[0]);
   assert.deepEqual(passes('chord1')[2].steps,['52','42','Em']);
 });
-import {listeningHints} from '../src/course/listening.ts';
+import {listeningHints,listeningPause} from '../src/course/listening.ts';
+test('only automatic follow-ups after a chord get the longer listening pause',()=>{
+  assert.equal(listeningPause(true,0),0);
+  assert.equal(listeningPause(true,1),.45);
+  assert.equal(listeningPause(true,4),1.5);
+  assert.equal(listeningPause(false,4),0);
+});
+
 test('listening hints always leave multiple possible strings or frets',()=>{
   for(const id of ['ear1','ear2']){
     const lesson=course.find(l=>l.id===id)!;

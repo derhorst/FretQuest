@@ -16,6 +16,12 @@ export function isLegato(l:Lesson,index:number){
   return l.id.startsWith('gym')&&index%2===1;
 }
 
+// Leave time to damp the guitar before the next listening challenge.
+export function listeningPause(automatic:boolean,previousNotes:number){
+  if(!automatic||!previousNotes)return 0;
+  return previousNotes>1?1.5:.45;
+}
+
 // Plucked string with a pick point near the bridge. Higher partials lose
 // energy faster, and the soundboard reinforces the low mids.
 export function guitarTone(midi:number,rate:number,duration:number){
