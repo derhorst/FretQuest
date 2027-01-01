@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../shared/PageHeader.svelte';
   import {onDestroy,untrack} from 'svelte';
   import {ui} from '../progress/profile.ts';
   import CommunityAccount from '../sync/CommunityAccount.svelte';
@@ -119,9 +120,9 @@
 </script>
 
 <svelte:window onpageshow={e=>{if(e.persisted&&result&&Date.now()>=result.until*1000)restrict()}}/>
-<a href="#contributions">← {ui('My contributions','Meine Beiträge')}</a>
+<PageHeader title={ui('Administration','Verwaltung')} eyebrow={ui('My contributions','Meine Beiträge')} back="#contributions"/>
+<div class="pageBody">
 <div class="line heading">
-  <h1>{ui('Administration','Verwaltung')}</h1>
   <CommunityAccount githubOnly disabled={busy}/>
 </div>
 {#if !$session||denied}
@@ -130,7 +131,7 @@
     ui('Sign in with the authorized GitHub account.','Melde dich mit dem berechtigten GitHub-Konto an.')}</p>
 {:else}
   {#if result}
-    <nav class="line" aria-label={ui('Administration','Verwaltung')}>
+    <nav class="sectionTabs" aria-label={ui('Administration','Verwaltung')}>
       {#each adminViews as section}
         <button disabled={busy} aria-pressed={section===view} onclick={()=>show(section,'',0)}>{views[section]}</button>
       {/each}
@@ -196,6 +197,7 @@
     </div>
   {/if}
 {/if}
+</div>
 <dialog class="menu" bind:this={dialog} aria-labelledby="changeTitle">
   <form onsubmit={confirmChange}>
     <h2 id="changeTitle">{change?labels[change.action]:''}</h2>
@@ -214,12 +216,8 @@
 <style>
   .line,article{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .heading,article,.pages{justify-content:space-between}
-  h1{font:500 clamp(31px,5vw,46px)/1.1 var(--serif);letter-spacing:-.04em;margin:16px 0}
-  a,.link,summary{color:var(--accent);font-weight:650;cursor:pointer}
-  .link,nav button{padding:5px 0;border:0;background:transparent}
-  nav{border-bottom:1px solid var(--line);margin:10px 0 16px}
-  nav button{border-radius:0;border-bottom:3px solid transparent;color:var(--muted);margin-right:10px}
-  nav button[aria-pressed=true]{color:var(--accent);border-color:currentColor}
+  .link,summary{color:var(--accent);font-weight:650;cursor:pointer}
+  .link{padding:5px 0;border:0;background:transparent}
   input{box-sizing:border-box;min-width:0;font:400 16px var(--sans);color:var(--text);background:var(--panel);border:1px solid var(--line);padding:9px;border-radius:5px}
   .tools input{flex:1 1 270px}
   section{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:0 16px}

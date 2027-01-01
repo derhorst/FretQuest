@@ -69,7 +69,7 @@
           <a class={{current:area===i}} aria-current={area===i?'page':undefined} href={item[0]}>{item[1]}</a>
         {/if}
       {/each}
-      {#if dropdown}<div class="games">{#each games as game}<a href={game[0]}>{game[1]} →</a>{/each}</div>{/if}
+      {#if dropdown}<div class="games">{#each games as game}<a href={game[0]} aria-current={page===game[0]?'page':undefined}>{game[1]} →</a>{/each}</div>{/if}
     </div>
     <div class="utilities">
       <button class="tune" onclick={e=>{$pauseGame();tuner.open(e.currentTarget)}} aria-haspopup="dialog">
@@ -168,7 +168,7 @@
   .shell,.shell *, .preferences,.preferences *{box-sizing:border-box}
   .shell{background:var(--black);color:var(--cream);border-bottom:1px solid #d5b27975;position:sticky;top:0;z-index:20;flex:none}
   .rail,.utilities,.destinations,.shell a,.shell button{display:flex;align-items:center}
-  .rail{width:min(90%,1120px);height:calc(var(--shell-height) - 1px);margin:auto;justify-content:space-between}
+  .rail{width:var(--page-width);height:calc(var(--shell-height) - 1px);margin:auto;justify-content:space-between}
   .shell a,.shell button{gap:7px;min-height:42px;background:transparent;color:var(--cream);border:0;border-radius:0;text-decoration:none;padding:0;justify-content:center;font:550 15px/1.3 var(--sans);cursor:pointer}
   .shell .brand{gap:9px;font-weight:650;font-size:22px;letter-spacing:-.05em}
   .brand svg,.shell .current,.shell a:hover,.shell button:hover{color:var(--brass)}
@@ -179,9 +179,13 @@
   .shell .tune{font-size:14px;padding-right:10px}
   .games{position:absolute;top:100%;right:0;background:var(--black);border-radius:0 0 6px 6px;padding:8px 18px;box-shadow:0 12px 24px #0004;border:1px solid #464035;min-width:215px}
   .games a{min-height:44px;justify-content:flex-start}
+  .games a+a{border-top:1px solid #fff2}
+  .games a[aria-current]{color:var(--brass)}
+  .shell :focus-visible{outline-color:var(--brass)}
+  .preferences button:enabled:hover{border-color:var(--accent)}
+  .preferences .save:enabled:hover{background:var(--brass-hover)}
   .preferences{width:min(480px,95vw);max-height:90dvh;padding:20px;background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--text);text-align:left}
   .preferences::backdrop{background:#100f0ecc}
-  .preferences h2{color:inherit;margin:4px 0 18px;font:500 32px/1.1 var(--serif);text-transform:none;letter-spacing:-.02em}
   .preferences button{font:inherit;background:var(--panel);border:1px solid var(--line);padding:8px 14px;color:inherit;cursor:pointer;border-radius:5px}
   .close{float:right}
   .preferences details{padding:10px 0;border-top:1px solid var(--line);margin:0}
@@ -189,11 +193,11 @@
   .preferences label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;color:var(--text);margin:10px 0}
   #recognitionHint{font-size:13px;line-height:1.45;color:var(--muted);margin:-3px 0 14px}
   .preferences label:has(input[type=checkbox]){justify-content:flex-start}
-  .preferences input,.preferences select{background:var(--bg);border:1px solid var(--line);border-radius:8px;color:var(--text);padding:8px;max-width:52%;font:inherit}
+  .preferences input,.preferences select{background:var(--bg);border:1px solid var(--line);border-radius:var(--control-radius);color:var(--text);padding:8px;max-width:52%;font:inherit}
   .preferences a{color:var(--good);background:none;border:none;padding:0}
   .preferences .save{background:var(--brass);color:var(--black);width:100%;margin-top:14px;font-weight:bold}
   @media(max-width:850px){
-    .rail{flex-wrap:wrap;width:91%}
+    .rail{flex-wrap:wrap}
     .destinations{order:3;flex:1 0 100%;height:43px;justify-content:space-between;border-top:1px solid #fff2;gap:7px}
     .destinations>a,.destinations>button{font-size:14px}
     .brand svg{width:26px}

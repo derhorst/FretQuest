@@ -47,7 +47,7 @@
 <main>
 <section class="studioHero">
   <div class="heroCopy">
-    <a class="eyebrow" href="learn.html">{ui('Learning path','Lernpfad')} &nbsp; / &nbsp; {tr('Level ')}{level}</a>
+    <a class="eyebrow ruled" href="learn.html">{ui('Learning path','Lernpfad')} &nbsp; / &nbsp; {tr('Level ')}{level}</a>
     {#if next.id==='chord3'||next.id==='chord4'}
       <h1 class="pair">{next.steps[0]} <span>→</span> {next.steps[1]}</h1>
       <p>{next.title} · {completed} / {course.length} {tr('lessons')}</p>
@@ -92,17 +92,16 @@
 <style>
   *{box-sizing:border-box}
   a{color:inherit;text-decoration:none}
-  .heroCopy,.below{width:min(90%,1120px);margin:auto}
+  .heroCopy,.below{width:var(--page-width);margin:auto}
   .heroCopy{padding-block:clamp(38px,4.7vw,72px)}
-  .eyebrow{display:flex;align-items:center;gap:12px;width:fit-content;font-size:12px;text-transform:uppercase;letter-spacing:.15em;font-weight:650;color:var(--brass)}
-  .eyebrow:before{content:'';width:26px;height:1px;background:currentColor}
+  .eyebrow{color:var(--brass)}
   h1{font:450 clamp(44px,6.6vw,86px)/.98 var(--serif);letter-spacing:-.05em;max-width:14ch;margin:26px 0 10px;text-wrap:balance;overflow-wrap:anywhere}
   h1.pair{font-size:clamp(54px,10.5vw,120px)}
   h1 span{display:inline-block;font:400 .57em/1 var(--sans);color:var(--brass);transform:translateY(-.21em)}
   p{font-size:clamp(14px,1.7vw,18px);color:#e1dbd1;margin:0}
-  .play{display:inline-flex;align-items:center;gap:11px;background:var(--brass);color:var(--black);font-weight:700;min-height:48px;margin-top:clamp(22px,3vw,34px);padding:0 21px;border-radius:4px}
+  .play{display:inline-flex;align-items:center;gap:11px;background:var(--brass);color:var(--black);font-weight:700;min-height:48px;margin-top:clamp(22px,3vw,34px);padding:0 21px;border-radius:var(--control-radius)}
   .play:before{content:'';border-block:6px solid transparent;border-left:10px solid currentColor}
-  .play:hover{background:#f5dcad}
+  .play:hover{background:var(--brass-hover)}
   .below{padding-bottom:44px}
   h2{font:500 clamp(24px,3vw,32px)/1.12 var(--serif);letter-spacing:-.035em;margin:0}
   .daily{display:flex;align-items:center;justify-content:space-between;gap:12px}

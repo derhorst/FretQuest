@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../shared/PageHeader.svelte';
   import {course,stars,type Lesson,type Progress} from './course.ts';
   import {tr} from '../i18n/i18n.ts';
   import {ui,read,save,track,focusPlay} from '../progress/profile.ts';
@@ -54,13 +55,12 @@
     close();
   }
 </script>
-<header class="studioHero">
-  <h1>{tr('Ear training')}</h1>
-  <p>{ui('Listen, identify the sound and play it back. Clean rounds unlock harder questions automatically.','Höre zu, erkenne den Klang und spiele ihn nach. Nach fehlerfreien Runden steigen die Anforderungen.')}</p>
-</header>
+<PageHeader title={tr('Ear training')} eyebrow={tr('Free practice')}/>
+<div class="pageBody">
+  <p class="pageLead">{ui('Listen, identify the sound and play it back. Clean rounds unlock harder questions automatically.','Höre zu, erkenne den Klang und spiele ihn nach. Nach fehlerfreien Runden steigen die Anforderungen.')}</p>
 <div class="earGrid">
   {#each categories as [label,ids]}
-    <section>
+    <section class="pagePanel">
       <h2>{label}</h2>
       {#each ids as id}
         {let task=$derived(course.find(l=>l.id==='ear'+id)!)}
@@ -69,23 +69,25 @@
     </section>
   {/each}
 </div>
-<section id="rhythm">
+<section id="rhythm" class="pagePanel">
   <h2>{ui('Rhythm echo','Rhythmus-Echo')} · {tr('Level ')}{level+1}</h2>
   <p>{ui('Listen to the clicks, then tap the same rhythm. Your first tap starts the clock.','Höre die Klicks und tippe danach denselben Rhythmus. Der erste Tipp startet die Zeitmessung.')}</p>
-  <button class="primary" disabled={listening} onclick={()=>play(ready)}>{listening?tr('Listening…'):ready?tr('Listen again'):tr('Listen')}</button>
+  <button class="appAction" disabled={listening} onclick={()=>play(ready)}>{listening?tr('Listening…'):ready?tr('Listen again'):tr('Listen')}</button>
   {#if ready}<button class="tap" onpointerdown={tap} onclick={e=>{if(!e.detail)tap()}}>Tap · {attempt.length} / {pattern.length}</button>{/if}
   {#if result&&pattern.length&&attempt.length===pattern.length}
     <Result title={result} {hits} errors={pattern.length-1-hits}/>
     <button onclick={()=>play(true)}>{tr('Repeat')}</button>
   {:else if result}<p>{result}</p>{/if}
 </section>
+</div>
 <style>
-  .earGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(345px,100%),1fr));gap:14px}
-  section{padding:18px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-  h2{font:550 25px/1.1 var(--serif);letter-spacing:-.025em}
-  .earGrid button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:13px 2px;text-align:left}
+  .earGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space)}
+  @media(max-width:720px){.earGrid{grid-template-columns:minmax(0,1fr)}}
+  .earGrid button:last-child{border-bottom:0}
+  .earGrid button:hover{color:var(--accent);border-color:var(--line)}
+  .earGrid button{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px 4px;font:600 15px/1.45 var(--sans);text-align:left}
   span{white-space:nowrap;color:var(--gold)}
-  #rhythm{margin:14px 0 32px}
+  #rhythm{margin-top:var(--space)}
   .tap{display:block;width:100%;margin:12px 0;padding:24px;touch-action:manipulation}
   .tap:active{background:var(--tint)}
 </style>

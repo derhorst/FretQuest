@@ -35,13 +35,17 @@
 <ScaleOptions bind:this={options} />
 {#if overview}
   <section class="overview" aria-label={ui('Song overview','Songübersicht')}>
-    <a class="back" href={$activeStarter?'songs.html#starters':'songs.html'}>← {ui('My songs','Meine Songs')}</a>
     {#if $songBook&&$actions}
       {#key $songBook.key}<SongOverview book={$songBook}/>{/key}
-    {:else if $overviewError}
-      <p role="alert">{$overviewError}</p>
     {:else}
-      <p role="status">{$startup||ui('Loading song…','Song wird geladen …')}</p>
+      <div class="pageBody">
+        <a class="back" href={$activeStarter?'songs.html#starters':'songs.html'}>← {ui('My songs','Meine Songs')}</a>
+        {#if $overviewError}
+          <p role="alert">{$overviewError}</p>
+        {:else}
+          <p role="status">{$startup||ui('Loading song…','Song wird geladen …')}</p>
+        {/if}
+      </div>
     {/if}
   </section>
 {/if}
@@ -87,11 +91,10 @@
 </main>
 <div id="clickScore" aria-hidden="true"></div>
 <style>
-  .overview{max-width:970px;margin:0 auto;padding:24px 22px 60px;overflow-wrap:anywhere}
+  .overview{overflow-wrap:anywhere}
   .back{font-size:14px;color:var(--accent);font-weight:600;text-decoration:none}
   .overview p{margin-top:24px;color:var(--muted)}
   .overview p[role=alert]{color:var(--bad)}
-  @media(max-width:690px){.overview{padding:16px}}
   /* Keep the score at its actual layout width while alphaTab renders in the background. */
   .covered{position:absolute!important;inset:0 0 auto!important;width:100%;height:1px;visibility:hidden;overflow:hidden;padding-block:0;pointer-events:none}
 </style>

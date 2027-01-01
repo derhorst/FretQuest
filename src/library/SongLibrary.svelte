@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../shared/PageHeader.svelte';
   import {tr} from '../i18n/i18n.ts';
   import {ui,forgetActivity} from '../progress/profile.ts';
   import {songStats,updateSong,synced} from './song-stats.ts';
@@ -103,7 +104,7 @@
   {#await import('./Administration.svelte')}
     <main>{tr('Loading…')}</main>
   {:then module}
-    <main><module.default/></main>
+    <main class="pageFrame"><module.default/></main>
   {:catch}
     <main role="alert">{ui('Could not load administration.','Verwaltung konnte nicht geladen werden.')}</main>
   {/await}
@@ -120,13 +121,14 @@
 {:else}
 <SongForm bind:this={form} done={refresh}/>
 <AddYouTube bind:this={video} {refresh}/>
-<main id="library">
-
-  <div class="heading">
-    <h1>{tr('My songs')}</h1>
-    <button class="primary" id="addSong" onclick={()=>location.hash='#add'}>+ {tr('Add song')}</button>
-  </div>
-  <nav class="shelves" aria-label={ui('Collections','Sammlungen')}>
+<main class="pageFrame" id="library">
+  <PageHeader title={tr('My songs')} eyebrow={ui('Library','Bibliothek')}>
+    {#snippet action()}
+      <button class="appAction" id="addSong" onclick={()=>location.hash='#add'}>+ {tr('Add song')}</button>
+    {/snippet}
+  </PageHeader>
+  <div class="pageBody">
+  <nav class="sectionTabs" aria-label={ui('Collections','Sammlungen')}>
     <a href="#saved" aria-current={!showStarters&&!showContributions?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
     <a href="#starters" aria-current={showStarters?'page':undefined}>{ui('Starter Songs','Starter-Songs')} <span>{starters.length}</span></a>
     {#if endpoint}<a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
@@ -136,7 +138,7 @@
   {:else if showStarters}
     <StarterSongs/>
   {:else}
-  <p class="sub">{tr('Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.')}</p>
+  <p class="pageLead">{tr('Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.')}</p>
   {#if rows.length}
   <div class="tools">
     <input type="search" aria-label={ui('Search songs','Songs suchen')} placeholder={ui('Title or artist…','Titel oder Interpret…')} bind:value={query}/>
@@ -179,7 +181,7 @@
             {/each}
           </select>
         {/if}
-        <a class="play" href={player(song)+'&play=1'} aria-label={ui('Play','Spielen')+' · '+displaySong(song)}>▶ {ui('Play','Spielen')}</a>
+        <a class="play appAction" href={player(song)+'&play=1'} aria-label={ui('Play','Spielen')+' · '+displaySong(song)}>▶ {ui('Play','Spielen')}</a>
         <div class="actions">
           <button class="more" title={more} aria-label={more+' · '+displaySong(song)} aria-expanded={menu?.key===song.key}
             onclick={e=>toggleMenu(song.key,e.currentTarget)}>⋯</button>
@@ -199,32 +201,26 @@
   <p class="dropHint">{tr('Drop your score and recording here, together or separately')}</p>
   <a href="practice.html">{tr('Load example')}</a>
   {/if}
-
+  </div>
 </main>
 {/if}
 
 <style>
-  main{max-width:980px;margin:0 auto;padding:24px 4vw}
-  .shelves{display:flex;align-items:end;gap:clamp(8px,3vw,36px);border-bottom:1px solid var(--line);margin:10px 0 18px;font-size:clamp(13px,3.4vw,16px)}
-  .shelves a{padding:10px 0;color:var(--muted);text-decoration:none;font-weight:650;border-bottom:3px solid transparent}
-  .shelves a[aria-current],.shelves a:hover{color:var(--accent);border-color:currentColor}
-  .shelves span{display:inline-block;font-size:12px;background:var(--panel);padding:1px 6px;border-radius:5px}
   .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
-  .tools input{flex:1;min-width:145px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:5px;padding:10px;font:inherit}
-  .tools button[aria-pressed=true],b{color:var(--gold)}
+  .tools input{flex:1;min-width:145px;font-weight:450}
+  .tools button[aria-pressed=true]{color:var(--accent);border-color:currentColor;background:var(--tint)}
   #songList button.art{position:relative;display:grid;place-items:center;min-height:0;width:78px;height:78px;border:0;border-radius:8px;color:var(--cream);font:500 32px var(--serif);background:repeating-radial-gradient(circle at 120% 104%,transparent 0 6px,#ffffff1f 7px 8px),linear-gradient(140deg,hsl(var(--hue) 22% 35%),var(--black))}
-  .art b{position:absolute;right:4px;bottom:2px;font-size:18px}
+  .art b{position:absolute;right:4px;bottom:2px;color:var(--brass);font-size:18px}
   progress{width:min(300px,100%)}
-  .heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
-  h1{margin:0;font:500 clamp(32px,5vw,46px)/1.1 var(--serif);letter-spacing:-.04em}
-  #songList{margin:26px 0}
-  #songList>div{display:flex;align-items:center;gap:8px;margin:10px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 16px}
+  #songList{margin:var(--space) 0}
+  #songList>div{display:flex;align-items:center;gap:8px;margin:12px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 16px}
+  .details strong{font-size:17px;font-weight:650}
   .details span{display:block;color:var(--muted);font-size:13px;margin-top:4px}
   #songList .details{flex:1;min-width:0;padding:10px 0;overflow-wrap:anywhere;color:var(--text);text-decoration:none}
   #songList .details:hover{color:var(--accent)}
   .source{min-width:0;max-width:min(26%,240px);text-overflow:ellipsis}
-  .play{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 14px;border-radius:5px;font-size:14px;font-weight:700;white-space:nowrap;background:var(--brass);color:var(--black);text-decoration:none}
-  .play:hover{background:#f0d7a8}
+  .play{white-space:nowrap}
+  #songList>div:has(.details:hover){border-color:var(--accent)}
   .actions{position:relative}
   .more{border:0;background:transparent;color:var(--muted);font:700 22px/1 var(--sans);width:40px;padding:0}
   .more[aria-expanded=true],.more:hover,.options button:hover{background:var(--tint);color:var(--text)}
@@ -233,17 +229,21 @@
   .options button{text-align:left;border:0;min-height:42px}
   .options .remove{color:var(--bad)}
   .dropHint{margin:24px 0;line-height:1.7}
+  @media(max-width:760px){
+    .tools{display:grid;grid-template-columns:1.55fr 1.15fr 1fr}
+    .tools input{grid-column:span 2}
+    .tools :is(input,select,button){min-width:0;width:100%;padding-inline:7px;font-size:13px;text-overflow:ellipsis}
+  }
   @media(max-width:680px){
-    #songList>div{flex-wrap:wrap}
+    #songList>div{flex-wrap:wrap;padding:10px 12px;gap:10px}
     #songList button.art{flex:0 0 78px}
-    #songList .details{flex-basis:calc(100% - 90px)} .tools select{max-width:100%}
+    #songList .details{flex-basis:calc(100% - 90px)}
     .source{max-width:100%;flex:1 1 165px}
     #songList .play{flex:1;padding-inline:8px}
     .more,.play{min-height:42px}
   }
-  @media(max-width:500px){
-    .shelves{justify-content:space-between;font-size:13px;gap:8px}
-    .shelves a{flex:1;align-self:stretch;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.3}
-    .shelves span{display:none}
+  @media(max-width:370px){
+    .tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .source{flex-basis:100%}
   }
 </style>

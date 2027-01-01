@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../shared/PageHeader.svelte';
   import Encore from './Encore.svelte';
   import Studio from './Studio.svelte';
   import {tick} from 'svelte';
@@ -96,14 +97,13 @@
     ??course.find(l=>progress[l.id]!==7)??course[0]);
 </script>
 
-<header class="studioHero">
-  <small id="rank">{ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]} · {total*50} XP</small>
-  <h1>{tr('Your practice plan')}</h1>
+<PageHeader photo title={tr('Your practice plan')}
+  eyebrow={ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]+' · '+total*50+' XP'}>
   <div class="courseMeta">{grades.length} {ui('levels','Stufen')} · {grades.reduce((n,g)=>n+g.units.length,0)} {ui('modules','Module')} · {course.length} {tr('lessons')}</div>
   <p id="stats">{done} / {course.length} {tr('complete')} · ★ {total} / {course.length*3}</p>
   <progress id="progress" max={course.length} value={done}></progress>
   <div class="lessonOptions">
-    <button id="resume" class="primary" onclick={()=>start(next)}>
+    <button id="resume" class="appAction" onclick={()=>start(next)}>
       {done===course.length?tr('Repeat'):done?tr('Next'):tr('Get started')} · {next.title} →
     </button>
     <label>{tr('Exercise length')}
@@ -114,7 +114,8 @@
       </select>
     </label>
   </div>
-</header>
+</PageHeader>
+<div class="pageBody">
 <div role="navigation" class="practiceLinks" aria-label={tr('Free practice')}>
   <a href="chords.html">{tr('Chord changes ↗')}</a>
   <a href="frets.html">{tr('Find notes ↗')}</a>
@@ -227,6 +228,7 @@
 </div>
 
 {/if}
+</div>
 {#snippet lessonList(lessons:Lesson[],all:Lesson[])}
   <div class="list">
     {#each lessons as lesson (lesson.id)}
@@ -255,7 +257,7 @@
   .world h2{position:relative}
   .worldToggle::after{content:'';position:absolute;inset:0;cursor:pointer}
   .selfCheck button{display:block;margin:12px 0 0;text-align:left;color:var(--good)}
-  .courseMeta{font-size:14px;color:var(--accent);margin-bottom:8px}
+  .courseMeta{font-size:14px;color:var(--accent);margin:14px 0 8px}
   .modulePicker{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:18px 0}
   .modulePicker button{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:14px;text-align:left;overflow-wrap:anywhere}
   .modulePicker span{display:flex;justify-content:space-between;font-size:12px;width:100%;color:var(--muted)}

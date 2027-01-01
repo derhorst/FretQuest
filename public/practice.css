@@ -1,8 +1,6 @@
 * {
   box-sizing: border-box;
 }
-/* Loading a long score should not shift the centered toolbar sideways. */
-html {scrollbar-gutter:stable}
 header {
   position: sticky;
   top: var(--nav-height);
@@ -332,7 +330,6 @@ dialog .home {margin-top:16px}
 button:not(:disabled):hover,.file:hover,select:hover {border-color:var(--accent)}
 button:disabled {opacity:.65}
 button.primary {background:var(--brass);color:var(--black);border-color:transparent;font-weight:750}
-button.primary:not(:disabled):hover {filter:brightness(1.12)}
 #play {min-width:132px;font-variant-numeric:tabular-nums}
 #play::before {content:'▶';margin-right:8px;font-size:12px}
 body.playing #play::before {content:'Ⅱ'}
@@ -355,7 +352,7 @@ body.playing #play::before {content:'Ⅱ'}
 #next {color:var(--text)}
 #progressText {color:var(--text);font-size:14px;margin-left:6px}
 #progress {background:var(--accent)}
-button.primary:enabled:hover,#addSong:hover{background:#f0d7a8;color:var(--black)}
+button.primary:enabled:hover{background:var(--brass-hover);color:var(--black)}
 .bar>div {border-radius:inherit}
 .breakdown {float:right;margin-left:12px;font-size:12px;color:var(--muted)}
 .breakdown[open] {float:none;margin:6px 0}
@@ -364,7 +361,6 @@ summary {cursor:pointer}
 .sheet {border-radius:8px;box-shadow:0 12px 42px #0003}
 .menu {width:min(560px,94vw);padding:24px;color:var(--text);background:var(--panel);border-radius:8px;border:1px solid var(--line)}
 .menu::backdrop,#records::backdrop {background:#100f0ecc;backdrop-filter:blur(4px)}
-.menu h2 {font-size:22px;letter-spacing:-.03em;color:var(--text);text-transform:none;margin:4px 0 22px}
 .menu form {float:right}
 .menu form button {color:var(--black);background:var(--brass);font-weight:bold;padding-inline:18px}
 .menu fieldset,.debug,#parts {padding:16px;border:1px solid var(--line);border-radius:5px;margin:12px 0;min-width:0}
@@ -425,7 +421,6 @@ summary {cursor:pointer}
 }
 #fingerLegend {font-size:14px;margin-top:8px}
 #gripNotes {font-size:14px;line-height:1.55}
-#addSong {display:block;margin:18px 0;background:var(--brass);color:var(--black);font-weight:bold}
 #songForm, #songFiles:not([hidden]), #songForm label {float:none;display:grid;gap:12px;min-width:0}
 #songForm label {gap:5px}
 #songForm input {width:100%;min-width:0;box-sizing:border-box}
@@ -600,6 +595,15 @@ body:not(.scales) .gameNav{top:var(--shell-height)}
 body:not(.scales) header{top:calc(var(--shell-height) + var(--nav-height))}
 .gameNav .inner{padding-block:5px;flex-wrap:nowrap;gap:6px}
 .gameNav button[aria-pressed=true]{background:var(--tint);color:var(--accent);border-color:var(--accent)}
+.gameNav .viewTab[aria-pressed]{border:0;border-radius:0;color:var(--muted);background:none;position:relative;font-weight:650}
+.gameNav .viewTab[aria-pressed]:hover{color:var(--text)}
+.gameNav .viewTab[aria-pressed=true]{color:var(--accent)}
+.gameNav .viewTab[aria-pressed=true]::after{content:'';position:absolute;inset:auto 4px -7px;height:3px;background:currentColor}
+@media(min-width:851px){
+  .gameNav .inner,header .inner,body:not(.scales) main:not(.pageFrame),body.scales main{
+    width:var(--page-width);max-width:none;padding-inline:0
+  }
+}
 .gameNav button.full{margin-left:auto;font-size:21px;padding:3px 11px}
 body[data-view]:not([data-view=edit]) :is(.sources,#youtubeForm,#barTools){display:none}
 body[data-view=play] #speedLabel{display:none}
@@ -634,11 +638,16 @@ body.immersive.hideTools.playing header{top:0}
   body:not(.scales) .status h2{font-size:10px;letter-spacing:0}
   .status #progressText,.status #nextString,.status .verdict,.status .breakdown{font-size:11px}
   body:not(.scales) .status .target{padding-right:6px}
-  #gripButton svg{width:12px}
-  #gripButton{padding-right:4px}
+  .status .target:has(#gripButton:enabled) h2{padding-right:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #gripButton svg{width:13px;height:15px}
+  #gripButton{align-items:flex-start;padding:5px}
   .gameNav .inner{min-height:0;gap:4px}
   .gameNav button.viewTab{font-size:13px;padding:6px}
+  .gameNav .viewTab[aria-pressed=true]::after{bottom:-6px}
   body:not(.scales) #mode{max-width:128px}
+  body:not(.scales)[data-mode=wait] .playLine>label:has(#mode){flex:1;min-width:0;max-width:260px}
+  body:not(.scales)[data-mode=wait] #mode{max-width:100%;width:100%;min-width:0}
+  body:not(.scales) #restart{margin-left:auto}
   body:not(.scales) #play{min-width:76px}
   body:not(.scales) .playLine>label{font-size:0;gap:0}
   body:not(.scales) .inner{padding-inline:8px}

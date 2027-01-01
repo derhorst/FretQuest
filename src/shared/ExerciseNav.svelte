@@ -31,7 +31,12 @@
 </nav>
 
 <style>
-  strong{margin-inline-end:auto}
+  nav{box-sizing:border-box;width:var(--page-width);margin:auto;position:sticky;top:var(--shell-height);
+    display:flex;align-items:center;gap:8px;flex-wrap:wrap;z-index:3;background:var(--bg);
+    border-bottom:1px solid var(--line);padding-block:10px}
+  nav[hidden]{display:none}
+  nav strong{display:block;margin-inline-end:auto;font:var(--section-title);letter-spacing:-.035em}
+  @media(max-width:680px){nav strong{font:650 15px/1.3 var(--sans);letter-spacing:-.01em}}
   button{min-width:40px;min-height:38px;padding:6px 10px}
   #restart{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
   @media(max-width:420px){

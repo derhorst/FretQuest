@@ -85,7 +85,7 @@
   .name{flex:1}
   .chords{font-size:12px;color:var(--muted);margin:0 0 10px}
   .chords span{color:var(--text);font-weight:600;margin-left:10px}
-  h2{text-transform:none;color:var(--text);font-size:clamp(18px,2.4vw,22px);line-height:1.13;margin:3px 0;letter-spacing:-.03em}
+  h2{text-transform:none;color:var(--text);font:var(--section-title);font-size:clamp(20px,2.4vw,24px);margin:3px 0;letter-spacing:-.03em}
   .name span{font-size:12px}
   small{color:var(--accent);font-weight:650;font-size:12px}
   button.star{align-self:flex-start;border:0;font-size:25px;padding:0;min-width:36px;color:var(--muted)}

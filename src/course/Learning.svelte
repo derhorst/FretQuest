@@ -530,7 +530,7 @@
   restart={active||phase==='paused'?()=>start(lesson,'restart'):undefined}
   pause={active?$pauseGame:undefined}
   microphone={()=>{if(listener)stop();else{touch=false;void connect();}}}/>
-<main>
+<main class={{pageFrame:phase==='map'}}>
   <section id="map" hidden={phase!=='map'||hub}><CourseMap bind:this={courseMap} visible={phase==='map'&&!hub} {start} {exam}/></section>
   {#if hub&&phase==='map'}<EarHub {start} progress={earProgress}/>{/if}
   <section id="game" hidden={phase==='map'}>

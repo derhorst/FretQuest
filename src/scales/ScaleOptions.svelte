@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../shared/PageHeader.svelte';
   import {prefs,ui} from '../progress/profile.ts';
   import {initRecords,records} from '../progress/shared.ts';
   import {onMount} from 'svelte';
@@ -112,12 +113,17 @@
 <svelte:window onhashchange={()=>view=location.hash.slice(1)||'quick'}
   onpageshow={event=>{if(picker&&event.persisted)recent=recentScales();}}/>
 {#if picker}
-<main id="quickScales">
-  <div class="top">
-    <h1>{tr('Scales')}</h1>
-    <a href="practice.html?scales#records">{tr('View personal bests →')}</a>
-  </div>
-  <nav>
+<main id="quickScales" class="pageFrame">
+  <PageHeader title={tr('Scales')} eyebrow={tr('Free practice')}>
+    {#snippet action()}
+      <a class="appAction" href="practice.html?scales#records" aria-label={tr('View personal bests →')}>
+        <span class="wide">{tr('View personal bests →')}</span>
+        <span class="short">{ui('Personal bests →','Besttempo →')}</span>
+      </a>
+    {/snippet}
+  </PageHeader>
+  <div class="pageBody">
+  <nav class="sectionTabs" aria-label={tr('Scales')}>
     {#each [['quick','Quick selection'],['patterns','Scale patterns'],['custom','Customize exercise']] as [id,title]}
       <a href={'#'+id} aria-current={view===id?'page':undefined}>{tr(title)}</a>
     {/each}
@@ -136,7 +142,7 @@
         {#each ['Major','Minor pentatonic'] as type}<option value={type}>{tr(type)}</option>{/each}
       </select>
     </div>
-    <p class="sub">{tr('Start on the root, climb to the top, descend to the lowest note and return to the root.')}</p>
+    <p class="pageLead">{tr('Start on the root, climb to the top, descend to the lowest note and return to the root.')}</p>
     <div class="neckScroll">
       <svg class="wholeNeck" viewBox="0 0 770 174" role="img" aria-label={tr('Scale patterns')}>
         {#each Array(20) as _,f}
@@ -159,7 +165,7 @@
     </div>
     <div class="choices">
       {#each previews as e}
-        {#if e.box===6}<h3 style="grid-column:1/-1">{ui('Connect positions','Lagen verbinden')}</h3>{/if}
+        {#if e.box===6}<h2 class="sectionTitle" style="grid-column:1/-1">{ui('Connect positions','Lagen verbinden')}</h2>{/if}
         <button onclick={()=>select(e)}>
           <span class="caption"><strong>{boxLabel(e.name,e.box)}</strong><small>{roots[e.root]} {tr(e.name)} {best(e)}</small></span>
           <span><ScalePreview exercise={e}/></span>
@@ -169,7 +175,7 @@
   {:else}
   {#each [recent,essentials.map(e=>({...e,bpm:prefs.bpm,step:prefs.step}))] as group,i}
     {#if group.length}
-      <h3>{tr(i?'Scale essentials':'Recently played')}</h3>
+      <h2 class="sectionTitle">{tr(i?'Scale essentials':'Recently played')}</h2>
       <div class="choices">
         {#each group as e}
           <button onclick={()=>select(e)}>
@@ -189,6 +195,7 @@
     {/if}
   {/each}
   {/if}
+  </div>
 </main>
 {/if}
 
@@ -240,27 +247,24 @@
 <style>
   .neckScroll{overflow:auto;--good:#81d1ab;--gold:#ffcf77;background:var(--black);border-radius:8px;padding:14px 6px;margin:12px 0}
   .wholeNeck{width:100%;min-width:535px;display:block}
-  #quickScales{max-width:1000px;margin:0 auto;padding:24px 4vw}
-  .top a{color:var(--accent);font-weight:600;text-decoration:none}
-  .top a:hover{text-decoration:underline}
-  h1{font:500 clamp(32px,5vw,46px)/1.1 var(--serif);letter-spacing:-.04em;margin:28px 0 16px}
-  .top,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .top{justify-content:space-between;font-size:14px}
-  nav{margin-bottom:20px}
-  nav a{padding:10px 14px;border:1px solid var(--line);border-radius:5px;text-decoration:none;color:var(--muted)}
-  nav a[aria-current],nav a:hover{background:var(--tint);color:var(--text);border-color:var(--accent)}
   section.menu{width:100%;max-width:660px}
   section button{margin-top:16px}
-  h3 {font:550 24px/1.18 var(--serif);letter-spacing:-.025em;margin:24px 0 10px}
+  .choices + .sectionTitle{margin-top:calc(var(--space) + 6px)}
   .choices {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .caption {display:grid;gap:3px}
-  .choices button {display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;text-align:left;padding:14px;align-content:center;white-space:normal;overflow-wrap:anywhere}
+  .choices button {display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;text-align:left;padding:14px 18px;align-content:center;border-radius:var(--radius);font:650 16px/1.35 var(--sans);white-space:normal;overflow-wrap:anywhere}
   .choices button:only-child {grid-column:1/-1}
-  .choices button:hover,.choices button:focus-visible {border-color:var(--good)}
+  .choices button:hover,.choices button:focus-visible {border-color:var(--accent);background:var(--tint)}
   small {color:var(--muted);font-size:12px}
   #scaleOptions [hidden]{display:none}
-  .filters {display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px}
+  .filters {display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-bottom:12px}
   .filters {max-width:450px}
   .filters select {min-width:0;width:100%}
-  @media(max-width:640px){nav a{font-size:13px;padding:7px}.top{font-size:12px}.choices {grid-template-columns:1fr}.choices button {padding:4px 10px;font-size:14px}}
+  .short{display:none}
+  @media(max-width:640px){
+    .wide{display:none}
+    .short{display:inline}
+    .choices{grid-template-columns:1fr}
+    .choices button{padding:10px 12px;font-size:14px}
+  }
 </style>

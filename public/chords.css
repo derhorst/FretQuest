@@ -1,15 +1,4 @@
-*{box-sizing:border-box}
-body{background:var(--bg);min-height:100vh}
-nav,main{max-width:920px;margin:auto;padding:14px 20px}
-nav,.options,.score{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-nav{position:sticky;top:0;background:var(--bg);z-index:2;justify-content:space-between;border-bottom:1px solid var(--line)}
-nav strong{font-size:20px}
-a,button,select{background:var(--panel);color:var(--text);border:1px solid var(--line);font:inherit;padding:9px 14px;border-radius:5px;text-decoration:none;cursor:pointer}
-a{background:var(--tint);border-color:var(--line);font-weight:700}
-button:hover,a:hover{border-color:var(--accent)}
-.options{align-items:end;margin-bottom:16px}
-label:not([hidden]){display:grid;gap:4px;font-size:13px;color:var(--muted)}
-select{font-size:15px}
+.score{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 #best{margin-left:auto;color:var(--gold)}
 progress{width:100%;height:13px;accent-color:var(--good);margin:5px 0 12px}
 #stage{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -17,7 +6,7 @@ article{min-width:0;background:var(--panel);border:1px solid var(--line);border-
 #current{background:var(--tint);border-color:var(--good)}
 h1,h2{margin:0}
 h1{font-size:36px}
-h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+#stage h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 #current h2,.hit{color:var(--good)}
 .miss{color:var(--bad)}
 #stage svg{width:100%;display:block;height:clamp(195px,34vh,300px);fill:var(--text);font-size:15px;dominant-baseline:central;text-anchor:middle}
@@ -27,13 +16,11 @@ details{padding:10px;border-top:1px solid var(--line);color:var(--muted)}
 summary{cursor:pointer}
 #gripText{white-space:pre-line}
 @media(max-width:620px){
-  nav strong{display:none}
-  nav,main{padding:10px}
-  nav,.options,.score,#stage{gap:6px}
+  #chords-app .options,.score,#stage{gap:6px}
   a,button,select{padding:8px;font-size:14px}
   article{padding:10px 2px}
   h1{font-size:26px}
-  h2{font-size:10px}
+  #stage h2{font-size:10px}
   #stage svg{height:auto;min-height:125px;font-size:17px}
   .score,.key{font-size:13px}
 }

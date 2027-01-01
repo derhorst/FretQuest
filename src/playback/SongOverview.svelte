@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PageHeader from '../shared/PageHeader.svelte';
   import {actions,barHistory,playDisabled,scoreDetails,tuningLabel,trackChoices,selectedTrack,activeStarter} from './practice-state.ts';
   import {ui,read,save} from '../progress/profile.ts';
   import {partStats,suggest,validLayout,type Boundary} from './song-parts.ts';
@@ -23,13 +24,14 @@
   }
 </script>
 
-  <div class="title">
-    <div translate="no">
-      <h1 id="songTitle">{$scoreDetails.title||$scoreDetails.artist}</h1>
-      {#if $scoreDetails.title&&$scoreDetails.artist}<p>{$scoreDetails.artist}</p>{/if}
-    </div>
-    <button class="primary" onclick={()=> $actions.openPlayer()}>▶ {ui('Play song','Song spielen')}</button>
-  </div>
+<PageHeader title={$scoreDetails.title||$scoreDetails.artist} headingId="songTitle"
+  eyebrow={ui('My songs','Meine Songs')} back={$activeStarter?'songs.html#starters':'songs.html'}>
+  {#snippet action()}
+    <button class="appAction" onclick={()=> $actions.openPlayer()}>▶ {ui('Play song','Song spielen')}</button>
+  {/snippet}
+  {#if $scoreDetails.title&&$scoreDetails.artist}<p class="artist" translate="no">{$scoreDetails.artist}</p>{/if}
+</PageHeader>
+<div class="pageBody">
   <div class="meta">
     <span>{book.song.tempo} BPM</span><span>{time(book.song.duration)}</span><span>{$tuningLabel}</span>
     {#if $trackChoices.filter(t=>t.playable).length>1}
@@ -111,22 +113,21 @@
   {/if}
   {#if book.unsaved}<p role="alert">{ui('Could not save your progress on this device.','Fortschritt konnte auf diesem Gerät nicht gespeichert werden.')}</p>{/if}
 
+</div>
 <style>
-  .title,.meta,.coach,.heading,.name,.buttons,.save,.edit,.lead{display:flex;align-items:center;gap:12px}
-  .title,.heading,.coach{justify-content:space-between}
-  .title{margin:18px 0 12px}
-  h1,h2,p{margin:0}
-  h1,h2{font:650 clamp(32px,5vw,47px)/1.07 var(--serif);letter-spacing:-.025em}
-  h2{font-size:26px;color:inherit;text-transform:none}
-  .title p{font-size:19px}
+  .meta,.coach,.heading,.name,.buttons,.save,.edit,.lead{display:flex;align-items:center;gap:12px}
+  .heading,.coach{justify-content:space-between}
+  h2,p{margin:0}
+  h2{font:var(--section-title);letter-spacing:-.03em;color:inherit;text-transform:none}
+  .artist{font-size:18px;margin-top:8px}
   p,.meta,.stats span{color:var(--muted);font-size:14px}
   p{margin-top:4px}
   .meta,.edit,.save{flex-wrap:wrap}
   .meta{gap:7px 21px}
   .meta select{margin-left:auto}
-  .coach{background:#211f1c;color:#fff7e7;margin-top:24px;padding:22px 25px;border-radius:8px;gap:24px}
-  .coach small{display:block;color:var(--brass);font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
-  .coach p{max-width:59ch;line-height:1.55;color:#e0d9ce;margin-top:8px}
+  .coach{background:var(--panel);color:var(--text);border:1px solid var(--line);margin-top:var(--space);padding:var(--space);border-radius:var(--radius);gap:24px}
+  .coach small{display:block;color:var(--accent);font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px}
+  .coach p{max-width:59ch;line-height:1.55;color:var(--muted);margin-top:8px}
   button{font-size:14px;white-space:nowrap}
   button.primary{font-size:15px;padding:11px 18px}
   .lead{font-size:14px;margin:12px 0;gap:7px}
@@ -141,7 +142,7 @@
   .edit input{flex:1;min-width:110px;width:120px;padding:9px;border-radius:5px;border:1px solid var(--line);font:inherit;background:var(--panel);color:inherit}
   .save{justify-content:end;margin-top:18px}
   @media(max-width:690px){
-    .title,.coach{align-items:flex-start;flex-direction:column;gap:14px}
+    .coach{align-items:flex-start;flex-direction:column;gap:14px}
     .coach{padding:18px}
     .meta select{margin:0}
     li{grid-template-columns:1fr auto}

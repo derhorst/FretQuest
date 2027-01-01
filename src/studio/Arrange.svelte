@@ -235,7 +235,6 @@
 </script>
 
 <svelte:window onkeydown={keys}/>
-<h1>{song?ui('Edit arrangement','Arrangement bearbeiten'):ui('Create song','Song erstellen')}</h1>
 {#if song}
   <AddYouTube bind:this={video} {refresh}/>
   <div class="line original">

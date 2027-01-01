@@ -21,7 +21,6 @@
     finally{busy=false;}
   }
 </script>
-<h1>{ui('Export project','Projekt exportieren')}</h1>
 <section class="box">
   <h3>{song.title}</h3>
   <p>{song.artist||song.trackName} · {settings.timing?.anchors.length??0} {ui('sync markers','Sync-Marker')}</p>
