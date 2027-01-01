@@ -7,10 +7,11 @@
   import {strictMatcher} from '../drills/chord-drill.ts';
   import {courseTarget} from './course-target.ts';
   import {rhythmAttempt,rhythmClock,rhythmPlan,type RhythmVerdict} from './rhythm-practice.ts';
+  import HandGuide from './HandGuide.svelte';
   import type {Lesson} from './course.ts';
 
-  let {lesson,bpm,initialBpm,setTempo,board,index,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss}:{
-    lesson:Lesson;bpm:number;initialBpm:number;setTempo:(bpm:number)=>void;board:Fretboard;index:number;roundIndex:number;
+  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss}:{
+    lesson:Lesson;bpm:number;initialBpm:number;setTempo:(bpm:number)=>void;board:Fretboard;index:number;shown:number;roundIndex:number;
     listener?:GuitarListener;touch:boolean;enableTap:()=>void;active:boolean;playingPitch:boolean;
     rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string)=>void;
   }=$props();
@@ -109,17 +110,13 @@
       onchange={e=>editTempo(e.currentTarget)} onkeydown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>
   </label>
   <button class={{pulse:true,primary:!running}} aria-pressed={running} disabled={!ready||playingPitch}
-    aria-label={running&&counting?ui('Stop count-in','Einzählen stoppen')+' · '+counter:undefined}
+    aria-label={running?(counting?ui('Stop count-in','Einzählen stoppen')+' · '+counter:'Pause'):ui('Play','Spielen')}
     onclick={toggle}>
     {#if running&&counting}■ {counter}
     {:else if running}Ⅱ Pause
     {:else}▶ {ui('Play','Spielen')}{bpm===initialBpm?'':' · '+bpm}{/if}
   </button>
-  <div class="beats" aria-label={ui('Beat','Zählzeit')}>
-    {#each plan.counts as count,i}
-      <span class={{now:slot===i,weak:i%plan.division!==0,play:plan.slots.includes(i)}}>{count}</span>
-    {/each}
-  </div>
+  <HandGuide {lesson} {plan} {shown} slot={suspended?-1:slot}/>
   {#if !ready&&!playingPitch}
     <button onclick={enableTap}>{ui('Tap without mic','Ohne Mikro tippen')}</button>
   {:else}
@@ -133,24 +130,18 @@
 <style>
   .rhythm{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:6px 0 10px;font-size:14px}
   @media(min-height:560px){
-    .rhythm{position:sticky;top:var(--shell-height,0);background:var(--panel);padding:4px 0;z-index:3}
+    .rhythm{position:sticky;top:calc(var(--shell-height) + var(--exercise-nav-height));background:var(--panel);padding:4px 0;z-index:3}
   }
   .tempo{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 10.6em;color:var(--muted)}
   .tempo input{font:inherit;font-weight:650;font-variant-numeric:tabular-nums;width:5em;padding:8px 5px;
     background:var(--panel);color:var(--text);border-radius:5px;border:1px solid var(--line);min-height:40px}
   .pulse{min-width:8em;font-variant-numeric:tabular-nums}
-  .beats{display:flex;flex:1 1 174px;gap:3px;max-width:330px;font-variant-numeric:tabular-nums}
-  .beats span{flex:1;border:1px solid var(--line);border-radius:4px;text-align:center;line-height:30px;color:var(--muted)}
-  .beats .play{font-weight:750;color:var(--text);border-bottom:3px solid var(--accent)}
-  .beats .weak{font-size:12px;border-top-style:dashed}
-  .beats .now{color:var(--black);background:var(--brass);border-color:var(--brass)}
   strong{width:9em;text-align:center}
   .tap{touch-action:manipulation;user-select:none;min-width:120px}
   @container (max-width:740px){
     .tap{order:2;width:100%}
   }
   @container (max-width:620px){
-    .beats{order:1;flex-basis:100%;max-width:none}
     .pulse{min-width:7em;padding:10px 8px}
     .tempo{flex-basis:10.4em}
     strong{width:auto;flex:1}

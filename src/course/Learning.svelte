@@ -37,7 +37,6 @@
   }
   import LessonScore from './LessonScore.svelte';
   import RhythmCoach from './RhythmCoach.svelte';
-  import HandGuide from './HandGuide.svelte';
   import {lessonScore} from './lesson-score.ts';
   import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPlanner,startingTempo,timedLesson} from './lesson-rhythm.ts';
   import {fingerNames} from '../shared/fingering.ts';
@@ -380,15 +379,19 @@
       where=(stroke.up?ui('↑ Upstroke','↑ Aufschlag'):ui('↓ Downstroke','↓ Abschlag'))+
         ' · '+ui('Beat ','Zählzeit ')+count+(stroke.up?' &':'')+' · '+ui('Bar ','Takt ')+(bar+1);
     }
+    const nextRound=shown+1===lesson.steps.length;
+    const nextLabel=next&&nextRound?ui('Next round','Nächste Runde'):tr('Up next');
     let upcoming=roundIndex+1<rounds.length?tr('Next round coming up'):tr('Last note');
+    let nextPosition='';
     if(next){
-      upcoming=tr('Up next ')+(shown<last?tr('again '):'')+labelFor(next);
+      upcoming=labelFor(next);
+      if(shown<last)nextPosition=ui('Strum again','Noch einmal anschlagen');
       if(next.notes.length===1 && !lesson.recall){
         const pos=next.positions[0];
-        upcoming=tr('Up next ')+stringName(pos.string)+(pos.fret?tr(' · Fret ')+pos.fret+' ('+labelFor(next)+')':'');
+        upcoming=stringName(pos.string);
+        if(pos.fret)nextPosition=ui('Fret ','Bund ')+pos.fret+' ('+labelFor(next)+')';
       }
     }
-    if(next && shown+1===lesson.steps.length)upcoming=upcoming.replace(tr('Up next '),tr('Next round · '));
 
     if(findString)where=stringName(p.string)+tr(' · No. ')+(6-p.string);
     if(hiddenNote){
@@ -398,7 +401,7 @@
     if(lesson.id.startsWith('gym'))where+=' · '+(!isLegato(lesson,shown)?tr('Pick'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
     if(grip)where+=' · '+ui('Hold '+grip.data,grip.data+' halten');
     if(lesson.picking)where+=' · '+fingerNames[pickingFinger(step).index];
-    return {where:revealed?location:where,upcoming};
+    return {where:revealed?location:where,upcoming,nextLabel,nextPosition};
   });
   function strike(correct:boolean){
     strikeKind=correct?'hit':'miss';
@@ -526,19 +529,17 @@
   });
 </script>
 
-<ExerciseNav title={hub?tr('Ear training'):tr('Learn guitar')} hidden={phase==='map'}
+<ExerciseNav title={$setlistAction?ui('Today’s setlist','Heutige Setlist'):hub?tr('Ear training'):ui('Learning path','Lernpfad')}
+  back={()=> $setlistAction?location.assign(setlistHome):map()} hidden={phase==='map'}
   restart={active||phase==='paused'?()=>start(lesson,'restart'):undefined}
-  pause={active?$pauseGame:undefined}
+  paused={phase==='paused'} pause={phase==='paused'?begin:active&&!timed?$pauseGame:undefined}
   microphone={()=>{if(listener)stop();else{touch=false;void connect();}}}/>
 <main class={{pageFrame:phase==='map'}}>
   <section id="map" hidden={phase!=='map'||hub}><CourseMap bind:this={courseMap} visible={phase==='map'&&!hub} {start} {exam}/></section>
   {#if hub&&phase==='map'}<EarHub {start} progress={earProgress}/>{/if}
   <section id="game" hidden={phase==='map'}>
-    <div class="lessonLinks">
-      <button id="back" onclick={()=> $setlistAction?location.assign(setlistHome):map()}>{$setlistAction?'← '+ui('Today’s setlist','Heutige Setlist'):hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
-      {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt compact/>{/if}
-    </div>
-    <article>
+    {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt/>{/if}
+    <article class={{patternExercise:usePattern&&(active||phase==='paused')}}>
       {#if examLevel<0}<p>{ui('Placement · play each sample without mistakes or hints. Stop at the first challenge.','Einstufung · Spiele jede Probe ohne Fehler oder Tipps bis zur ersten Schwierigkeit.')} {examStep+1}/{examItems.length}</p>
       {:else if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} {examStep===examItems.length-1?ui('· Boss performance with a two-bar intro','· Boss-Auftritt mit zwei Takten Intro'):''} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
       <small id="path">{inRepair?ui('Extra practice','Zusatzübung'):path+(bonus?ui(' + extra practice',' + Zusatzübung'):'')}</small><h1 id="title">{lesson.title}</h1>
@@ -558,6 +559,7 @@
             {#key lesson.id}
               <details class="coach">
                 <summary>{place.unit.title} · {ui('Practice tips','Übetipps')}</summary>
+                {#if usePattern&&(active||phase==='paused')}<p class="patternTip">{lesson.tip}</p>{/if}
                 <p><strong>{ui('Goal','Ziel')}</strong> · {place.unit.objectives[lesson.id]}</p>
                 <p>{place.unit.why}</p>
                 <p>{place.unit.check}</p>
@@ -577,7 +579,7 @@
         {/if}
       {/if}
       <div id="scalePattern" bind:this={patternHost} hidden={!preview&&!(active&&usePattern)}></div>
-      <div id="overview" hidden={!preview}>
+      <div id="overview" hidden={phase!=='overview'}>
         {#if lesson.id==='major4'&&phase==='overview'}
           <div id="phrase">
             <p>{tr('Four notes for your phrase')}</p>
@@ -590,16 +592,15 @@
             <button id="undo" disabled={!choices.length} onclick={()=>choices.pop()}>{tr('Remove last note')}</button>
           </div>
         {/if}
-        <button class="primary" id="begin"  disabled={lesson.id==='major4'&&choices.length!==4} onclick={begin}>
-          {phase==='paused'?tr('Keep practicing →'):tr('Start exercise →')}
+        <button class="primary" id="begin" disabled={lesson.id==='major4'&&choices.length!==4} onclick={begin}>
+          {tr('Start exercise →')}
         </button>
       </div>
-      <div id="play" hidden={!active}>
-        <button id="reviewPattern" hidden={!patternSteps.length} onclick={overview}>{tr('Pause highlighting')}</button>
+      <div id="play" hidden={!active&&phase!=='paused'} inert={phase==='paused'}>
         <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={roundStart+index}></progress>
         {#if timed&&(active||phase==='paused')}
           {#key attemptId}
-            <RhythmCoach {lesson} {bpm} {initialBpm} {setTempo} {board} {index} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
+            <RhythmCoach {lesson} {bpm} {initialBpm} {setTempo} {board} {index} {shown} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
               rewind={i=>{index=i;flagged=[];}} {hit} {miss}/>
           {/key}
         {/if}
@@ -631,15 +632,34 @@
           </section>
         {/if}
         <div id="performance" aria-busy={loadingScore} hidden={!!question&&!recognized}>
-          {#if active&&(!question||recognized)}
+          {#if (active||phase==='paused')&&(!question||recognized)}
+            <div class={["cueGrid","lessonCues",{solo:!cue.upcoming}]}>
+              <div class="cueCard current">
+                <small id="prompt" aria-live="polite" class={{cueLabel:true,repeatCue:repeated&&!timed}}>
+                  {playingPitch?tr('Listening…'):earPaused?tr('Try it out'):timed?ui('Follow the beat','Folge dem Takt'):repeated
+                    ? (touch?(single?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
+                    : (touch?tr('Choose now'):tr('Play now'))}
+                </small>
+                <h2 id="target">{hiddenNote&&!revealed?'?':showString?stringName(p.string):labelFor(t)}</h2>
+                <p id="where" class={{stringTarget:findString}} aria-live="polite">{cue.where}</p>
+              </div>
+              {#if cue.upcoming}
+                <div class="cueCard">
+                  <small class="cueLabel">{cue.nextLabel}</small>
+                  <h2 id="next">{cue.upcoming}</h2>
+                  {#if cue.nextPosition}<p>{cue.nextPosition}</p>{/if}
+                </div>
+              {/if}
+            </div>
+            {#if !ear&&feedback}<div role="status" id="feedback">{feedback}</div>{/if}
             {#if part&&!notationFailed}
-              <div role="group" aria-label={tr('Exercise sequence')}>
+              <div class="lessonSheet" role="group" aria-label={tr('Exercise sequence')}>
                 {#if loadingScore}
                   <div class="loadingScore" role="status">{ui('Loading score…','Partitur wird geladen …')}</div>
                 {/if}
-                <LessonScore {part} bind:ready={scoreReady} index={roundStart+shown} follow={!touch} failed={()=>notationFailed=true}/>
+                <LessonScore {part} bind:ready={scoreReady} index={roundStart+shown} follow={active&&!touch} failed={()=>notationFailed=true}/>
                 {#if repairPart}
-                  <LessonScore part={repairPart} index={inRepair?shown:-1} follow={!touch} failed={()=>notationFailed=true}/>
+                  <LessonScore part={repairPart} index={inRepair?shown:-1} follow={active&&!touch} failed={()=>notationFailed=true}/>
                 {/if}
               </div>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
@@ -660,29 +680,20 @@
               </div>
             {/if}
             <div class="panel">
-              <div>
-                <small id="prompt" aria-live="polite" class={{repeatCue:repeated&&!timed}}>
-                  {playingPitch?tr('Listening…'):earPaused?tr('Try it out'):timed?ui('Follow the beat','Folge dem Takt'):repeated
-                    ? (touch?(single?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
-                    : (touch?tr('Choose now'):tr('Play now'))}
-                </small>
-                <h2 id="target" class={{form:!single||showString}}>{hiddenNote&&!revealed?'?':showString?stringName(p.string):labelFor(t)}</h2>
-                <p id="where" class={{stringTarget:findString}} aria-live="polite">{cue.where}</p>
-                {#if lesson.strum||lesson.picking}
-                  <HandGuide {lesson} {meter} {shown}/>
-                {/if}
-                <p id="next">{cue.upcoming}</p>
-                <button class="primary" id="hear" hidden={!hiddenNote} title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>
-                <button id="hint" hidden={!lesson.recall||revealed} onclick={hint}>
-                  {!tipIndex?tr('Show hint'):tipIndex===tips.length?tr('Reveal answer'):tr('Next hint')}
-                </button>
-                <p id="listeningTip" role="status" hidden={!tipIndex||revealed}>{tips[tipIndex-1]}</p>
-                <div id="earPractice" hidden={!ear}>
-                  <button id="pauseEar" class={{primary:earPaused}} onclick={()=>setEarPaused(!earPaused)}>{earPaused?tr('Resume scoring'):tr('Pause scoring')}</button>
-                  <p id="pauseNote" role="status" hidden={!earPaused}>{tr('Scoring paused. Try notes on your guitar. Scoring resumes when you continue.')}</p>
+              {#if lesson.recall||ear}
+                <div class="listeningTools">
+                  <button class="primary" id="hear" hidden={!hiddenNote} title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>
+                  <button id="hint" hidden={!lesson.recall||revealed} onclick={hint}>
+                    {!tipIndex?tr('Show hint'):tipIndex===tips.length?tr('Reveal answer'):tr('Next hint')}
+                  </button>
+                  <p id="listeningTip" role="status" hidden={!tipIndex||revealed}>{tips[tipIndex-1]}</p>
+                  <div id="earPractice" hidden={!ear}>
+                    <button id="pauseEar" class={{primary:earPaused}} onclick={()=>setEarPaused(!earPaused)}>{earPaused?tr('Resume scoring'):tr('Pause scoring')}</button>
+                    <p id="pauseNote" role="status" hidden={!earPaused}>{tr('Scoring paused. Try notes on your guitar. Scoring resumes when you continue.')}</p>
+                  </div>
+                  {#if ear}<div role="status" id="feedback">{feedback}</div>{/if}
                 </div>
-                <div role="status" id="feedback">{feedback}</div>
-              </div>
+              {/if}
               {#if findString&&!revealed}
                 <div id="stringGuide" aria-hidden="true">
                   {#each [5,4,3,2,1,0] as s}

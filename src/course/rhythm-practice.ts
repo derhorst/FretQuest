@@ -1,7 +1,7 @@
 import {TempoModePractice,type Frame,type JudgeOptions,type PracticeMatcher,type PracticeTarget} from 'fretted';
 import {scheduleClick} from '../audio/count-in.ts';
 import type {Lesson} from './course.ts';
-import {exampleRhythm,lessonMeter} from './lesson-rhythm.ts';
+import {exampleRhythm,lessonMeter,pickingFinger} from './lesson-rhythm.ts';
 
 export function rhythmPlan(lesson:Lesson,bpm:number){
   const {perBar,meter,duration}=lessonMeter(lesson);
@@ -28,6 +28,20 @@ export function rhythmPlan(lesson:Lesson,bpm:number){
 }
 
 export type RhythmPlan=ReturnType<typeof rhythmPlan>;
+// The hand and the metronome share one clock grid. A silent pass occupies
+// a slot but does not advance the attack index or the picking sequence.
+export function handMarks(lesson:Lesson,plan:RhythmPlan,index:number){
+  if(!lesson.strum&&!lesson.picking)return;
+  const start=index-index%plan.perBar;
+  return plan.counts.map((_,slot)=>{
+    const attack=plan.slots.indexOf(slot);
+    if(attack<0)return '–';
+    if(lesson.strum)return lesson.strum[slot*2/plan.division]==='U'?'↑':'↓';
+    const note=lesson.steps[start+attack];
+    return note?pickingFinger(note).symbol:'–';
+  });
+}
+
 export type RhythmVerdict=
   | {type:'hit'|'missed'|'extra'|'wrong'}
   | {type:'early'|'late';ms:number};

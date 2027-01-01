@@ -1,6 +1,4 @@
 <script lang="ts">
-  import Focus from './Focus.svelte';
-  const game=!location.pathname.endsWith('practice.html');
   import {ui} from '../progress/profile.ts';
   import {micState,signalQuality} from '../audio/microphone.ts';
   import {tr} from '../i18n/i18n.ts';
@@ -9,7 +7,6 @@
   const label=$derived(active?tr('Stop microphone'):$micState==='starting'?tr('Starting microphone…'):tr('Enable microphone'));
 </script>
 {#if active&&($signalQuality==='hot'||$signalQuality==='quiet')}<span class="quality">{$signalQuality==='hot'?ui('Input too loud','Pegel zu hoch'):ui('Low signal','Leises Signal')}</span>{/if}
-{#if game}<Focus/>{/if}
 <button id="mic" type="button" class="micIcon" title={label} aria-label={label} aria-pressed={active}
   aria-busy={$micState==='starting'} {disabled} onclick={toggle}>
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -21,6 +18,9 @@
 </button>
 <style>
   .quality{font-size:12px;color:var(--gold)}
+  @media(max-width:900px){
+    .quality{position:absolute;right:0;top:calc(100% + 6px);white-space:nowrap;z-index:5;padding:3px 8px;background:var(--panel);border:1px solid var(--line);border-radius:5px;pointer-events:none}
+  }
   #mic.micIcon{display:inline-grid;place-items:center;min-width:38px;min-height:38px;padding:6px;border:1px solid var(--line);border-radius:5px;background:var(--panel);color:var(--muted)}
   #mic.micIcon[aria-pressed=true]{color:var(--good);background:var(--tint);border-color:var(--good)}
   #mic.micIcon:hover,#mic.micIcon:focus-visible{border-color:currentColor}

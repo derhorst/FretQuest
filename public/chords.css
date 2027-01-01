@@ -1,13 +1,5 @@
-.score{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
-#best{margin-left:auto;color:var(--gold)}
-progress{width:100%;height:13px;accent-color:var(--good);margin:5px 0 12px}
-#stage{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-article{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:8px;text-align:center;padding:12px}
-#current{background:var(--tint);border-color:var(--good)}
-h1,h2{margin:0}
-h1{font-size:36px}
-#stage h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-#current h2,.hit{color:var(--good)}
+#stage h1{margin:0;font-size:36px}
+.hit{color:var(--good)}
 .miss{color:var(--bad)}
 #stage svg{width:100%;display:block;height:clamp(195px,34vh,300px);fill:var(--text);font-size:15px;dominant-baseline:central;text-anchor:middle}
 #feedback{font-size:18px;font-weight:650;text-align:center;margin:14px 0}
@@ -16,19 +8,15 @@ details{padding:10px;border-top:1px solid var(--line);color:var(--muted)}
 summary{cursor:pointer}
 #gripText{white-space:pre-line}
 @media(max-width:620px){
-  #chords-app .options,.score,#stage{gap:6px}
+  #chords-app .options{gap:6px}
   a,button,select{padding:8px;font-size:14px}
-  article{padding:10px 2px}
-  h1{font-size:26px}
-  #stage h2{font-size:10px}
+  #stage h1{font-size:26px}
   #stage svg{height:auto;min-height:125px;font-size:17px}
-  .score,.key{font-size:13px}
+  .key{font-size:13px}
 }
-#stage[hidden]{display:none}
+.tempo[hidden]{display:none}
 .tempo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:14px}
-#clock,#bpm{font-variant-numeric:tabular-nums}
-#clock{font-size:26px;min-width:4ch}
-#clock.warn{color:var(--bad)}
+#bpm{font-variant-numeric:tabular-nums}
 #click[aria-pressed=true]{color:var(--good);border-color:var(--good)}
 #beats{display:flex;gap:7px}
 #beats i{width:12px;height:12px;background:var(--line);border-radius:50%}
@@ -36,8 +24,7 @@ summary{cursor:pointer}
 #boost{margin-left:auto;color:var(--muted);font-size:14px}
 #empty{color:var(--gold)}
 #reviewLabel,#review{min-width:0;max-width:100%}
-progress[hidden]{display:none}
-@media(max-width:620px){.tempo{gap:9px;padding:8px}#boost{margin:0}#clock{font-size:21px}#beats i{width:9px;height:9px}}
+@media(max-width:620px){.tempo{gap:9px;padding:8px}#boost{margin:0}#beats i{width:9px;height:9px}}
 .series{margin:0 0 12px}
 .seriesTop,.series ol,.seriesTop div{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .seriesTop{justify-content:space-between}

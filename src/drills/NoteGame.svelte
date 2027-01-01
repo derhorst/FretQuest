@@ -1,5 +1,6 @@
 <script lang="ts">
   import StrumHint from '../shared/StrumHint.svelte';
+  import RoundStatus from './RoundStatus.svelte';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
@@ -223,11 +224,10 @@
 </script>
 
 <ExerciseNav title={tr('Find notes')} microphone={toggleMic}
-  restart={inRound?restart:undefined} newRound={finished?undefined:reset}
+  restart={finished?undefined:inRound?restart:reset}
   paused={pausedAt!==undefined} pause={inRound?(pausedAt===undefined?pause:resume):undefined}/>
 <main>
   {#if !$focusPlay&&!finished}<MicPrompt/>{/if}
-  {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
   <button class="roundSetup" aria-expanded={configuring} onclick={()=>configuring=!configuring}>
       {ui('Round settings','Rundeneinstellungen')} · {timed?'1:00':tr('10 challenges · no time limit')} {configuring?'▴':'▾'}
     </button>
@@ -261,17 +261,25 @@
   {#if finished}
     <Result title={newBest?tr('New record!'):''} hits={index} errors={mistakes} detail={points+tr(' Points')}/>
   {/if}
-  <section class="quest" hidden={finished}>
-    <div aria-live="polite">
-      <div id="number">{#if streak>1}{streak}× · {/if}{#if prefs.capo}Capo {prefs.capo} · {/if}{timed?solved+tr(' solved'):finished?tr('10 / 10 solved'):tr('Challenge ')+(index+1)+' / '+ROUND_SIZE}{saveFailed?tr(' · Could not save'):''}</div>
-      <h1 id="question">{finished?(newBest?tr('New record!'):tr('Round complete!')):label(current.midi)}</h1>
-      <div id="position">{finished?points+(timed?tr(' points in 60 seconds'):tr(' of 1,000 points')):stringName(current.string)+tr(' · Fret ')+range.replace('-','–')}</div>
-      <div id="upcoming">{finished?'':next?tr('Up next ')+label(next.midi)+' · '+stringName(next.string):timed?'':tr('Last challenge')}</div>
-    </div>
-    <strong id="clock" hidden={!timed} class={{urgent:left<=10}} role="timer" aria-label={tr('Time left')}>{left===60?'1:00':'0:'+String(left).padStart(2,'0')}</strong>
-    <div class="points"><strong id="points">{points}{tr(' Points')}</strong><div id="best">{tr('Record · ')}{best||'–'}</div></div>
-  </section>
-  <progress max={timed?60:ROUND_SIZE} value={timed?left:solved} aria-label={timed?tr('Seconds remaining'):tr('Solved')}></progress>
+  {#if !finished}
+    <RoundStatus seconds={timed?left:undefined} {timed} {points} {streak} {best}
+      summary={timed?solved+tr(' solved'):tr('Challenge ')+(index+1)+' / '+ROUND_SIZE}
+      progress={timed?{max:60,value:60-left}:{max:ROUND_SIZE,value:solved}}/>
+    <section class="cueGrid" aria-live="polite">
+      <div class="cueCard current">
+        <div class="cueLabel">{tr('Play now')}{#if prefs.capo} · Capo {prefs.capo}{/if}</div>
+        <h1 id="question">{label(current.midi)}</h1>
+        <div id="position">{stringName(current.string)}{tr(' · Fret ')}{range.replace('-','–')}</div>
+      </div>
+      <div class="cueCard" id="upcoming">
+        <div class="cueLabel">{next||timed?tr('Up next'):tr('Last challenge')}</div>
+        <strong>{next?label(next.midi):'–'}</strong>
+        <div>{next?stringName(next.string):''}</div>
+      </div>
+    </section>
+  {:else if saveFailed}
+    <p role="alert">{tr('Statistics not saved')}</p>
+  {/if}
   <div hidden={finished} id="scroll" bind:this={scroll}>
     <NoteBoard {open} {low} {high} active={finished?-1:current.string} {marks} {choose}/>
   </div>

@@ -4,14 +4,17 @@
   import {setlistAction} from '../shell/setlist-action.ts';
   import {advanceSetlist} from '../progress/setlist.ts';
   import Sections from './Sections.svelte';
-  import MicButton from '../shared/MicButton.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import Result from '../shared/Result.svelte';
   import {loopRange,performanceResult,playerView,songLoop,songReport,barHistory,songBook} from './practice-state.ts';
   import {ui} from '../progress/profile.ts';
-  import {actions,exerciseDone,countProgress,playLabel,playDisabled,testSignal} from './practice-state.ts';
+  import {actions,pauseMenu,exerciseDone,countProgress,playLabel,playDisabled,testSignal} from './practice-state.ts';
   import {tr} from '../i18n/i18n.ts';
   const scales=new URLSearchParams(location.search).has('scales');
+  function openSettings(){
+    $pauseMenu();
+    document.querySelector<HTMLDialogElement>('#settings')?.showModal();
+  }
 </script>
 <div class="controls playLine">
   <label>Mode<select id="mode" onchange={e=>$actions?.changeMode(e.currentTarget.value)}><option value="wait">Wait for the right notes</option><option value="tempo">Play in time</option><option value="rank">Play for points</option></select></label>
@@ -21,8 +24,12 @@
       aria-label={$countProgress?ui('Stop count-in','Einzählen stoppen')+' · '+$countProgress:undefined}
       title={!$playLabel?tr('Loading sounds…'):undefined} onclick={()=> $actions?.play()}>{$countProgress||$playLabel||tr('Play')}</button>
   </div>
-  <MicButton toggle={()=> $actions?.microphone()} disabled={!$actions}/>
-  <button id="restart" onclick={()=> $actions?.restart()}>Restart</button>
+  <button data-dialog="settings" onclick={openSettings} aria-haspopup="dialog" aria-label={ui('Playback settings','Wiedergabeeinstellungen')}>
+    <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <path d="M3 8v4M7.5 4v12M12 2v16M16.5 6v8"/>
+    </svg>
+    <span>Audio</span>
+  </button>
 </div>
  {#if $actions&&!$testSignal&&!$exerciseDone&&$playerView!=='edit'}<MicPrompt/>{/if}
  {#if !scales&&$playerView==='practice'}

@@ -334,15 +334,24 @@ button.primary {background:var(--brass);color:var(--black);border-color:transpar
 #play::before {content:'▶';margin-right:8px;font-size:12px}
 body.playing #play::before {content:'Ⅱ'}
 #play.counting::before {content:'■'}
-.gameNav button,#restart,#example {background:transparent}
+.gameNav button,#example {background:transparent}
 #openRecords,#scaleBest,#best {color:var(--gold)}
 #trainer {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-left:auto;color:var(--good);font-size:14px}
 .exerciseLine button span {color:var(--accent);margin-left:10px}
 .playLine,.sources,#transport {align-items:center}
 .playLine {margin-top:12px}
+.playLine button[data-dialog]{display:inline-flex;align-items:center;justify-content:center;gap:6px;margin-left:auto;min-width:38px}
+@media(max-width:850px){
+  .playLine button[data-dialog] span{display:none}
+  .gameNav .inner .viewTab{padding-inline:5px}
+}
+@media(max-width:480px){
+  .gameNav .inner .viewTab{padding-inline:3px;font-size:12px;min-width:0}
+  .gameNav .inner .viewTab:not([aria-pressed]){min-width:28px}
+  body.scales .playLine>label{font-size:0;gap:0}
+}
 .playLine label,.sources label.songOnly {display:flex;align-items:center;gap:8px}
 #track {max-width:min(40vw,260px)}
-#restart {margin-left:auto}
 .sources {gap:8px}
 .sources .file:first-child {background:var(--tint);color:var(--text);border-color:var(--accent)}
 .sources .file {cursor:pointer;align-content:center}
@@ -383,14 +392,12 @@ summary {cursor:pointer}
   .gameNav button,button,select,.file {font-size:13px;padding:6px 8px}
   #trainer {margin-left:0}
   #play {min-width:105px}
-  #restart {margin-left:0}
   .menu {padding:16px}
   #scaleOptions {grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 }
 
 @media(max-width:540px) {
-  .gameNav button span {display:none}
-  .gameNav button[data-dialog] {font-size:20px;line-height:1;min-width:42px;min-height:42px}
+  .gameNav .viewTab:not([aria-pressed]) span {display:none}
 }
 #libraryStatus {color:var(--good);font-size:13px}
 
@@ -560,7 +567,6 @@ body.scales .patternKey,body.scales .patternFingers {margin:5px auto;line-height
   body.scales #play {min-width:80px}
   body.scales #mode {width:clamp(125px,42vw,166px)}
   body.scales .playLine :is(button,select){padding-inline:7px;font-size:12px}
-  body.scales #restart {margin-left:0}
   body.scales .exerciseLine button span {display:none}
   body.scales .exerciseLine button::after {content:' →'}
   body.scales .exerciseLine button {padding-inline:6px}
@@ -604,7 +610,6 @@ body:not(.scales) header{top:calc(var(--shell-height) + var(--nav-height))}
     width:var(--page-width);max-width:none;padding-inline:0
   }
 }
-.gameNav button.full{margin-left:auto;font-size:21px;padding:3px 11px}
 body[data-view]:not([data-view=edit]) :is(.sources,#youtubeForm,#barTools){display:none}
 body[data-view=play] #speedLabel{display:none}
 body[data-view=edit] header{position:static}
@@ -644,10 +649,9 @@ body.immersive.hideTools.playing header{top:0}
   .gameNav .inner{min-height:0;gap:4px}
   .gameNav button.viewTab{font-size:13px;padding:6px}
   .gameNav .viewTab[aria-pressed=true]::after{bottom:-6px}
-  body:not(.scales) #mode{max-width:128px}
+  body:not(.scales) #mode{max-width:154px;font-size:12px}
   body:not(.scales)[data-mode=wait] .playLine>label:has(#mode){flex:1;min-width:0;max-width:260px}
   body:not(.scales)[data-mode=wait] #mode{max-width:100%;width:100%;min-width:0}
-  body:not(.scales) #restart{margin-left:auto}
   body:not(.scales) #play{min-width:76px}
   body:not(.scales) .playLine>label{font-size:0;gap:0}
   body:not(.scales) .inner{padding-inline:8px}
@@ -670,16 +674,40 @@ body.immersive.hideTools.playing header{top:0}
 .loopTools small{color:var(--muted)}
 body.scales .globalGear{min-width:34px;padding:4px}
 body.scales .gameNav .inner{justify-content:flex-start}
-body.scales .gameNav .scalesOnly{margin-left:auto}
+body.scales .exerciseBack{margin-right:auto;white-space:nowrap}
+body.scales .gameNav .exerciseControls{margin-left:0}
+body.scales #openRecords{background:none;border-color:transparent;padding-inline:5px;font-size:13px}
+body.scales #openRecords:hover{border-color:var(--accent)}
+@media(min-width:601px) and (min-height:591px){body.scales #openRecords::after{content:' →'}}
+.editIcon{display:none}
+body.scales .gameNav .globalGear{font-size:18px;line-height:1;padding:4px;flex-shrink:0}
+@media(max-width:600px){
+  body.scales #openRecords{padding-inline:2px;font-size:11px}
+  body.scales .gameNav .exerciseBack{font-size:13px}
+}
 @media(min-width:851px) and (min-height:780px){
  body.scales:not(.playing) .shell{display:block}
  body.scales:not(.playing) .globalGear{display:none}
 }
+@media(max-width:420px){
+  .status .progressTitle{display:none}
+  .status #progressText{margin-left:0;white-space:nowrap}
+  .status .breakdown{float:none;margin:0}
+  .status .verdict:empty{display:none}
+  body:not(.scales) .status,body.scales .status{grid-template-columns:1.1fr 1fr 1.25fr}
+  body.scales .playLine>label:has(#mode){flex:1;min-width:0}
+  body.scales #mode{width:100%;min-width:0}
+}
 @media(max-width:370px){
- body.scales .gameNav button,body.scales .home{font-size:12px;padding-inline:5px}
- body.scales #openRecords{white-space:nowrap}
- .gameNav .inner{gap:3px}
- .gameNav .full{padding-inline:7px}
+  .gameNav .inner{gap:3px}
+  .gameNav .inner .viewTab:has(.editIcon){min-width:30px}
+  .editIcon{display:inline-block;vertical-align:middle}
+  .editLabel{display:none}
+  body:not(.scales) .status .big,body.scales .status .big{font-size:16px}
+  body:not(.scales) .status h2,body.scales .status h2{font-size:9px;letter-spacing:0}
+  .status .target:has(#gripButton:enabled) h2{padding-right:0}
+  #gripButton svg{display:none}
+  #gripButton:enabled{border-bottom:2px dotted var(--accent)}
 }
 body.immersive.hideTools.playing:not(:has(dialog[open])) .trainer{display:none}
 @media(max-width:720px){

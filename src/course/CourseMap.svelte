@@ -102,18 +102,9 @@
   <div class="courseMeta">{grades.length} {ui('levels','Stufen')} · {grades.reduce((n,g)=>n+g.units.length,0)} {ui('modules','Module')} · {course.length} {tr('lessons')}</div>
   <p id="stats">{done} / {course.length} {tr('complete')} · ★ {total} / {course.length*3}</p>
   <progress id="progress" max={course.length} value={done}></progress>
-  <div class="lessonOptions">
-    <button id="resume" class="appAction" onclick={()=>start(next)}>
-      {done===course.length?tr('Repeat'):done?tr('Next'):tr('Get started')} · {next.title} →
-    </button>
-    <label>{tr('Exercise length')}
-      <select id="lessonLength" value={length} onchange={event=>setLength(event.currentTarget.value)}>
-        <option value="short">{tr('Short · 1 pass')}</option>
-        <option value="standard">Standard</option>
-        <option value="intensive">{tr('Intensive · double')}</option>
-      </select>
-    </label>
-  </div>
+  <button id="resume" class="appAction" onclick={()=>start(next)}>
+    {done===course.length?tr('Repeat'):done?tr('Next'):tr('Get started')} · {next.title} →
+  </button>
 </PageHeader>
 <div class="pageBody">
 <div role="navigation" class="practiceLinks" aria-label={tr('Free practice')}>
@@ -139,6 +130,13 @@
   {#each paths as p,i}<option value={i}>{p[0]}</option>{/each}
  </select>
  <button onclick={()=>exam(-1)}>{ui('Find my level','Einstufung starten')} →</button>
+ <label class="length">{tr('Exercise length')}
+    <select id="lessonLength" value={length} onchange={event=>setLength(event.currentTarget.value)}>
+      <option value="short">{tr('Short · 1 pass')}</option>
+      <option value="standard">Standard</option>
+      <option value="intensive">{tr('Intensive · double')}</option>
+    </select>
+  </label>
 </div>
 {#if visible}<Studio {visible}/>{/if}
 {#if route>=0}

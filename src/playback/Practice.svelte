@@ -1,11 +1,10 @@
 <script lang="ts">
-  import Focus from '../shared/Focus.svelte';
+  import ExerciseControls from '../shared/ExerciseControls.svelte';
   import PlayTools from './PlayTools.svelte';
   import {ui} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
   const scales=new URLSearchParams(location.search).has('scales');
   import {actions,loopPending,bestTempo,roundLabel,autoLabel,testSignal} from './practice-state.ts';
-  import {pauseMenu} from './practice-state.ts';
   import PlayerGrip from './PlayerGrip.svelte';
   import PlayerSettings from './PlayerSettings.svelte';
   import ScaleOptions from '../scales/ScaleOptions.svelte';
@@ -23,10 +22,6 @@
   const overview=$derived(!scales&&$overviewOpen);
 
   let options=$state<ScaleOptions>();
-  function show(id:string){
-    $pauseMenu();
-    (document.getElementById(id) as HTMLDialogElement).showModal();
-  }
 </script>
 
 <PlayerGrip />
@@ -51,22 +46,26 @@
 {/if}
 <nav class={['gameNav',{covered:overview}]} aria-label="Player navigation" inert={overview}>
   <div class="inner">
-    {#if scales}<a class="home" href="scales.html">← {tr('Scales')}</a>{:else}<PlayTools/>{/if}
-
-    <div class="scalesOnly"><button id="openRecords" onclick={()=>options?.showRecords()} aria-label="Personal bests">{tr('Best tempo')}<span>{ui(' overview','-Übersicht')}</span></button></div>
-    {#if scales}<Focus/><button class="globalGear" onclick={()=>document.querySelector<HTMLButtonElement>('.shell .gear')?.click()} aria-label={tr('Settings')}>⚙</button>{/if}
-    <button data-dialog="settings"  onclick={()=>show('settings')} aria-haspopup="dialog" aria-label={ui("Playback settings","Wiedergabeeinstellungen")}>☷<span> {ui("Audio","Audio")}</span></button>
+    {#if scales}
+      <a class="exerciseBack" href="scales.html">← {tr('Scales')}</a>
+      <button class="globalGear" onclick={()=>document.querySelector<HTMLButtonElement>('.shell .gear')?.click()} aria-label={tr('Settings')}>⚙</button>
+      <ExerciseControls microphone={()=> $actions?.microphone()} restart={()=> $actions?.restart()} disabled={!$actions}/>
+    {:else}
+      <PlayTools/>
+    {/if}
   </div>
 </nav>
 <header class={{covered:overview}} inert={overview}>
   <div class="inner">
     <div class="scalesOnly exerciseLine">
       <button onclick={()=>options?.customize()}><strong id="exerciseName">{options?.label()}</strong> <span>Change →</span></button>
-      <strong id="scaleBest" role="status">{$bestTempo}</strong>
-    <div id="trainer">
-      <strong id="roundStatus" role="status">{$roundLabel}</strong>
-      <button id="stopRound" hidden={!$loopPending} onclick={()=> $actions.stopRound()}>Stop loop</button>
-    </div>
+      <button id="openRecords" onclick={()=>options?.showRecords()} aria-label={tr('Personal bests')} title={tr('View personal bests →')}>
+        <strong id="scaleBest" role="status">{$bestTempo}</strong>
+      </button>
+      <div id="trainer">
+        <strong id="roundStatus" role="status">{$roundLabel}</strong>
+        <button id="stopRound" hidden={!$loopPending} onclick={()=> $actions.stopRound()}>Stop loop</button>
+      </div>
     </div>
     <SongSources />
     <PlayerTransport />

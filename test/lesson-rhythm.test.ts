@@ -4,7 +4,7 @@ import {Fretboard,GuitarAnalyzer} from 'fretted';
 import {course} from '../src/course/course.ts';
 import {lessonRounds} from '../src/course/lesson-rounds.ts';
 import {lessonMeter,repairPlanner,repairPhrase,startingTempo,timedLesson} from '../src/course/lesson-rhythm.ts';
-import {rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/course/rhythm-practice.ts';
+import {handMarks,rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/course/rhythm-practice.ts';
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {strictMatcher} from '../src/drills/chord-drill.ts';
 import {courseTarget} from '../src/course/course-target.ts';
@@ -34,6 +34,17 @@ test('only pulse exercises require the clock, including their variations and rec
       }
     }
   }
+});
+
+test('the beat strip keeps silent strokes and picking fingers aligned with the current bar',()=>{
+  const marks=(id:string,index=0)=>handMarks(lesson(id),rhythmPlan(lesson(id),60),index);
+  assert.deepEqual(marks('strum1'),['↓','–','↓','–','↓','–','↓','↑']);
+  assert.deepEqual(marks('beat1'),['↓','↓','↓','↓']);
+  assert.deepEqual(marks('pick2'),['p','i','p','m','p','i','p','m']);
+  assert.equal(marks('beat3')?.length,6);
+  assert.equal(marks('time2'),undefined);
+  const twoBars={...lesson('pick2'),steps:'60 30 40 20 60 30 40 20 50 10 40 30 50 10 40 30'.split(' ')};
+  assert.deepEqual(handMarks(twoBars,rhythmPlan(twoBars,55),10),['p','a','p','i','p','a','p','i']);
 });
 
 test('counts and intervals match downstrokes, skipped beats, waltzes and compound time',()=>{

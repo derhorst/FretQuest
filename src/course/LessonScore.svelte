@@ -28,7 +28,7 @@
       const y=host.getBoundingClientRect().top;
       const clock=document.querySelector('#play .rhythm');
       const sticky=clock&&getComputedStyle(clock).position==='sticky'?clock.getBoundingClientRect().height:0;
-      const header=(document.querySelector('.shell')?.getBoundingClientRect().bottom??0)+sticky;
+      const header=(document.querySelector('.exerciseNav')?.getBoundingClientRect().bottom??0)+sticky;
       const top=lessonScroll(y+current.top,y+bottom,header,window.innerHeight);
       if(top){
         const smooth=prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;

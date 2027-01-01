@@ -2,6 +2,7 @@
   import SetlistReturn from '../shared/SetlistReturn.svelte';
   import StrumHint from '../shared/StrumHint.svelte';
   import {scheduleClick} from '../audio/count-in.ts';
+  import RoundStatus from './RoundStatus.svelte';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
@@ -331,7 +332,6 @@
   paused={pausedAt!==undefined} pause={stats.hits&&!ended?(pausedAt===undefined?pause:resume):undefined}/>
   <main>
     {#if !bus&&!ended}<MicPrompt required/>{/if}
-    {#if pausedAt!==undefined}<button class="resumeGame" onclick={resume}>▶ {ui('Resume','Fortsetzen')}</button>{/if}
     {#if inSeries}
       <section class="series" aria-live="polite">
         <div class="seriesTop">
@@ -367,23 +367,22 @@
 
     {/if}
     <p id="empty" hidden={!!queue.length}>{tr('Play a chord change with the microphone first. Changes with the most mistakes will appear first.')}</p>
-    <div class={["tempo",{pulse:lit>=0&&lit%2===0}]}>
-      <strong id="clock" class={{warn:stats.timed && seconds<=10}}>{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,'0')}</strong>
+    <div hidden={ended||!queue.length} class={["tempo",{pulse:lit>=0&&lit%2===0}]}>
       <button id="click" aria-pressed={audible} onclick={()=>audible=!audible}>{audible?tr('Metronome on'):tr('Metronome off')}</button>
       <strong id="bpm">{stats.bpm} BPM</strong>
       <div id="beats" aria-hidden="true">{#each [0,1,2,3] as i}<i class={{lit:lit===i}}></i>{/each}</div>
       <span id="boost">{warning || (stats.bpm===150?tr('Top tempo'):(4-stats.streak%4)+tr(' perfect changes until +5 BPM'))}</span>
     </div>
-    <div class="score">
-      <strong id="progress">{bus?'Test · ':''}{Math.max(0,stats.hits-1)}{mode==='single'?tr(' Hits'):tr(' Changes')}</strong>
-      <span id="points">{stats.timed?stats.score+tr(' Points'):tr('Endless')}{tr(' · Streak ')}{stats.streak}</span>
-      <span id="best">{stats.timed?tr('Record · ')+(best || '–'):''}</span>
-    </div>
-    <progress id="bar" hidden={!stats.timed} max="60" value={60-seconds} aria-label={tr('Round progress')}></progress>
-    <section id="stage" hidden={ended||!queue.length}>
+    {#if !ended&&queue.length}
+      <RoundStatus {seconds} timed={stats.timed}
+        summary={(bus?'Test · ':'')+Math.max(0,stats.hits-1)+(mode==='single'?tr(' Hits'):tr(' Changes'))}
+        points={stats.timed?stats.score:undefined} streak={stats.streak} {best}
+        progress={stats.timed?{max:60,value:60-seconds}:undefined}/>
+    {/if}
+    <section id="stage" class="cueGrid" hidden={ended||!queue.length}>
       {#each queue as task,i}
-        <article id={i?'preview':'current'}>
-          <h2 id={i?undefined:'chordCue'} class={{repeatCue:!i&&repeat}}>{i?tr('Up next'):repeat?tr('Strum again on the beat · ')+(stats.hits+1):tr('Form this chord')}</h2>
+        <article class={['cueCard',{current:!i}]} id={i?'preview':'current'}>
+          <h2 id={i?undefined:'chordCue'} class={{cueLabel:true,repeatCue:!i&&repeat}}>{i?tr('Up next'):repeat?tr('Strum again on the beat · ')+(stats.hits+1):tr('Play now')}</h2>
           <h1 id={i?'next':'now'}>{task.data}</h1>
           {#if i}
             <GripDiagram {board} id="following" name={task.data} positions={task.positions}/>
@@ -403,7 +402,7 @@
       <StrumHint/>
       <SetlistReturn/>
     </div>
-    <p class="key"><FingerKey/><br>{tr('○ open · × mute · The same number on several strings indicates a barre.')}</p>
+    <p class="key" hidden={ended||!queue.length}><FingerKey/><br>{tr('○ open · × mute · The same number on several strings indicates a barre.')}</p>
     <details><summary>{tr("Rules and fingering")}</summary>
       <p>{tr("Use standard tuning without a capo. The low E string is at the bottom. Strum the chord once and let it ring briefly. Mute the strings between chords. The app checks pitches. Fingerings are suggestions.")}</p>
       <p id="gripText">{ended||!queue.length?"":gripText}</p>

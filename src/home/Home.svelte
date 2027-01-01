@@ -1,6 +1,7 @@
 <script lang="ts">
   import {day as dailyGoals,changed,ui} from '../progress/profile.ts';
   import {historyKey,readChanges,type Change} from '../drills/chord-round.ts';
+  import PageHeader from '../shared/PageHeader.svelte';
   import Plan from './Plan.svelte';
   import Week from './Week.svelte';
   let revision=$state(0);
@@ -33,6 +34,7 @@
   const next=$derived(ordered.find(l=>!progress[l.id])??course.find(l=>progress[l.id]!==7)??course[0]);
   const level=$derived(grades.findIndex(g=>g.lessons.includes(next))+1);
   const completed=$derived(course.filter(l=>progress[l.id]).length);
+  const pair=$derived(next.id==='chord3'||next.id==='chord4');
   const groups=$derived([
     {name:tr('Hit 20 notes'),pattern:/^(scale|major|bridge)/,value:today.hits,max:20,
       icon:'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M16 12A4 4 0 1 1 8 12A4 4 0 1 1 16 12'},
@@ -45,19 +47,12 @@
 
 <svelte:head><title>{tr('Fretted · Home')}</title></svelte:head>
 <main>
-<section class="studioHero">
-  <div class="heroCopy">
-    <a class="eyebrow ruled" href="learn.html">{ui('Learning path','Lernpfad')} &nbsp; / &nbsp; {tr('Level ')}{level}</a>
-    {#if next.id==='chord3'||next.id==='chord4'}
-      <h1 class="pair">{next.steps[0]} <span>→</span> {next.steps[1]}</h1>
-      <p>{next.title} · {completed} / {course.length} {tr('lessons')}</p>
-    {:else}
-      <h1>{next.title}</h1>
-      <p>{grades[level-1].title} · {completed} / {course.length} {tr('lessons')}</p>
-    {/if}
-    <a class="play" href={'learn.html?lesson='+encodeURIComponent(next.id)}>{ui('Start lesson','Lektion starten')}</a>
-  </div>
-</section>
+<PageHeader photo eyebrowLink="learn.html"
+  eyebrow={ui('Learning path','Lernpfad')+'  /  '+tr('Level ')+level}
+  title={pair?next.steps[0]+' → '+next.steps[1]:next.title}>
+  <p>{pair?next.title:grades[level-1].title} · {completed} / {course.length} {tr('lessons')}</p>
+  <a class="appAction play" href={'learn.html?lesson='+encodeURIComponent(next.id)}>{ui('Start lesson','Lektion starten')}</a>
+</PageHeader>
 <div class="below">
 <Plan {next} {changes} {progress} {revision}/>
 <div class="daily">
@@ -91,17 +86,10 @@
 </main>
 <style>
   *{box-sizing:border-box}
-  a{color:inherit;text-decoration:none}
-  .heroCopy,.below{width:var(--page-width);margin:auto}
-  .heroCopy{padding-block:clamp(38px,4.7vw,72px)}
-  .eyebrow{color:var(--brass)}
-  h1{font:450 clamp(44px,6.6vw,86px)/.98 var(--serif);letter-spacing:-.05em;max-width:14ch;margin:26px 0 10px;text-wrap:balance;overflow-wrap:anywhere}
-  h1.pair{font-size:clamp(54px,10.5vw,120px)}
-  h1 span{display:inline-block;font:400 .57em/1 var(--sans);color:var(--brass);transform:translateY(-.21em)}
-  p{font-size:clamp(14px,1.7vw,18px);color:#e1dbd1;margin:0}
-  .play{display:inline-flex;align-items:center;gap:11px;background:var(--brass);color:var(--black);font-weight:700;min-height:48px;margin-top:clamp(22px,3vw,34px);padding:0 21px;border-radius:var(--control-radius)}
+  .below a{color:inherit;text-decoration:none}
+  .below{width:var(--page-width);margin:auto}
+  p{font-size:clamp(14px,1.5vw,17px);color:var(--muted);margin:12px 0 0}
   .play:before{content:'';border-block:6px solid transparent;border-left:10px solid currentColor}
-  .play:hover{background:var(--brass-hover)}
   .below{padding-bottom:44px}
   h2{font:500 clamp(24px,3vw,32px)/1.12 var(--serif);letter-spacing:-.035em;margin:0}
   .daily{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -118,9 +106,5 @@
   @media(max-width:720px){
     .goals{grid-template-columns:1fr}
     nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
-    .heroCopy{padding-block:30px}
-    h1{max-width:85%;margin:20px 0 8px;font-size:clamp(36px,8vw,52px)}
-    .eyebrow{font-size:10px}
-    .play{min-height:44px}
   }
 </style>

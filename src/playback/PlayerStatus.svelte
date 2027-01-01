@@ -27,7 +27,7 @@
     <div class="bar"><div id="level" style:width={$level+"%"}></div></div>
   </div>
   <div>
-    <h2>Progress <span id="progressText" style="text-transform: none; letter-spacing: 0">{$progress.done}{tr(" of ")}{$progress.total}</span></h2>
+    <h2><span class="progressTitle">Progress</span> <span id="progressText" style="text-transform: none; letter-spacing: 0">{$progress.done}{tr(" of ")}{$progress.total}</span></h2>
     <div class="bar"><div id="progress" style:width={($progress.total?100*$progress.done/$progress.total:0)+"%"}></div></div>
     <details class="breakdown"><summary>Statistics</summary><div id="stats" class="sub">{$progress.details}</div></details>
     <div id="verdict" class="verdict {$verdict.kind}">{$verdict.text}</div>

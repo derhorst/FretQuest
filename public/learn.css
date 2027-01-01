@@ -8,44 +8,56 @@ button,summary{font:inherit;font-weight:650;cursor:pointer}
 button{color:inherit;border:1px solid var(--line);background:var(--panel);border-radius:var(--control-radius);padding:9px 14px}
 button:enabled:hover{border-color:var(--accent);background:var(--tint);color:var(--text)}
 button:disabled{cursor:default;background:var(--bg);color:var(--muted);border-color:var(--line)}
-article{margin:12px auto;padding:clamp(18px,4vw,36px);border:1px solid var(--line);border-radius:8px;background:var(--panel)}
-article,#back{max-width:920px}
-#game{max-width:920px;margin:auto}
+article{margin:16px auto;padding:var(--space);border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+#game{margin:auto}
 small{font-weight:750;letter-spacing:.11em;text-transform:uppercase}
 h1,h2,p{margin:6px 0 12px}
 h1{font-size:clamp(28px,5vw,44px);line-height:1.13;letter-spacing:-.04em}
 p{color:var(--muted)}
 progress{display:block;width:100%;height:13px;accent-color:var(--good);margin:10px 0}
 .primary,button.selected{background:var(--brass);color:var(--black)}
-#resume{margin:10px 8px 0 0}
+
 .list button{display:grid;text-align:left;gap:4px;padding:16px;border-left:4px solid var(--tone)}
 .list span{font-size:13px;font-weight:500;color:var(--muted)}
 .list button:enabled span:last-child,#reward{color:var(--gold)}
 .list button:disabled{border-left-color:var(--line)}
-.panel{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:15px;margin-top:18px}
+.lessonCues{margin:0 0 12px}
+.lessonCues.solo{grid-template-columns:1fr}
+.lessonCues .cueCard{padding:9px 12px;text-align:left;overflow-wrap:anywhere}
+.lessonCues :is(#target,#next){margin:3px 0 0;font:700 clamp(20px,3vw,28px)/1.2 var(--sans);letter-spacing:-.03em}
+.lessonCues .cueCard p{margin:4px 0 0;font-size:14px;line-height:1.35}
+.lessonCues #next{color:var(--text)}
+.lessonCues .cueCard:not(.current){background:var(--bg)}
+.lessonCues.solo #target{font-size:clamp(26px,4vw,36px)}
+.lessonCues.solo .cueCard{text-align:center}
+.lessonSheet{position:relative}
+.panel{display:grid;align-items:center;gap:12px;margin:12px auto 0}
+#play[inert]{opacity:.64}
+.panel:empty{display:none}
+.listeningTools{text-align:center}
+.listeningTools button{margin:0 2px 6px}
+#earPractice{display:inline}
+#earPractice[hidden]{display:none}
 #grip{display:block;width:100%;max-width:400px;margin:auto;fill:var(--text);text-anchor:middle;dominant-baseline:middle;font-weight:bold}
 #diagram p{text-align:center;font-size:13px}
-#target{color:var(--good);font-size:54px}
-#feedback{min-height:48px;color:var(--gold);margin-top:12px}
+#feedback{color:var(--gold);font-weight:600;margin:6px 0 10px}
+#feedback:empty{display:none}
 details{border-top:1px solid var(--line);margin-top:14px;padding-top:15px}
 summary{padding:8px 0}
 #board{display:grid;grid-template-columns:auto repeat(5,1fr);gap:5px;align-items:center;margin-bottom:12px}
 #board button{padding:9px 0;min-width:0}
-#target.form{font-size:clamp(23px,3vw,34px)}
 #sequence{display:flex;gap:5px;flex-wrap:wrap}
 #sequence span{padding:3px 7px;border-radius:6px;background:var(--bg);color:var(--muted);font-weight:650}
 #sequence .done{color:var(--good)}
 #sequence .current{color:var(--bg);background:var(--gold)}
 @media(max-width:760px){
-.panel{grid-template-columns:1fr}
 #grip{max-width:360px}
-#feedback{min-height:22px}
-#target{font-size:36px}
+.lessonCues .cueCard{padding:8px}
+.lessonCues .cueCard p{font-size:12px}
+.lessonCues :is(#next,#target){font-size:19px}
 }
 #sequence .current{color:var(--bg);background:var(--bad)}
 #sequence .current+span{background:var(--blue);color:var(--bg)}
-#scalePattern:not([hidden])~#play #target{color:var(--bad)}
-#scalePattern:not([hidden])~#play #next{color:var(--blue)}
 #tones{display:flex;gap:6px;flex-wrap:wrap}
 #motif{color:var(--gold);margin-top:10px}
 #phrase{margin:12px 0}
@@ -79,10 +91,6 @@ summary{padding:8px 0}
 #quizFeedback{color:var(--gold);margin:10px 0}
 #quiz button:disabled{opacity:.65}
 
-.lessonLinks{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px}
-@media(max-width:480px){
- .lessonLinks #back{font-size:13px;padding:8px;white-space:nowrap}
-}
 #play{container-type:inline-size}
 /* Measure the real staff at its final width before revealing anything below it.
    Keeping the renderer in flow also allows alphaTab to measure narrow screens. */
@@ -96,22 +104,22 @@ summary{padding:8px 0}
 /* Keep browser scroll anchoring on the fretboard for touch input only.
    During hands-free play the notation cursor controls the viewport. */
 #game:not(:has(#touch[open])){overflow-anchor:none}
-.strikeLine{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:54px}
+.strikeLine{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:46px;margin-bottom:6px}
 .strikeLine #counter{margin:0}
 #strike{font-size:clamp(16px,3vw,21px);border-radius:5px;padding:7px 13px;font-weight:800;white-space:nowrap}
 @container (max-width:580px){
- .strikeLine{flex-direction:column;align-items:flex-start;margin-bottom:6px}
+ .strikeLine{flex-direction:column;align-items:stretch;min-height:57px;gap:3px;justify-content:center}
+ .strikeLine #strike:not(:empty){text-align:center;padding:5px 8px}
+ .strikeLine #strike:empty{padding:0}
  .strikeLine #counter{font-size:clamp(12px,4.4cqi,15px)}
- #strike{min-height:calc(1lh + 14px);font-size:16px}
+ #strike{font-size:15px;white-space:normal}
 }
 #strike.timed.miss{font-size:clamp(13px,2.4cqi,16px);white-space:normal}
 #strike.hit{background:var(--good);color:var(--bg)}
 #strike.miss{background:var(--bad);color:var(--bg)}
-#next{color:var(--blue);font-weight:650}
 #sequence span{white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
 #sequence b{font-size:.9em;letter-spacing:.01em}
 #sequence span:has(b){border:1px solid currentColor;border-radius:8px;padding:2px 8px}
-#scalePattern:not([hidden])~#play .panel{grid-template-columns:1fr;text-align:center}
 #where.stringTarget{display:inline-block;font-size:clamp(20px,3vw,26px);font-weight:800;border-radius:5px;padding:8px 14px;background:var(--gold);color:var(--bg)}
 #stringGuide{--muted:#e4dacb;--gold:var(--brass);padding:9px;border-radius:8px;background:var(--black)}
 #stringGuide div{display:flex;align-items:center;gap:14px;font-weight:700;color:var(--muted);padding:6px 12px}
@@ -120,12 +128,9 @@ summary{padding:8px 0}
 #board .wantedString{color:var(--gold);border-color:var(--gold);font-weight:bold}
 #board>span:has(button){display:flex;align-items:center;justify-content:space-between;gap:4px;border-right:3px solid #c1ccdf;padding-right:4px}
 #board>span button{width:36px;border-radius:50%;font-size:20px;line-height:1}
-.lessonOptions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:12px}
-.lessonOptions #resume{margin:0}
-.lessonOptions label{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted)}
-#lessonLength{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:9px}
+.routes .length{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;font-size:14px;color:var(--muted)}
+@media(max-width:650px){.routes .length{width:100%;margin-left:0}.routes .length select{flex:1;min-width:0}}
 #listeningTip{margin:12px 0;padding:10px 14px;border-left:3px solid var(--gold);background:var(--tint);border-radius:6px;line-height:1.45}
-#earPractice{margin-top:12px}
 #pauseNote{color:var(--gold);line-height:1.45;margin:8px 0}
 #board[inert],#check[inert]{opacity:.5}
 
@@ -135,16 +140,15 @@ summary{padding:8px 0}
 .earExplanation {color:var(--good);font-weight:600;line-height:1.5}
 
 .studioHero p{max-width:45ch;text-wrap:pretty}
-#game h1{font:var(--page-title);letter-spacing:-.04em;font-size:clamp(28px,4vw,40px)}
-#map .lessonOptions label{color:var(--cream)}
-#map #progress{background:#494239}
-
-#map #progress{width:min(100%,420px)}
+#game h1{font:var(--page-title);letter-spacing:-.04em;font-size:clamp(26px,3vw,34px)}
+#map #progress{background:#494239;width:min(100%,420px);margin:9px 0 0}
+#map #stats{margin:6px 0 0}
 #path{color:var(--accent)}
-#map .lessonOptions label{padding:6px 10px;background:var(--panel);border-radius:5px}
 #game article{background:var(--panel);border-color:var(--line)}
 #game #sequence .current{background:var(--good)}
-#game #target{letter-spacing:-.04em}
+#game .lessonCues #prompt.repeatCue{padding:0 4px;box-shadow:0 0 0 3px #ffd474}
+#game .lessonCues #where.stringTarget{font-size:clamp(15px,2vw,20px)}
+#game .lessonCues .current{min-height:92px}
 #paths .lane{background:var(--panel)}
 .lane .list{gap:16px 22px}
 .list button{position:relative;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:16px}
@@ -183,10 +187,31 @@ summary{padding:8px 0}
  .views{flex-wrap:wrap}
  .views button{padding:9px 5px}
  .practiceLinks a:last-child{grid-column:1/-1}
- #game article{padding:12px}
+ #game article{padding:12px;margin:8px 0}
  #game h1{font-size:24px}
  #game #tip{font-size:14px}
  #game .panel{margin-top:6px}
+}
+
+/* Keep the pattern and the score together during a guided scale. */
+@media(min-width:900px){
+  #game .patternExercise{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--space);align-items:start}
+  #game .patternExercise>:not(#scalePattern,#play){grid-column:1/-1}
+  #game .patternExercise #scalePattern{position:sticky;top:calc(var(--shell-height) + var(--exercise-nav-height) + 4px)}
+}
+@media(max-width:899px),(max-height:820px){
+  #game .patternExercise .patternGrid{margin-top:5px;font-size:12px;padding-block:4px}
+  #game .patternExercise .patternGrid .wire{height:clamp(23px,3.8dvh,32px)}
+  #game .patternExercise .patternGrid b{height:20px}
+  #game .patternExercise :is(.patternFingers,.patternKey){font-size:11px;margin-block:4px}
+  #game .patternExercise .fingerKey{margin-inline:2px}
+  #game .patternExercise .lessonTools{margin-bottom:3px}
+}
+@media(max-width:899px){
+  #game .patternExercise #tip{display:none}
+}
+@media(min-width:900px){
+  .coach .patternTip{display:none}
 }
 
 /* Size the shared slot to the tallest tip at the current width. */
@@ -197,6 +222,13 @@ summary{padding:8px 0}
 .lessonTools .coach{margin:0;padding:0;border:0;flex:1 1 200px;min-width:0}
 .coach summary,.coach p,#demoLesson{font-size:14px;line-height:1.45}
 .coach summary{color:var(--accent)}
+@media(max-width:620px){
+  .lessonTools{gap:4px 8px;align-items:center}
+  .lessonTools .coach{flex-basis:100%}
+  .lessonTools :is(#demoLesson,.pulse){font-size:13px;padding:7px 10px}
+  .lessonTools .coach summary{padding:4px 0}
+}
+.lessonTools .pulse[aria-pressed=true]{color:var(--good);border-color:currentColor}
 #demoLesson{padding:7px 12px}
 #demoLesson[aria-pressed=true]{color:var(--good);border-color:currentColor}
 .milestone{font-size:18px;font-weight:bold;color:var(--good)}

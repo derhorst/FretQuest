@@ -105,7 +105,7 @@ dialog:is(.tuneOffer,.preferences,.menu) :is(button,select,input:not([type=check
   .pageBody .pageLead{font-size:14px}
   .masthead .appAction{padding-inline:12px;font-size:13px}
 }
-.studioHero, #map header.studioHero {
+.studioHero {
   position:relative;
   isolation:isolate;
   overflow:hidden;
@@ -223,7 +223,7 @@ body .patternGrid .wire{background:#3e2e24}
 body .patternGrid b.after:not(.now){outline-style:dashed}
 body .patternGrid b.now{box-shadow:0 0 16px var(--finger)}
 
-:root{--shell-height:64px}
+:root{--shell-height:64px;--exercise-nav-height:53px}
 html{scroll-padding-top:var(--shell-height)}
 html.noMotion *,html.noMotion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
@@ -234,7 +234,12 @@ html.left svg:is(#diagram,#following,#grip,#gripDiagram,.caption+span svg,.whole
 html.noFingers :is(.patternFingers,.fingerKey){display:none}
 html:not(.debug) :is(.debug,details:has(#demo)){display:none}
 body:has(.shell) nav:not(.gameNav)>a[href="./"]{display:none}
-body:has(.shell) nav:not(.gameNav):has(#mic){padding-block:7px;top:var(--shell-height)}
+body .exerciseBack,body .gameNav .exerciseBack{
+  display:inline-flex;align-items:center;min-height:38px;min-width:0;border:1px solid transparent;
+  padding:6px 8px 6px 0;background:none;color:var(--accent);font:650 15px/1.3 var(--sans);cursor:pointer;text-decoration:none
+}
+body .exerciseBack:enabled:hover,body .gameNav .exerciseBack:hover{background:none;color:var(--text);border-color:transparent}
+@media(max-width:600px){body .exerciseBack,body .gameNav .exerciseBack{font-size:14px;padding-right:2px;text-align:left}}
 @media(max-width:850px){
   :root{--shell-height:96px}
   body:has(.shell.playing){--shell-height:48px}
@@ -242,27 +247,30 @@ body:has(.shell) nav:not(.gameNav):has(#mic){padding-block:7px;top:var(--shell-h
 @media(max-height:500px){body:has(.shell.playing){--shell-height:0px}}
 
 /* Common in-game state */
-html body :is(.quest,#scroll,#stage,.options)[hidden]{display:none}
+html body :is(#scroll,#stage,.options)[hidden]{display:none}
 body:has(.shell.playing) :is(#chords-app,#note-game) .options{display:none}
-body:has(.shell.playing) :is(#chords-app,#note-game) nav{position:static}
 body:has(.shell.playing) .tempo.pulse{box-shadow:0 0 0 2px var(--good) inset}
 .tempo{transition:box-shadow .16s}
-body:has(.shell.playing) :is(.quest #clock,.tempo #clock){font-size:clamp(28px,5vw,46px);font-variant-numeric:tabular-nums}
+.cueGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cueCard{min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:12px;text-align:center}
+.cueCard.current{background:var(--tint);border-color:var(--accent)}
+.cueCard .cueLabel{display:block;margin:0;color:var(--muted);font:700 12px/1.4 var(--sans);letter-spacing:.1em;text-transform:uppercase}
+.cueCard.current .cueLabel{color:var(--accent)}
+@media(max-width:650px){
+  .cueGrid{gap:7px}
+  .cueCard{padding:8px 4px}
+  .cueCard .cueLabel{font-size:10px}
+}
 body :is(.hit,.miss,.success,.error,.early,.late):not(.mark){animation:feedbackIn .2s ease-out}
 @keyframes feedbackIn{from{filter:brightness(1.7);transform:translateY(-2px)}to{filter:none;transform:none}}
 @media(max-width:650px){
  body:has(.shell) :is(#chords-app,#note-game) main{padding-block:8px}
  body:has(.shell) .options{gap:6px}
  body:has(.shell) .options select{font-size:13px;padding:7px;min-height:36px}
- body:has(.shell) #chords-app article{padding:8px 4px}
- body:has(.shell) #stage{gap:7px}
  body:has(.shell) #chords-app #feedback{font-size:16px}
- body:has(.shell) #note-game .quest{padding:10px}
 }
-.resumeGame{background:var(--brass);color:var(--black);width:100%;margin-bottom:10px;font-weight:bold}
 html.left .string{right:0;left:auto}
 @media(max-width:600px){
- body:has(.shell) nav:has(#mic) #mic{font-size:12px;padding:8px}
  body:has(.shell) #note-game .options,body:has(.shell) #chords-app .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
  body:has(.shell) .options :is(label,select){min-width:0;width:100%}
  body:has(.shell.playing) :is(#note-game,#chords-app) .options{display:none}
@@ -285,26 +293,18 @@ body.focused:has(.shell){--shell-height:0px;padding-bottom:0}
 body.focused #game article{margin-top:0;max-width:1080px;padding:10px 14px}
 body.focused #game :is(#tip,.coach,#path,#minute){display:none}
 body.focused #game h1{font-size:20px;margin-block:3px}
-body.focused #game #target{font-size:32px;margin:2px 0}
 body.focused #game .panel{margin-top:6px;gap:6px}
 body.focused #game :is(.patternKey,.patternFingers,#feedback:empty){display:none}
 body.focused #game .patternGrid .wire{height:clamp(25px,4.4dvh,38px)}
 body.focused #game .lessonScore{min-height:88px}
 body.focused #game #grip{max-height:24dvh}
 body.focused #game .lessonTools{margin-bottom:0}
-body.focused #game #back{font-size:13px;padding:4px 10px}
-body.focused #learn-app nav{padding:5px 0}
-body.focused #game #scalePattern:not([hidden])~#play .panel>div:first-child{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px 12px}
 body.focused #game .panel p{margin:0}
+body.focused #game .cueCard{padding-block:5px}
 html.left .scaleThumb{transform:scaleX(-1)}
 @media(pointer:coarse) and (min-width:620px){
  body :is(button,select,.options select,.rail a,.gameNav a){min-height:44px;min-width:44px}
 }
-@media(min-width:900px) and (max-height:820px){
- body.focused #game article:has(#scalePattern:not([hidden])){display:grid;grid-template-columns:1fr 1fr;gap:4px 14px}
- body.focused #game article>:is(h1,.lessonTools,#result){grid-column:1/-1}
-}
-
 /* The same setup controls flank each playable instrument. */
 :is(#note-game,#chords-app),:is(#note-game,#chords-app) *{box-sizing:border-box}
 :is(#note-game,#chords-app) main{width:var(--page-width);margin:auto;padding-block:16px}
