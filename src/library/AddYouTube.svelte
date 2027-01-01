@@ -40,15 +40,15 @@
     <strong>{displaySong(source)}</strong>
     {#if result}
       <p role="status">{result.added
-        ?ui('YouTube version saved in My songs. Set its timing in the sync assistant.','YouTube-Version in „Meine Songs“ gespeichert. Stelle das Timing im Sync-Assistenten ein.')
-        :ui('This video is already saved for this score.','Dieses Video ist für diese Partitur bereits gespeichert.')}</p>
+        ?ui('Video added to this song. You can switch recordings in My songs.','Video zum Song hinzugefügt. Unter „Meine Songs“ kannst du die Aufnahme wechseln.')
+        :ui('This video was already linked. It is now selected.','Dieses Video war bereits verknüpft und ist jetzt ausgewählt.')}</p>
       <div class="buttons">
         <a href={'practice.html?song='+encodeURIComponent(result.key)}>{ui('Open song','Song öffnen')} →</a>
         <button onclick={()=>dialog.close()}>{ui('Done','Fertig')}</button>
       </div>
     {:else}
-      <p>{ui('Save a separate version with the original score. Your recording and markers stay as they are. YouTube loads when you open the song.',
-        'Speichere eine eigene Version mit der Originalpartitur. Deine Aufnahme und Marker bleiben erhalten. YouTube lädt erst beim Öffnen des Songs.')}</p>
+      <p>{ui('Use this video for playback. Your other recordings and their sync markers stay available. YouTube loads when you open the song.',
+        'Das Video wird für die Wiedergabe ausgewählt. Deine anderen Aufnahmen und ihre Marker bleiben erhalten. YouTube lädt erst beim Öffnen des Songs.')}</p>
       <form onsubmit={submit}>
         <label>{ui('YouTube link','YouTube-Link')}
           <input type="url" required bind:this={input} bind:value={link} placeholder="https://youtu.be/…"

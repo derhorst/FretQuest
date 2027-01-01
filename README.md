@@ -255,10 +255,11 @@ The difficulty estimate uses tempo and playable targets per bar. Open older entr
 once to populate their track details.
 
 For an existing song, select **⋯ → Add YouTube link** or use **Add YouTube
-link** in the arrangement editor. Each new video gets its own entry with the
-saved score and track. Draft changes stay in the editor. The original recording
-and markers stay available. Opening an existing link again keeps its saved
-settings. Use the [sync assistant](#youtube) to align each video separately.
+link** in the arrangement editor. The video becomes the selected playback source
+on the same song. Use the source selector in **My songs** to switch back to your
+original recording or choose another linked video. Favorites and practice history
+stay with the song. Each recording keeps its own timing. Use the
+[sync assistant](#youtube) to align a new video.
 
 ### Create an arrangement
 

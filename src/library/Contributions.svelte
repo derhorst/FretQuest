@@ -14,6 +14,7 @@
   import {feedbackText,standingLabel,trustHint} from '../sync/community-labels.ts';
   import {displaySong} from './song-meta.ts';
   import type {Song} from './song-store.ts';
+  import {sources} from './song-sources.ts';
 
   let {songs}:{songs:Song[]}=$props();
   const titles={
@@ -22,10 +23,10 @@
     superseded:ui('Replaced','Ersetzt')
   };
   const date=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'});
-  const library=$derived(new Map(songs.map(song=>{
-    const {scoreId,recordingId}=identity(song);
-    return [scoreId+'.'+recordingId,song];
-  })));
+  const library=$derived(new Map(songs.flatMap(song=>sources(song).map(backing=>{
+    const {scoreId,recordingId}=identity({...song,backing});
+    return [scoreId+'.'+recordingId,song] as const;
+  }))));
   let items=$state.raw<Contribution[]>([]),more=$state(false),busy=$state(false),error=$state('');
   let admin=$state(false);
   let editId=$state(''),link=$state(''),video=$state(false);

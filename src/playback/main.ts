@@ -35,6 +35,7 @@ import {songDetails,updateSong,songStats} from '../library/song-stats.ts';
 import {prefs,recognition,track as logActivity,focusPlay,pauseGame,stopTracking,ui} from '../progress/profile.ts';
 import { SongLibrary } from '../library/song-library.ts';
 import { listSongs, readSong, type Song, type Backing } from '../library/song-store.ts';
+import {findSong} from '../library/song-sources.ts';
 import { strumSignal, spoiled, clearVoices } from '../audio/test-signal.ts';
 import { $ } from '../shared/dom.ts';
 import {calibrationDots,calibrationText,heardNote,leaderboard,level,pauseMenu,progress,
@@ -1964,7 +1965,7 @@ if (scalePage) {
   } else if(!key)loadExample();
   else {
     try{
-      const song=(await listSongs()).find(item=>item.key===key);
+      const song=findSong(await listSongs(),key);
       if(!song)throw Error('Missing library entry');
       const [file,audio]=await readSong(song);
       await openScore(file,song,audio);

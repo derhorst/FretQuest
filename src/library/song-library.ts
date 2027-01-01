@@ -3,6 +3,7 @@ import {get} from 'svelte/store';
 import {scoreDetails,scoreName,trackChoices,libraryStatus} from '../playback/practice-state.ts';
 import {songInfo} from './song-meta.ts';
 import { saveSong, songKey, type Song, type Backing } from './song-store.ts';
+import {withSource} from './song-sources.ts';
 
 export class SongLibrary {
   private current?:Song;
@@ -20,9 +21,12 @@ export class SongLibrary {
   }
 
   async remember(score: File, scoreId: string, track: number, backing?: Backing, audio?: File,details?:Song['details']) {
+    const current=this.current?.scoreId===scoreId?this.current:undefined;
+    const linked=current&&withSource(current,backing);
     const song: Song = {
       workId:this.current?.workId??scoreId,parentScoreId:this.current?.parentScoreId,
-      key: songKey(scoreId,backing), scoreId, name:score.name, backing, track,
+      key: linked?.key??songKey(scoreId,backing), scoreId, name:score.name, backing, track,
+      alternates:linked?.alternates,
       title:this.current?.title || get(scoreName) || score.name, artist:this.current?.artist,
       trackName:get(trackChoices)[track]?.name ?? '',
       details,updated: Date.now()

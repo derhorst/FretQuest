@@ -5,7 +5,8 @@
   import {initRecords} from '../progress/shared.ts';
   import {onMount} from 'svelte';
   import {displaySong} from './song-meta.ts';
-  import {listSongs,removeSong,type Song} from './song-store.ts';
+  import {listSongs,removeSong,selectSource,songKey,type Song,type Backing} from './song-store.ts';
+  import {sources} from './song-sources.ts';
   import StarterSongs from './StarterSongs.svelte';
   import {starters} from './starter-songs.ts';
   import SongForm from './SongForm.svelte';
@@ -82,8 +83,16 @@
     }catch{message=tr('Removal failed.');}
   }
 
-  function source(song:Song){
-    const backing=song.backing;
+  let switching=$state('');
+  async function switchSource(song:Song,key:string){
+    switching=song.key;
+    try{
+      await selectSource(song,key);
+      await refresh();
+    }catch{message=tr('Save failed. Check storage and connection.');}
+    finally{switching='';}
+  }
+  function source(backing?:Backing){
     return !backing?tr('No recording'):backing.kind==='youtube'?'YouTube · '+backing.id:backing.name;
   }
 </script>
@@ -145,13 +154,14 @@
     {#if rows.length&&!filtered.length}<p>{ui('No matching songs.','Keine passenden Songs.')} <button onclick={()=>{query=tuning=capo='';favorites=false}}>{tr('Reset')}</button></p>{/if}
     {#each filtered as row (row.song.key)}
       {let song=$derived(row.song)}
+      {let options=$derived(sources(song))}
       <div>
         <button class="art" style:--hue={parseInt(song.scoreId.slice(0,3),16)%360} aria-label={ui('Favorite','Favorit')+' · '+song.title} aria-pressed={row.favorite} onclick={()=>favorite(song,!row.favorite)}>
           {song.title.slice(0,1).toUpperCase()}<b>{row.favorite?'★':'☆'}</b>
         </button>
         <a class="details" href={player(song)} title={ui('Song overview','Songübersicht')}>
           <strong>{displaySong(song)}</strong>
-          <span>{song.trackName} · {source(song)} {song.backing?' · '+(row.synced?ui('Synced','Synchronisiert'):ui('No saved sync','Ohne gespeicherte Sync')):''}</span>
+          <span>{song.trackName}{options.length===1?' · '+source(song.backing):''}{song.backing?' · '+(row.synced?ui('Synced','Synchronisiert'):ui('No saved sync','Ohne gespeicherte Sync')):''}</span>
           {#if song.details}
             <span>{song.details.tuning} · Capo {song.details.capo} · {ui('Est. difficulty','Geschätzte Schwierigkeit')} {song.details.difficulty}/3</span>
           {/if}
@@ -160,6 +170,15 @@
             <progress max="100" value={row.progress} aria-label={tr('Progress')}></progress>
           {/if}
         </a>
+        {#if options.length>1}
+          <select class="source" aria-label={ui('Playback source','Wiedergabequelle')+' · '+displaySong(song)}
+            disabled={!!switching} value={songKey(song.scoreId,song.backing)}
+            onchange={event=>void switchSource(song,event.currentTarget.value)}>
+            {#each options as option}
+              <option value={songKey(song.scoreId,option)}>{source(option)}</option>
+            {/each}
+          </select>
+        {/if}
         <a class="play" href={player(song)+'&play=1'} aria-label={ui('Play','Spielen')+' · '+displaySong(song)}>▶ {ui('Play','Spielen')}</a>
         <div class="actions">
           <button class="more" title={more} aria-label={more+' · '+displaySong(song)} aria-expanded={menu?.key===song.key}
@@ -203,6 +222,7 @@
   .details span{display:block;color:var(--muted);font-size:13px;margin-top:4px}
   #songList .details{flex:1;min-width:0;padding:10px 0;overflow-wrap:anywhere;color:var(--text);text-decoration:none}
   #songList .details:hover{color:var(--accent)}
+  .source{min-width:0;max-width:min(26%,240px);text-overflow:ellipsis}
   .play{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 14px;border-radius:5px;font-size:14px;font-weight:700;white-space:nowrap;background:var(--brass);color:var(--black);text-decoration:none}
   .play:hover{background:#f0d7a8}
   .actions{position:relative}
@@ -217,6 +237,7 @@
     #songList>div{flex-wrap:wrap}
     #songList button.art{flex:0 0 78px}
     #songList .details{flex-basis:calc(100% - 90px)} .tools select{max-width:100%}
+    .source{max-width:100%;flex:1 1 165px}
     #songList .play{flex:1;padding-inline:8px}
     .more,.play{min-height:42px}
   }

@@ -4,6 +4,7 @@
   import {tr} from '../i18n/i18n.ts';
   import {inspectSong,prepareSong,selectTrack,type ParsedSong} from '../library/song-form.ts';
   import {saveSong,readSong,songKey,type Song} from '../library/song-store.ts';
+  import {findSource,sources,withSource} from '../library/song-sources.ts';
   import {splitFiles} from '../library/file-drop.ts';
   import {fileId} from '../library/file-id.ts';
   import {listTracks} from '../notation/score.ts';
@@ -36,7 +37,7 @@
   }
   function duplicate(r:Row){
     const k=key(r);
-    return !!k&&(rows.some(s=>s.key===k)||items.slice(0,items.indexOf(r)).some(s=>key(s)===k));
+    return !!k&&(!!findSource(rows,k)||items.slice(0,items.indexOf(r)).some(s=>key(s)===k));
   }
   function canSave(r:Row){
     return !r.complete&&!r.busy&&!r.error&&r.parsed&&r.title.trim()&&(!r.link||videoId(r.link))&&!duplicate(r);
@@ -86,8 +87,9 @@
     const bundle=pending,m=bundle.manifest;
     const candidates=[...files];
     for(const s of rows){
-      if((!bundle.score&&s.scoreId===m.source.scoreId)||(!bundle.audio&&m.audio&&s.backing?.id===m.source.recordingId))
-        candidates.push(...await readSong(s));
+      const local=sources(s).find(b=>b?.kind==='local'&&b.id===m.source.recordingId);
+      if((!bundle.score&&s.scoreId===m.source.scoreId)||(!bundle.audio&&m.audio&&local))
+        candidates.push(...await readSong(withSource(s,local)));
     }
     for(const f of candidates){
       if(bundle.score&&(!m.audio||bundle.audio))break;
@@ -180,7 +182,7 @@
           await saveSong(song,file,sound,false,timingRecords(song,settings.timing));
           r.complete=true;count++;
           if(!restorePractice(entry,settings)){issue=ui('Song saved. Practice preferences could not be saved.','Song gespeichert. Übungseinstellungen konnten nicht gespeichert werden.');continue;}
-          if(batch.length===1){location.assign('practice.html?song='+encodeURIComponent(entry.key));return;}
+          if(batch.length===1){location.assign('practice.html?song='+encodeURIComponent(song.key));return;}
         }catch(e){r.error=errorText(e);}
       }
       await refresh();
@@ -304,7 +306,7 @@
             {/if}
             {#if duplicate(row)}
               <p>{ui('Already in the library or import list. No files will be overwritten.','Bereits in Bibliothek oder Importliste. Keine Dateien werden überschrieben.')}</p>
-              {let existing=$derived(rows.find(s=>s.key===key(row)))}
+              {let existing=$derived(findSource(rows,key(row)))}
               {#if existing}
                 {#if row.project&&(row.timing||row.project.settings.practice)}
                   <button disabled={saving} onclick={()=>merge(current,existing!)}>{ui('Fill missing settings & open','Fehlende Einstellungen ergänzen und öffnen')}</button>

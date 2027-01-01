@@ -3,6 +3,7 @@
   import {ui,read,save} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
   import {readSong,saveSong,listSongs,type Song} from '../library/song-store.ts';
+  import {findSource} from '../library/song-sources.ts';
   import {prepareSong,inspectSong} from '../library/song-form.ts';
   import {importSong} from '../notation/import-score.ts';
   import {chordFrets} from '../notation/text-score.ts';
@@ -222,7 +223,7 @@
     try{
       const data=await inspectSong(arrangementFile(doc),undefined,false);
       const {entry,file,sound}=await prepareSong({title:doc.title.trim(),artist:doc.artist.trim()},undefined,data.parsed,audio,link);
-      const exists=(await listSongs()).some(s=>s.key===entry.key);
+      const exists=findSource(await listSongs(),entry.key);
       if(!exists)await saveSong({...entry,workId:song?.workId??song?.scoreId??entry.scoreId,
         parentScoreId:song?.scoreId===entry.scoreId?song?.parentScoreId:song?.scoreId},file,sound);
       save(draftKey,null);
