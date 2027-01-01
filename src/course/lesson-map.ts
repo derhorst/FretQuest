@@ -1,5 +1,6 @@
 import {tr} from '../i18n/i18n.ts';
 import {course,type Lesson} from './course.ts';
+import {workshops} from './workshops.ts';
 
 const lessonsById=new Map(course.map(l=>[l.id,l]));
 function resolve(id:string){
@@ -54,6 +55,7 @@ export const grades=[
         time1:tr("Change chords halfway through each bar without breaking the count."),
         time2:tr("Pick the bass on beat one and strum on beat three for eight bars.")
       }),
+    workshops.strumming,
   ]),
   grade(tr('Beginner'),tr("Open chords and pulse"),'#ffdb62',
     tr("Choose the right bass string, control the strum and keep an eight-bar progression moving."),'sound2 open3 time4',[
@@ -93,6 +95,7 @@ export const grades=[
         pick2:tr("Alternate two bass notes under a steady picking pattern on Em."),
         time4:tr("Leave G and find your way back over eight bars of open chords.")
       }),
+    workshops.walks,
   ]),
   grade(tr('Beginner'),tr("Melody and fingerpicking"),'#ffab65',
     tr("Join single notes into phrases and alternate melody, bass and strumming."),'neck4 roll1 final1',[
@@ -132,6 +135,7 @@ export const grades=[
         roll1:tr("Reverse the treble notes while your thumb alternates bass strings."),
         final1:tr("Combine a bass note and a full chord in a five-bar accompaniment.")
       }),
+    workshops.fingerstyle,
   ]),
   grade(tr('Intermediate'),tr("Movable shapes"),'#63e9ac',
     tr("Connect notes smoothly, move power chords and hear the notes inside a minor chord."),'gym2 barre2 technique2',[
@@ -171,6 +175,7 @@ export const grades=[
         ear14:tr("Tell a major triad from a minor one when the notes sound separately."),
         technique2:tr("Pick the root, third and fifth before strumming Am and Em.")
       }),
+    workshops.rock,
   ]),
   grade(tr('Intermediate'),tr("CAGED and chord tones"),'#72bcff',
     tr("Find the same chord in five positions and turn chord tones into a phrase."),'major2 caged6 color1',[
@@ -210,6 +215,7 @@ export const grades=[
         ear12:tr("Distinguish Asus2, A and Asus4 by the note on the B string."),
         color1:tr("Resolve suspended notes into A and D without lifting the whole grip.")
       }),
+    workshops.triads,
   ]),
   grade(tr('Intermediate'),tr("Across the neck and into blues"),'#c29cff',
     tr("Connect all five major scale positions, outline a twelve-bar blues and answer a phrase."),'link2 link4 shuffle2',[
@@ -249,6 +255,7 @@ export const grades=[
         phrase2:tr("Approach the blue note from both sides and hear where it wants to go."),
         phrase3:tr("Aim the last note of each short line at the root of the next chord.")
       }),
+    workshops.blues,
   ]),
   grade(tr('Advanced'),tr("Harmony in motion"),'#ff8393',
     tr("Hear individual voices, change key and combine bass, melody and chords in a final study."),'lines1 guide1 study4',[
@@ -288,6 +295,7 @@ export const grades=[
         study3:tr("Move from picked notes to a full strum on the fourth beat of each bar."),
         study4:tr("Combine melody, strumming and a key change in one eight-bar performance.")
       }),
+    workshops.arrangement,
   ]),
 ];
 export const ordered=grades.flatMap(g=>g.lessons);
@@ -310,8 +318,12 @@ export function levelCheck(level:number):Lesson[]{
 export function lessonLocation(lesson:Lesson){
   return locations.get(lesson.id)!;
 }
+const unitTitles=new Set(grades.flatMap(g=>g.units.map(u=>u.title.toLowerCase())));
 export function findLessons(lessons:Lesson[],query:string){
-  const words=query.trim().toLowerCase().split(/\s+/);
+  const search=query.trim().toLowerCase();
+  // An exact module name selects that module, including in the topic view.
+  if(unitTitles.has(search))return lessons.filter(l=>lessonLocation(l).unit.title.toLowerCase()===search);
+  const words=search.split(/\s+/);
   return lessons.filter(l=>{
     const {unit}=lessonLocation(l);
     const text=[l.title,l.path,l.tip,unit.title,unit.objectives[l.id]].join(' ').toLowerCase();

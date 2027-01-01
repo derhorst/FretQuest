@@ -102,7 +102,7 @@ test('all lessons appear exactly once in the seven grades and retain their topic
 test('modules teach prerequisites first and each level assesses three of its own lessons',()=>{
   const seen=new Set<string>();
   for(const [level,g] of grades.entries()){
-    assert.equal(g.units.length,4);
+    assert.equal(g.units.length,5);
     assert.equal(new Set(g.exam).size,3);
     for(const l of g.exam)assert.ok(g.lessons.includes(l),l.id);
     for(const [number,unit] of g.units.entries()){
@@ -117,7 +117,7 @@ test('modules teach prerequisites first and each level assesses three of its own
       }
     }
   }
-  assert.equal(seen.size,112);
+  assert.equal(seen.size,140);
   assert.deepEqual(findLessons(ordered,'Find your strings'),grades[0].units[0].lessons);
 });
 test('new grips have the expected pitch classes',()=>{

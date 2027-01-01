@@ -14,8 +14,8 @@ under **Settings → Profile & language**. Changing the language reloads the pag
    active input. Select it to turn the microphone off or on. Use headphones so
    the microphone picks up your guitar without the backing track. You can tune
    before you begin.
-2. Choose any of the 112 lessons. The map groups them into seven levels, each
-   with four modules of four lessons. Each module explains the skill and gives
+2. Choose any of the 140 lessons. The map groups them into seven levels, each
+   with five modules of four lessons. Each module explains the skill and gives
    you a way to check it by ear or by feel. Use **By topic** to focus on one
    skill, such as fingerpicking, CAGED shapes or ear training.
 3. Choose a short, standard or intensive exercise. Earn a star for finishing, another for
@@ -34,10 +34,17 @@ round** previews a playing exercise and returns to your current step. Scoring
 waits for you to play each target, so you can practice the tab at your own pace.
 The preview stays off during recall exercises and level checks.
 
+The last module of each level applies the skills in a short study. On the strumming
+guide, follow the arrows and let the chord ring through a dash. The preview plays
+the upstrokes from the highest string down in pitch. In fingerstyle lessons the
+diagram shows the held chord and highlights the string to pick. The letters
+**p, i, m, a** stand for thumb, index, middle and ring. Check hand movements by
+eye and ear. Scoring follows the notes at your pace.
+
 Use **Find my level** for an optional placement check. It plays one exercise per
 level and recommends a starting point at the first mistake or hint. All lessons
-remain available. You can also follow the Rock, Blues, Acoustic, Fingerstyle and
-Lead routes. Each level check has three exercises. The boss performance adds
+remain available. You can also follow the Rock, Blues, Acoustic, Fingerstyle,
+Rhythm guitar, Triads & arranging and Lead guitar routes. Each level check has three exercises. The boss performance adds
 two opening bars to the last study. Finish all three without mistakes or hints
 to earn the level badge.
 

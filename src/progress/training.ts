@@ -7,7 +7,7 @@ export function skillFor(href:string):Skill{
   const id=new URLSearchParams(href.split('?')[1]).get('lesson')??'';
   if(href.startsWith('ear.html#rhythm'))return 'rhythm';
   if(path==='ear.html'||/^ear/.test(id))return 'ear';
-  if(path==='chords.html'||/^(chord|open|sound|check|caged|barre|rock|jazz|color|voicing|guide|keys)/.test(id))return 'chords';
+  if(path==='chords.html'||/^(chord|open|sound|check|caged|barre|rock|jazz|color|voicing|guide|keys|triad|arrange)/.test(id))return 'chords';
   if(path==='frets.html'||/^(start|neck|basics|major|link|bridge|scale)/.test(id))return 'neck';
   if(href.startsWith('practice.html?scales')||/^(gym|technique|solo)/.test(id))return 'speed';
   return 'rhythm';

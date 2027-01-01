@@ -68,7 +68,22 @@ export const drills:Drill[]=[
     ].flatMap(([root,minor,major,fifth])=>[
       {answer:tr('Major'),steps:[root,major,fifth]},
       {answer:tr('Minor'),steps:[root,minor,fifth]}
-    ])}
+    ])},
+  {title:tr("Major or dominant seventh?"),
+    tip:tr("Listen for a note a whole step below the root in the next octave. In A7 that is G. Choose the chord type, then find that note inside the shape as you play."),
+    prompt:tr("Which kind of chord did you hear?"),
+    options:['A','D','E','G'].flatMap(root=>[chord(root,tr('Major')),chord(root+'7',tr("Dominant seventh"))])},
+  {title:tr("Which inversion do you hear?"),
+    tip:tr("Listen to the two gaps from low to high. A major third followed by a minor third means root position. A fourth at the top means first inversion, a fourth at the bottom means second inversion."),
+    prompt:tr("How is this major triad arranged?"),
+    options:[
+      {answer:tr("Root position"),steps:['35','25','13']},
+      {answer:tr("First inversion"),steps:['39','28','18']},
+      {answer:tr("Second inversion"),steps:['30','21','10']},
+      {answer:tr("Root position"),steps:['45','34','23']},
+      {answer:tr("First inversion"),steps:['34','23','13']},
+      {answer:tr("Second inversion"),steps:['37','28','17']}
+    ]}
 ];
 function shuffled<T>(items:T[]){
   const copy=items.slice();

@@ -1,19 +1,26 @@
 import {studies} from './course-studies.ts';
+import {workshops} from './workshops.ts';
 import {tr} from '../i18n/i18n.ts';
 import {drills} from './ear-drills.ts';
 import {majorLessons} from './major-course.ts';
 // Numeric steps start with the string (1 = high E), followed by the fret.
 export type Lesson={id:string;path:string;title:string;tip:string;steps:string[];requires:string[];recall:boolean;
-  rhythm?:'halves'|'quarters'|'eighths'|'waltz';hold?:boolean};
+  rhythm?:'halves'|'quarters'|'eighths'|'waltz'|'sixEight';hold?:boolean|'bar';
+  // Eight hand movements per bar (D/U or - for a silent pass), or one held grip per picking bar.
+  strum?:string;picking?:string[]};
 export const course:Lesson[]=[];
 // These branches introduce a technique before the other exercises in their topic.
 const branches:Record<string,string[]>={sound4:['sound2','open2'],rock2:['chord4']};
+const guidance:Record<string,Pick<Lesson,'picking'|'strum'>>={
+  beat1:{strum:'D-D-D-D-'},beat3:{picking:['Am','C']},
+  pick1:{picking:['C']},pick2:{picking:['Em']},pick3:{picking:['C','Am']}
+};
 function path(name:string,id:string,requires:string[],rows:[string,string,string,boolean?][],order?:number[]){
   // Reorder the listening path without changing existing progress keys.
   for(const number of order??rows.map((_,i)=>i+1)){
     const [title,tip,sequence,recall=false]=rows[number-1];
     const key=id+number;
-    course.push({id:key,path:name,title,tip,steps:sequence.split(' '),requires:branches[key]??requires,recall});
+    course.push({id:key,path:name,title,tip,steps:sequence.split(' '),requires:branches[key]??requires,recall,...guidance[key]});
     requires=[key];
   }
 }
@@ -111,7 +118,7 @@ path(tr('Ear training'),'ear',['neck1'],[
   [tr('Find a note on one string'),tr('Compare the pitch with the open high e string. Move up one fret at a time until the notes match.'),'10 11 12 13 14',true],
   ...drills.map((d):[string,string,string]=>[d.title,d.tip,d.options.slice(0,3).flatMap(o=>o.steps).join(' ')])
 ],[1,9,4,7,2,10,11,5,3,6,14,12,8,13]);
-course.push(...studies);
+course.push(...studies,...Object.values(workshops).flatMap(w=>w.lessons));
 path(tr('Beginner finale'),'final',['neck4','solo4','chord4'],[
   [tr('Your first play-along'),tr('Play the single note and then the whole chord. Keep the two attacks distinct.'),'60 Em 50 Am 53 C 50 Am 60 Em']
 ]);

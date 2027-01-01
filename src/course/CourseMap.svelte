@@ -29,10 +29,12 @@
     header?.scrollIntoView({block:'start'});
   }
   const paths=[
-    ['Rock','chord1 chord3 beat1 rock2 technique1 rock1 barre2 scale2 blues1 phrase1'],
-    ['Blues','scale1 blues1 blues2 blues3 shuffle1 shuffle2 phrase1 phrase2 phrase3'],
-    [ui('Acoustic','Akustik'),'chord1 chord2 chord3 time2 chord4 open3 time3 time4 final1 study1'],
-    ['Fingerstyle','basics2 pick1 pick2 beat3 pick3 roll1 lines1 guide2 study2'],
+    ['Rock','chord1 chord3 beat1 strum1 strum3 rock2 groove1 groove2 groove3 groove4 technique1 rock1 barre2 scale2 blues1 phrase1'],
+    ['Blues','scale1 blues1 blues2 blues3 shuffle1 shuffle2 phrase1 phrase2 phrase3 ear15 aim1 aim2 aim3'],
+    [ui('Acoustic','Akustik'),'chord1 chord2 chord3 time2 strum1 strum2 strum3 strum4 chord4 open3 time3 time4 walk1 walk2 walk3 walk4 final1 study1'],
+    ['Fingerstyle','basics2 pick1 pick2 beat3 pick3 roll1 finger1 finger2 finger3 finger4 lines1 guide2 study2'],
+    [ui('Rhythm guitar','Rhythmusgitarre'),'beat1 time1 strum1 strum2 strum3 strum4 time3 time4 rock2 groove1 groove2 groove3 groove4'],
+    [ui('Triads & arranging','Dreiklänge und Arrangieren'),'caged1 caged2 voicing1 triad1 triad2 triad3 triad4 ear16 arrange1 arrange2 arrange3'],
     [ui('Lead guitar','Leadgitarre'),'solo1 solo2 beat2 gym1 gym2 scale1 scale2 major3 major4 link1 link2 link3 link4 major9']
   ];
   let route=$state(-1);
@@ -254,7 +256,7 @@
   .worldToggle::after{content:'';position:absolute;inset:0;cursor:pointer}
   .selfCheck button{display:block;margin:12px 0 0;text-align:left;color:var(--good)}
   .courseMeta{font-size:14px;color:var(--accent);margin-bottom:8px}
-  .modulePicker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}
+  .modulePicker{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:18px 0}
   .modulePicker button{display:flex;flex-direction:column;gap:6px;min-width:0;font-size:14px;text-align:left;overflow-wrap:anywhere}
   .modulePicker span{display:flex;justify-content:space-between;font-size:12px;width:100%;color:var(--muted)}
   .modulePicker b{color:var(--good)}
@@ -269,5 +271,5 @@
   .exam{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
   .exam p{margin:5px 0 0}
   .exam button{margin:0}
-  @media(max-width:760px){.modulePicker{grid-template-columns:repeat(2,minmax(0,1fr))}.modulePicker button{padding:10px;font-size:13px}}
+  @media(max-width:820px){.modulePicker{grid-template-columns:repeat(2,minmax(0,1fr))}.modulePicker button{padding:10px;font-size:13px}.modulePicker button:last-child{grid-column:1/-1}}
 </style>

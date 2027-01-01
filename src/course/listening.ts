@@ -60,7 +60,8 @@ export function guitarTone(midi:number,rate:number,duration:number){
 // Wait for audio playback to end before re-arming the mic.
 let context:AudioContext|undefined;
 export function playPitch(midi:number){return playExample([[midi]]);}
-export async function playExample(groups:number[][],slow=false,signal?:AbortSignal,pause=0,spacing=slow?.95:.63,onStep?:(index:number)=>void){
+export async function playExample(groups:number[][],slow=false,signal?:AbortSignal,pause=0,
+  rhythm?:{spacing:number;up:boolean}[],onStep?:(index:number)=>void){
   const ctx=context??=new AudioContext();
   if(ctx.state!=='running'){
     const resumed=ctx.resume();
@@ -70,31 +71,39 @@ export async function playExample(groups:number[][],slow=false,signal?:AbortSign
   const samples=await guitarSamples(ctx,groups.flat()).catch(()=>undefined);
   if(signal?.aborted)return;
   const buffers=new Map<string,AudioBuffer>();
-  const sources=groups.flatMap((notes,i)=>[...notes].sort((a,b)=>a-b).map((midi,string)=>{
-    const offset=string*.014;
-    const duration=i===groups.length-1?Math.max(1.45,spacing):spacing-offset;
-    const key=midi+'/'+duration;
-    const sample=samples?.get(midi);
-    let buffer=sample?.buffer??buffers.get(key);
-    if(!buffer){
-      const samples=guitarTone(midi,ctx.sampleRate,duration);
-      buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);
-      buffer.getChannelData(0).set(samples);
-      buffers.set(key,buffer);
-    }
-    const source=ctx.createBufferSource(),gain=ctx.createGain();
-    source.buffer=buffer;
-    if(sample){
-      source.playbackRate.value=sample.rate;
-      source.loop=true;
-      source.loopStart=sample.loopStart;
-      source.loopEnd=sample.loopEnd;
-    }
-    source.connect(gain).connect(ctx.destination);
-    // The first string stops exactly when the next beat starts.
-    const next=string===0 && i+1<groups.length?i+1:undefined;
-    return {source,gain,next,delay:i*spacing+offset,duration,volume:.34/Math.sqrt(notes.length)};
-  }));
+  let elapsed=0;
+  const sources=groups.flatMap((notes,i)=>{
+    const spacing=rhythm?.[i].spacing??(slow?.95:.63);
+    const start=elapsed;
+    elapsed+=spacing;
+    const strings=[...notes].sort((a,b)=>a-b);
+    if(rhythm?.[i].up)strings.reverse();
+    return strings.map((midi,string)=>{
+      const offset=string*.014;
+      const duration=i===groups.length-1?Math.max(1.45,spacing):spacing-offset;
+      const key=midi+'/'+duration;
+      const sample=samples?.get(midi);
+      let buffer=sample?.buffer??buffers.get(key);
+      if(!buffer){
+        const samples=guitarTone(midi,ctx.sampleRate,duration);
+        buffer=ctx.createBuffer(1,samples.length,ctx.sampleRate);
+        buffer.getChannelData(0).set(samples);
+        buffers.set(key,buffer);
+      }
+      const source=ctx.createBufferSource(),gain=ctx.createGain();
+      source.buffer=buffer;
+      if(sample){
+        source.playbackRate.value=sample.rate;
+        source.loop=true;
+        source.loopStart=sample.loopStart;
+        source.loopEnd=sample.loopEnd;
+      }
+      source.connect(gain).connect(ctx.destination);
+      // The first string stops exactly when the next beat starts.
+      const next=string===0 && i+1<groups.length?i+1:undefined;
+      return {source,gain,next,delay:start+offset,duration,volume:.34/Math.sqrt(notes.length)};
+    });
+  });
   const start=ctx.currentTime+.03+pause;
   const stop=()=>sources.forEach(({source})=>source.stop());
   signal?.addEventListener('abort',stop,{once:true});

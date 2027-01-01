@@ -12,6 +12,7 @@ test('the offline cache contains the full app and stays inside the Pages project
   for(const name of [
     ...pages.map(page=>page+'.html'),'dist/sync-worker.js','dist/spectrum.wasm',
     'assets/studio.webp','assets/mark.svg',
+    'dist/notation/alphaTab.core.mjs','dist/notation/alphaTab.engine.mjs',
     'dist/notation/alphaTab.worker.mjs','dist/notation/alphaTab.worklet.mjs',
     'dist/notation/font/Bravura.woff2','dist/notation/soundfont/default.sf3'
   ])assert.ok(files.has('./'+name),name);

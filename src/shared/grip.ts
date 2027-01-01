@@ -8,7 +8,7 @@ import { $ } from './dom.ts';
 
 /** The treble string is at the top, as in tablature. */
 
-export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretboard, nearby:number[] = [], flagged:readonly number[]=[]) {
+export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretboard, nearby:number[] = [], flagged:readonly number[]=[], activeString?:number) {
   const fingers=fingering(positions,positions.length===1 ? handPosition(positions[0].fret,nearby) : undefined);
   const pressed=positions.map(p=>p.fret).filter(f=>f>0);
   const first=Math.max(...pressed)>4?Math.min(...pressed):1;
@@ -36,6 +36,7 @@ export function drawGrip(svg:Element, positions:readonly GripNote[], board:Fretb
   board.openNotes().forEach((open,i)=>{
     const y=yFor(i);
     const pos=positions.find(p=>p.string===i);
+    if(activeString===i)draw('rect',{x:2,y:y-15,width:width-4,height:30,rx:6,fill:'#428cf533',stroke:'var(--blue)','stroke-width':2});
     draw('text',{x:17,y},stringLabel(open,i,board.strings));
     draw('line',{x1:left,y1:y,x2:right,y2:y,stroke:'#d4c6b7','stroke-width':1+2*(board.strings-1-i)/board.strings});
     if(!pos)draw('text',{x:xFor(0),y,fill:'var(--muted)','font-size':21},'×');

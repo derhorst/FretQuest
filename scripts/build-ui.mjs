@@ -29,9 +29,17 @@ await copy('node_modules/svelte/LICENSE.md','svelte-license.md');
 // Keep the layout expected by alphaTab's module workers and include font and sample licenses.
 const alpha='node_modules/@coderline/alphatab/';
 await copy(alpha+'LICENSE','alphatab-license.txt');
-for(const module of ['alphaTab','alphaTab.worker','alphaTab.worklet','alphaTab.core']){
+for(const module of ['alphaTab','alphaTab.worker','alphaTab.worklet']){
   await copy(alpha+'dist/'+module+'.mjs','dist/notation/'+module+'.mjs');
 }
+// Share the chord layout between the worker and the synchronous renderer.
+// Keep the upstream module intact next to the adapter.
+await copy(alpha+'dist/alphaTab.core.mjs','dist/notation/alphaTab.engine.mjs');
+await build({
+  entryPoints:['src/notation/chord-layout.ts'],outfile:outdir+'/notation/alphaTab.core.mjs',
+  bundle:true,format:'esm',target:'es2022',
+  alias:{'@coderline/alphatab':'./alphaTab.engine.mjs'},external:['./alphaTab.engine.mjs']
+});
 for(const dir of ['font','soundfont']){
   for(const name of await readdir(alpha+'dist/'+dir)){
     if(dir==='soundfont'&&!name.startsWith('default'))continue;

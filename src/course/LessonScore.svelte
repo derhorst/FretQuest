@@ -35,7 +35,7 @@
   }
   $effect(()=>{if(ready)highlight(index);});
   $effect(()=>{
-    const {tex,labels,free,continuation}=part;
+    const {tex,labels,hand,free,continuation}=part;
     let closed=false;
     ready=false;
     cursor=undefined;
@@ -77,7 +77,8 @@
       });
       beats=staff.bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest);
       if(beats.length!==labels.length)throw Error('Lesson score length mismatch');
-      labels.forEach((name,i)=>{
+      labels.forEach((label,i)=>{
+        const name=[label,hand[i]].filter(Boolean).join(' ');
         if(!name)return;
         const chord=new at.model.Chord();
         chord.name=name;

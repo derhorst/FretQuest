@@ -7,7 +7,7 @@
   let {start,progress}:{start:(lesson:Lesson)=>void;progress:Progress}=$props();
   const categories=[
     [tr('Notes'),[1,9,2]], [ui('Intervals','Intervalle'),[10,3,6]],
-    [ui('Chords','Akkorde'),[4,14,7,12,13]], [ui('Melodies','Tonfolgen'),[11,5,8]]
+    [ui('Chords','Akkorde'),[4,14,7,12,13,15,16]], [ui('Melodies','Tonfolgen'),[11,5,8]]
   ] as const;
   const rhythms=[[0,2,4,6],[0,2,3,6],[0,1,4,6],[0,3,4,7],[0,1,3,4,6],[0,2,3,5,7]];
   let level=$state(read('rhythmLevel',0)),practiceLevel=$state(0),pattern=$state<number[]>([]),attempt=$state<number[]>([]);

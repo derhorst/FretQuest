@@ -40,31 +40,31 @@ export const studies:Lesson[]=[
     steps:'G 63 52 40 30 20 13 G'.split(' ')
   },
   {
-    id:'time1',path:tr("Rhythm"),requires:['beat1'],recall:false,rhythm:'quarters',
+    id:'time1',path:tr("Rhythm"),requires:['beat1'],recall:false,rhythm:'quarters',strum:'D-D-D-D-',
     title:tr("Two beats per chord"),
     tip:tr("Count four steady beats. Play Em twice and Am twice per bar. Prepare the new shape just after beat two, then reverse the order for the last two bars."),
     steps:'Em Em Am Am Em Em Am Am Am Am Em Em Am Am Em Em'.split(' ')
   },
   {
-    id:'time2',path:tr("Rhythm"),requires:['time1'],recall:false,rhythm:'halves',
+    id:'time2',path:tr("Rhythm"),requires:['time1'],recall:false,rhythm:'halves',hold:'bar',
     title:tr("Bass and brush"),
     tip:tr("Hold the shape for the entire bar. Pick the lowest sounding string on beat one, let it ring for two beats and brush the chord on beat three. Start on string 6 for Em and 5 for Am."),
     steps:'60 Em 50 Am 50 Am 60 Em 50 Am 60 Em 60 Em 50 Am'.split(' ')
   },
   {
-    id:'time3',path:tr("Rhythm"),requires:['time2'],recall:false,rhythm:'waltz',
+    id:'time3',path:tr("Rhythm"),requires:['time2'],recall:false,rhythm:'waltz',hold:'bar',
     title:tr("Three beats to a bar"),
     tip:tr("Count ONE two three. Play the bass on one, then two lighter strums on two and three. Move from C through Am and D to G. Give each chord exactly three counts."),
     steps:'53 C C 50 Am Am 40 D D 63 G G'.split(' ')
   },
   {
-    id:'time4',path:tr("Rhythm"),requires:['time3'],recall:false,rhythm:'halves',
+    id:'time4',path:tr("Rhythm"),requires:['time3'],recall:false,rhythm:'halves',strum:'D---D---',
     title:tr("Eight bars of open chords"),
     tip:tr("Strum on one and three. The first four bars move away from G. The second four bring you home through Am and D. Count through the repeated C so the second half starts on time."),
     steps:'G G D D Em Em C C C C Am Am D D G G'.split(' ')
   },
   {
-    id:'roll1',path:tr("Fingerpicking"),requires:['pick3'],recall:false,rhythm:'eighths',
+    id:'roll1',path:tr("Fingerpicking"),requires:['pick3'],recall:false,rhythm:'eighths',picking:['C','Am'],
     title:tr("Turn the picking pattern around"),
     tip:tr("Hold C for one bar and Am for the next. After the thumb plays the bass, pick high e, B and G in that order. On beat three move just the thumb to the D string."),
     steps:'53 10 21 30 42 10 21 30 50 10 21 32 42 10 21 32'.split(' ')
@@ -82,7 +82,7 @@ export const studies:Lesson[]=[
     steps:'50 53 42 Am 60 63 52 Em 50 53 42 Am 60 63 52 Em'.split(' ')
   },
   {
-    id:'barre1',path:tr("Barre chords and rock"),requires:['rock3'],recall:false,rhythm:'halves',
+    id:'barre1',path:tr("Barre chords and rock"),requires:['rock3'],recall:false,rhythm:'halves',hold:'bar',
     title:tr("Which string carries the root?"),
     tip:tr("Play each bass note before its chord. F starts on low E at fret 1, Bm on A at fret 2. Keep the low E silent for Bm. Release pressure between the two shapes."),
     steps:'61 F 52 Bm 61 F 52 Bm 52 Bm 61 F'.split(' ')
@@ -222,7 +222,37 @@ export const studies:Lesson[]=[
 ];
 
 // A different pass practices the same skill from another starting point.
-export const variations:Record<string,{steps:string[];tip:string}[]>={
+export const variations:Record<string,Pick<Lesson,'steps'|'tip'|'picking'>[]>={
+  open3:[
+    {steps:'C G D G C D G G'.split(' '),tip:tr("Start on C. Say the starting string of each chord before you move. Give the last G two strokes to settle.")},
+  ],
+  open4:[
+    {steps:'Am Dm D Dm Am Dm'.split(' '),tip:tr("Begin on Am. Prepare Dm silently. Keep the ring finger on fret 3 of the B string when moving between Dm and D.")},
+  ],
+  time1:[
+    {steps:'Am Am Em Em Am Am Em Em Em Em Am Am Em Em Am Am'.split(' '),tip:tr("Lead with Am. Change on three. Count straight through the four Em strokes across the middle bar line.")},
+  ],
+  time2:[
+    {steps:'50 Am 60 Em 60 Em 50 Am 60 Em 50 Am 50 Am 60 Em'.split(' '),tip:tr("Start on the A string this time. Touch the bass lightly before picking it, then sweep from that same string on beat three.")},
+  ],
+  time3:[
+    {steps:'63 G G 40 D D 50 Am Am 53 C C'.split(' '),tip:tr("Lead with G. Tap your foot only on the bass notes. Let the two quieter strokes fit evenly between taps.")},
+  ],
+  time4:[
+    {steps:'G G C C Am Am D D G G Em Em C C G G'.split(' '),tip:tr("Keep the strokes on one and three. This time D takes you home halfway through. Let C lead back to G in the last two bars.")},
+  ],
+  beat3:[
+    {steps:'53 30 21 42 30 21 50 32 21 42 32 21'.split(' '),picking:['C','Am'],tip:tr("Begin on C and count two groups of three per bar. Move just the ring finger to change to Am. Keep both thumb strokes equally strong.")},
+  ],
+  pick3:[
+    {steps:'50 32 21 10 42 32 21 10 53 30 21 10 42 30 21 10'.split(' '),picking:['Am','C'],tip:tr("Start on Am. As the last high e rings, move the ring finger to fret 3 on A. Land the next thumb stroke on that C.")},
+  ],
+  roll1:[
+    {steps:'50 10 21 32 42 10 21 32 53 10 21 30 42 10 21 30'.split(' '),picking:['Am','C'],tip:tr("Reverse the chord order. Keep the treble notes descending and listen for the last G string note changing from A to G.")},
+  ],
+  jazz2:[
+    {steps:'G7 Cmaj7 Dm7 G7 Cmaj7 Cmaj7'.split(' '),tip:tr("Start with the tension of G7. Listen for F on the high e string dropping to open E. Repeat the resolution after Dm7.")},
+  ],
   start1:[
     {steps:'10 20 30 40 50 60'.split(' '),tip:tr("Start at thin e this time. Move to the next thicker string after each note and say its name.")},
     {steps:'60 10 50 20 40 30'.split(' '),tip:tr("Pair the two outside strings, then work inward. Both E strings have the same name but sound two octaves apart.")},

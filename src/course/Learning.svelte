@@ -31,7 +31,10 @@
     if(following)start(following);else map();
   }
   import LessonScore from './LessonScore.svelte';
+  import HandGuide from './HandGuide.svelte';
   import {lessonScore} from './lesson-score.ts';
+  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPhrase} from './lesson-rhythm.ts';
+  import {fingerNames} from '../shared/fingering.ts';
   import {onMount,tick} from 'svelte';
   import TouchBoard from '../shared/TouchBoard.svelte';
   import GripDiagram from '../shared/GripDiagram.svelte';
@@ -42,7 +45,7 @@
   import {stringLabel,stringName as namedString} from '../shared/string-label.ts';
   import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
   import {explainSound,type Question} from './ear-drills.ts';
-  import {roundPace,recoverySteps,schedule,type Review} from '../progress/training.ts';
+  import {roundPace,schedule,type Review} from '../progress/training.ts';
   import {lessonRounds} from './lesson-rounds.ts';
   import {isLegato,playExample,listeningHints,listeningPause} from './listening.ts';
   import {grades,levelCheck,lessonLocation} from './lesson-map.ts';
@@ -157,8 +160,7 @@
     playingPitch=true;judge=undefined;feedback='';
     stopTracking();
     try{
-      const spacing=60/bpm*(part?4/part.duration:1);
-      await playExample(lesson.steps.map(step=>target(step).notes),false,controller.signal,0,spacing,i=>previewIndex=i);
+      await playExample(lesson.steps.map(step=>target(step).notes),false,controller.signal,0,exampleRhythm(lesson,bpm),i=>previewIndex=i);
     }catch{
       if(!controller.signal.aborted)feedback=ui('Audio unavailable. Try again.','Audio nicht verfügbar. Versuche es erneut.');
     }finally{
@@ -252,7 +254,7 @@
       disposeMic=autoMic(()=>void connect(),stop);
     }
     // Keep the original questions and variations, without the previous attempt's repair round.
-    trouble.clear();roundErrors=cleanRounds=0;bpm=80;bonus=undefined;
+    trouble.clear();roundErrors=cleanRounds=0;bonus=undefined;
     if(mode!=='restart')pulse=false;
     if(mode==='new'){
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
@@ -265,6 +267,7 @@
     }
 
     selectRound(0);
+    bpm=lesson.picking||lesson.strum?.includes('U')?55:80;
     errors=hints=firstTry=streak=0;
     l=lesson;
     if(!examLevel){
@@ -317,9 +320,11 @@
   const repeated=$derived(!playingPitch&&step===previous&&!lesson.recall&&!quiz.length&&!isLegato(lesson,index));
   const findString=$derived(lesson.id==='neck4');
   const frets=$derived(single&&scaleFrets.length?scaleFrets:t.positions.map(p=>p.fret));
-  const grip=$derived(single&&(lesson.hold||lesson.id.startsWith('sound')||/^chord[12]$/.test(lesson.id))
-    ?lesson.steps.find(step=>!/^\d/.test(step)):undefined);
-  const hold=$derived(grip?target(grip).positions:t.positions);
+  const meter=$derived(lessonMeter(lesson));
+  const bar=$derived(Math.floor(shown/meter.perBar));
+  const stroke=$derived(meter.attacks[shown%meter.perBar]);
+  const held=$derived(heldGrip(lesson,shown,meter.perBar));
+  const grip=$derived(held?target(held):undefined);
   const tips=$derived(listeningHints(lesson.id,p.string,p.fret));
   const stringName=(s:number)=>namedString(board.openNotes()[s],s,board.strings);
   const showString=$derived(single && !lesson.recall && !ear && !usePattern && (!p.fret || !!grip));
@@ -357,6 +362,11 @@
     if(last>first){
       where=tr('Strum ')+(shown-first+1)+tr(' of ')+(last-first+1)+' · '+(shown===first?tr('Strum all highlighted strings'):tr('Hold the chord, mute briefly and strum again.'));
     }
+    if(stroke){
+      const count=Math.floor(stroke.slot/2)+1;
+      where=(stroke.up?ui('↑ Upstroke','↑ Aufschlag'):ui('↓ Downstroke','↓ Abschlag'))+
+        ' · '+ui('Beat ','Zählzeit ')+count+(stroke.up?' &':'')+' · '+ui('Bar ','Takt ')+(bar+1);
+    }
     let upcoming=roundIndex+1<rounds.length?tr('Next round coming up'):tr('Last note');
     if(next){
       upcoming=tr('Up next ')+(shown<last?tr('again '):'')+labelFor(next);
@@ -373,7 +383,8 @@
       upcoming='';
     }
     if(lesson.id.startsWith('gym'))where+=' · '+(!isLegato(lesson,shown)?tr('Pick'):lesson.id==='gym1'?'Hammer-on':'Pull-off');
-    if(grip)where+=' · '+grip+tr(' hold');
+    if(grip)where+=' · '+ui('Hold '+grip.data,grip.data+' halten');
+    if(lesson.picking)where+=' · '+fingerNames[pickingFinger(step).index];
     return {where:revealed?location:where,upcoming};
   });
   function strike(correct:boolean){
@@ -411,7 +422,7 @@
       const worst=[...trouble.values()].sort((a,b)=>b.count-a.count)[0];
       if(worst.count>=2){
         bpm=Math.min(70,bpm);cleanRounds=0;
-        bonus={...worst.lesson,tip:repairTip,steps:recoverySteps(worst.lesson.steps,worst.index)};
+        bonus={...worst.lesson,tip:repairTip,...repairPhrase(worst.lesson,worst.index)};
       }
     }
     if(roundIndex+1<rounds.length){
@@ -541,10 +552,11 @@
                 <p>{place.unit.why}</p>
                 <p>{place.unit.check}</p>
                 {#if part}<p>{ui('Follow the pulse in the tab. Scoring checks the notes at your own pace.','Folge dem Puls der Tabulatur. Die Bewertung prüft die Töne in deinem Tempo.')}</p>{/if}
+                {#if lesson.strum||lesson.picking}<p>{ui('Check the picking hand yourself. The microphone cannot tell which finger or stroke direction you used.','Prüfe deine Anschlaghand selbst. Das Mikrofon erkennt weder den Finger noch die Schlagrichtung.')}</p>{/if}
               </details>
             {/key}
             {#if active&&!ear&&!lesson.recall&&!examLevel}
-              <button class="pulse" aria-pressed={pulse} onclick={togglePulse}>{pulse?'■':'♩'} {bpm} BPM</button>
+              <button class="pulse" aria-pressed={pulse} onclick={togglePulse}>{pulse?'■':meter.meter==='6 8'?'♩.':'♩'} {bpm} BPM</button>
               <button id="demoLesson" aria-pressed={playingPitch} onclick={demonstrate}>
                 {playingPitch?ui('■ Stop example','■ Beispiel stoppen'):ui('▶ Hear this round','▶ Runde anhören')}
               </button>
@@ -635,6 +647,9 @@
                 </small>
                 <h2 id="target" class={{form:!single||showString}}>{hiddenNote&&!revealed?'?':showString?stringName(p.string):labelFor(t)}</h2>
                 <p id="where" class={{stringTarget:findString}} aria-live="polite">{cue.where}</p>
+                {#if lesson.strum||lesson.picking}
+                  <HandGuide {lesson} {meter} {shown}/>
+                {/if}
                 <p id="next">{cue.upcoming}</p>
                 <button class="primary" id="hear" hidden={!hiddenNote} title={soundTitle} disabled={playingPitch} onclick={()=>replay(false)}>{playLabel}</button>
                 <button id="hint" hidden={!lesson.recall||revealed} onclick={hint}>
@@ -656,7 +671,7 @@
               {/if}
               {#if revealed||(!lesson.recall&&!usePattern)}
                 <div id="diagram">
-                  <GripDiagram {board} id="grip" name={labelFor(t)} positions={hold} nearby={frets} {flagged}/>
+                  <GripDiagram {board} id="grip" name={grip?.data??labelFor(t)} positions={grip?.positions??t.positions} nearby={frets} {flagged} activeString={grip?p.string:undefined}/>
                   <p>{tr('○ open · × mute')}<br><FingerKey/></p>
                 </div>
               {/if}
