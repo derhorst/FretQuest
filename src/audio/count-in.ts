@@ -34,6 +34,18 @@ export function recordingCountPattern(map:TimeMap,bars:readonly Occurrence[],pos
   }
 }
 
+export function scheduleClick(ctx:AudioContext,when:number,accent:boolean){
+  const tone=ctx.createOscillator(), gain=ctx.createGain();
+  tone.frequency.value=accent?1420:960;
+  gain.gain.setValueAtTime(.0001,when);
+  gain.gain.linearRampToValueAtTime(accent ? .16 : .11,when+.002);
+  gain.gain.exponentialRampToValueAtTime(.0001,when+.075);
+  tone.connect(gain).connect(ctx.destination);
+  tone.start(when);
+  tone.stop(when+.08);
+  return tone;
+}
+
 export function countIn(ctx:AudioContext,pattern:ReturnType<typeof countPattern>,show:(beat:number)=>void,done:()=>void){
   const timers:ReturnType<typeof setTimeout>[]=[];
   const nodes:OscillatorNode[]=[];
@@ -41,15 +53,7 @@ export function countIn(ctx:AudioContext,pattern:ReturnType<typeof countPattern>
   const start=ctx.currentTime+.05;
   for(let i=0;i<beats;i++){
     const when=start+i*interval;
-    const tone=ctx.createOscillator(), gain=ctx.createGain();
-    tone.frequency.value=i===0?1420:960;
-    gain.gain.setValueAtTime(.0001,when);
-    gain.gain.linearRampToValueAtTime(i===0 ? .16 : .11,when+.002);
-    gain.gain.exponentialRampToValueAtTime(.0001,when+.075);
-    tone.connect(gain).connect(ctx.destination);
-    tone.start(when);
-    tone.stop(when+.08);
-    nodes.push(tone);
+    nodes.push(scheduleClick(ctx,when,i===0));
     timers.push(setTimeout(()=>show(i+1),(when-ctx.currentTime)*1000));
   }
   timers.push(setTimeout(done,(start+beats*interval-ctx.currentTime)*1000));

@@ -80,7 +80,20 @@ nav strong{display:none}
 #quizFeedback{color:var(--gold);margin:10px 0}
 #quiz button:disabled{opacity:.65}
 
+.lessonLinks{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px}
+@media(max-width:480px){
+ .lessonLinks #back{font-size:13px;padding:8px;white-space:nowrap}
+}
 #play{container-type:inline-size}
+/* Measure the real staff at its final width before revealing anything below it.
+   Keeping the renderer in flow also allows alphaTab to measure narrow screens. */
+#performance{position:relative}
+#performance[aria-busy=true] :is(.panel,#touch),#play:has(#performance[aria-busy=true])~#minute{visibility:hidden}
+.loadingScore{position:absolute;inset:0 0 auto;z-index:1;display:grid;place-items:center;height:110px;
+  color:#554d43;font-size:14px;background:white;border-radius:5px}
+.loadingScore::before,.loadingScore::after{content:"";position:absolute;inset:30px calc(50% + 90px) 28px 14px;
+  background:repeating-linear-gradient(#dfdbd4 0 1px,transparent 1px 10px)}
+.loadingScore::after{inset-inline:calc(50% + 90px) 14px}
 /* Keep browser scroll anchoring on the fretboard for touch input only.
    During hands-free play the notation cursor controls the viewport. */
 #game:not(:has(#touch[open])){overflow-anchor:none}
@@ -92,6 +105,7 @@ nav strong{display:none}
  .strikeLine #counter{font-size:clamp(12px,4.4cqi,15px)}
  #strike{min-height:calc(1lh + 14px);font-size:16px}
 }
+#strike.timed.miss{font-size:clamp(13px,2.4cqi,16px);white-space:normal}
 #strike.hit{background:var(--good);color:var(--bg)}
 #strike.miss{background:var(--bad);color:var(--bg)}
 #next{color:var(--blue);font-weight:650}

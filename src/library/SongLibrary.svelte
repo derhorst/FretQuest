@@ -10,11 +10,14 @@
   import {starters} from './starter-songs.ts';
   import SongForm from './SongForm.svelte';
 
-  let form:SongForm;
+  import {mountDrop} from './file-drop.ts';
+  let dropped=$state.raw<File[]>([]);
+  let hash=$state(location.hash);
+  const studio=$derived(/^#(add$|paste$|create$|arrange=|export=)/.test(hash));
+  let form=$state<SongForm>()!;
   let rows=$state.raw<Song[]>([]);
   let message=$state(tr('Loading library…'));
   let revision=0;
-  let hash=$state(location.hash);
   let ready=$state(false);
   const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
 
@@ -30,14 +33,21 @@
   function favorite(song:Song,value:boolean){
     updateSong(song.key,{favorite:value});rows=[...rows];
   }
-  onMount(()=>{void initRecords().then(refresh);});
+  onMount(()=>{
+    void initRecords().then(refresh);
+    return mountDrop(undefined,files=>{
+      if(studio&&hash!=='#add'&&!confirm(ui('Switch to file import?','Zum Dateiimport wechseln?')))return;
+      dropped=files;
+      location.hash='#add';
+    });
+  });
   const player=(song:Song)=>'practice.html?song='+encodeURIComponent(song.key);
 
   let menu=$state<{key:string;trigger:HTMLButtonElement;above:boolean}>();
   const more=ui('More actions','Weitere Aktionen');
   function toggleMenu(key:string,trigger:HTMLButtonElement){
     const rect=trigger.getBoundingClientRect();
-    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<120&&rect.top>120};
+    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<205&&rect.top>205};
   }
   function dismissOutside(event:Event){
     if(menu&&event.target instanceof Node&&!menu.trigger.parentElement?.contains(event.target))menu=undefined;
@@ -58,11 +68,6 @@
     finally{if(id===revision)ready=true;}
   }
 
-  async function saved(song:Song,editing:boolean){
-    if(editing)await refresh();
-    else location.assign(player(song));
-  }
-
   async function remove(song:Song){
     if(!confirm('„'+song.title+tr('” from “My songs”? Original files and markers will be kept.')))return;
     try{
@@ -78,14 +83,25 @@
   }
 </script>
 
-<svelte:window onhashchange={()=>{menu=undefined;hash=location.hash}} onpageshow={event=>{if(event.persisted)void refresh();}}
+<svelte:window onhashchange={()=>{menu=undefined;hash=location.hash;if(hash!=='#add')dropped=[];if(!studio)void refresh();window.scrollTo(0,0)}} onpageshow={event=>{if(event.persisted)void refresh();}}
   onpointerdown={dismissOutside} onfocusin={dismissOutside} onkeydown={e=>{if(menu&&e.key==='Escape')closeMenu()}}/>
-<SongForm bind:this={form} done={saved}/>
+{#if studio}
+  {#if ready}
+    {#await import('../studio/Studio.svelte')}
+      <main>{tr('Loading…')}</main>
+    {:then module}
+      {#key hash}<module.default {rows} {hash} {dropped} {refresh}/>{/key}
+    {:catch error}
+      <main role="alert">{String(error)}</main>
+    {/await}
+  {/if}
+{:else}
+<SongForm bind:this={form} done={refresh}/>
 <main id="library">
 
   <div class="heading">
-    <h1>My songs</h1>
-    <button class="primary" id="addSong" onclick={()=>form.open()}>+ Add song</button>
+    <h1>{tr('My songs')}</h1>
+    <button class="primary" id="addSong" onclick={()=>location.hash='#add'}>+ {tr('Add song')}</button>
   </div>
   <nav class="shelves" aria-label={ui('Collections','Sammlungen')}>
     <a href="#saved" aria-current={!showStarters?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
@@ -134,7 +150,9 @@
           {#if menu?.key===song.key}
             <div class={['options',{above:menu.above}]} role="group" aria-label={more}>
               <button onclick={()=>{closeMenu();form.open(song)}}>{tr('Edit')}</button>
-              <button class="remove" onclick={()=>{closeMenu();void remove(song)}}>{tr('Remove')}</button>
+              <button onclick={()=>location.hash='#arrange='+song.key}>{ui('Edit arrangement','Arrangement bearbeiten')}</button>
+              <button onclick={()=>location.hash='#export='+song.key}>{ui('Export project','Projekt exportieren')}</button>
+              <button class="remove"  onclick={()=>{closeMenu();void remove(song)}}>{tr('Remove')}</button>
             </div>
           {/if}
         </div>
@@ -144,8 +162,9 @@
   <p class="dropHint">{tr('Drop your score and recording here, together or separately')}</p>
   <a href="practice.html">{tr('Load example')}</a>
   {/if}
-  <span id="dropError" role="alert"></span>
+
 </main>
+{/if}
 
 <style>
   main{max-width:980px;margin:0 auto;padding:24px 4vw}
@@ -171,7 +190,7 @@
   .actions{position:relative}
   .more{border:0;background:transparent;color:var(--muted);font:700 22px/1 var(--sans);width:40px;padding:0}
   .more[aria-expanded=true],.more:hover,.options button:hover{background:var(--tint);color:var(--text)}
-  .options{position:absolute;z-index:3;top:calc(100% + 4px);right:0;display:grid;min-width:145px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:8px;box-shadow:0 6px 20px #21170d24}
+  .options{position:absolute;z-index:3;top:calc(100% + 4px);right:0;display:grid;min-width:205px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:8px;box-shadow:0 6px 20px #21170d24}
   .options.above{top:auto;bottom:calc(100% + 4px)}
   .options button{text-align:left;border:0;min-height:42px}
   .options .remove{color:var(--bad)}

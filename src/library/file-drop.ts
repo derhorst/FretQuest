@@ -17,49 +17,31 @@ export function splitFiles(files: FileList | File[]) {
   return {score,audio};
 }
 
-function assignFile(id:string,file:File){
-  const transfer=new DataTransfer();
-  transfer.items.add(file);
-  $<HTMLInputElement>(id).files=transfer.files;
-}
-
-export function mountDrop(open?:(score?:File,audio?:File)=>Promise<void>){
-  const form=document.querySelector<HTMLDialogElement>('#songEditor');
-  let highlight:HTMLElement|undefined;
-  function reset(){
-    highlight?.classList.remove('fileHover');
-    highlight=undefined;
-  }
+export function mountDrop(open?:(score?:File,audio?:File)=>Promise<void>,batch?:(files:File[])=>void){
+  const events=new AbortController();
+  const options={signal:events.signal};
+  function reset(){document.body.classList.remove('fileHover');}
   window.addEventListener('dragover',event=>{
-    if(!event.dataTransfer?.types.includes('Files')) return;
+    if(!event.dataTransfer?.types.includes('Files'))return;
     event.preventDefault();
     event.dataTransfer.dropEffect='copy';
-    highlight=form?.open?form:document.body;
-    highlight.dataset.dropLabel=tr('Drop your score and recording here, together or separately');
-    highlight.classList.add('fileHover');
-  });
-  window.addEventListener('dragleave',event=>{if(!event.relatedTarget) reset();});
-  window.addEventListener('dragend',reset);
+    document.body.dataset.dropLabel=tr('Drop your score and recording here, together or separately');
+    document.body.classList.add('fileHover');
+  },options);
+  window.addEventListener('dragleave',event=>{if(!event.relatedTarget)reset();},options);
+  window.addEventListener('dragend',reset,options);
   window.addEventListener('drop',async event=>{
     reset();
-    if(!event.dataTransfer?.types.includes('Files')) return;
+    if(!event.dataTransfer?.types.includes('Files'))return;
     event.preventDefault();
-    const status=form?.open?$('songError'):form?$('dropError'):$('message');
-    try {
-      if(document.querySelector('dialog[open]:not(#songEditor)')) return;
+    if(document.querySelector('dialog[open]'))return;
+    if(batch)return batch(Array.from(event.dataTransfer.files));
+    const status=$('message');
+    try{
       const {score,audio}=splitFiles(event.dataTransfer.files);
       status.textContent='';
-      if(!form) return await open?.(score,audio);
-      if(!form.open) $('addSong').click();
-      if($('songFiles').hidden) throw Error(tr('To import, please select “Add song”.'));
-      if(score) assignFile('newGP',score);
-      if(audio) {
-        assignFile('newAudio',audio);
-        $<HTMLInputElement>('newVideo').value='';
-      }
-      $(score?'newGP':'newAudio').dispatchEvent(new Event('change',{bubbles:true}));
-    } catch(error) {
-      status.textContent=error instanceof Error?error.message:tr('Files could not be opened.');
-    }
-  });
+      await open?.(score,audio);
+    }catch(error){status.textContent=error instanceof Error?error.message:tr('Files could not be opened.');}
+  },options);
+  return ()=>events.abort();
 }

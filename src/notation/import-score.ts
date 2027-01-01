@@ -153,6 +153,10 @@ export function importScore(bytes:Uint8Array,settings=new alphaTab.Settings()){
 
 
 export async function importSong(bytes:Uint8Array,settings=new alphaTab.Settings(),name=''){
+  if(/\.fretarr$/i.test(name)){
+    const {decodeArrangement,renderArrangement}=await import('../studio/arrangement.ts');
+    return renderArrangement(decodeArrangement(bytes),settings);
+  }
   if(textFiles.test(name)){
     if(bytes.length>2000000) throw Error(tr('Text file too large.'));
     const decoded=new TextDecoder().decode(bytes);

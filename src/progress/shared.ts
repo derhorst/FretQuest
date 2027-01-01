@@ -45,6 +45,12 @@ export async function initRecords(source:RecordProvider=local){
     });
   }catch{warn();}
 }
+export function reflectRecords(values:ReadonlyMap<string,string>){
+  for(const [key,value] of values){
+    cache.set(key,value);
+    try {localStorage.setItem(key,value);} catch { /* IndexedDB is authoritative. */ }
+  }
+}
 export function storeRecord(key:string,value:string){
   if(!provider) return localStorage.setItem(key,value);
   cache.set(key,value);

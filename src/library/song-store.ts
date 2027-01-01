@@ -1,3 +1,4 @@
+import {reflectRecords} from '../progress/shared.ts';
 import {tr} from '../i18n/i18n.ts';
 import {database,complete} from './database.ts';
 export type Backing =
@@ -10,6 +11,9 @@ export interface Song {
   name: string;
   title: string;
   artist?: string;
+  // A score hash identifies a revision. Work and parent survive edits and file transfers.
+  workId?:string;
+  parentScoreId?:string;
   track: number;
   trackName: string;
   backing?: Backing;
@@ -40,9 +44,19 @@ async function localListSongs() {
 }
 
 // Metadata and files commit together. Reusing the content ID avoids duplicating large recordings.
-async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo = false) {
+async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo = false, timing?:ReadonlyMap<string,string>) {
   if (song.backing?.kind === 'local' && !audio) throw new Error(tr('Missing recording'));
-  const tx = (await database()).transaction(['songs','files'], 'readwrite');
+  const tx = (await database()).transaction(['songs','files','records'], 'readwrite');
+  const transferred=new Map<string,string>();
+  if(timing?.size){
+    const store=tx.objectStore('records');
+    const key=timing.keys().next().value!;
+    const existing=store.get(key);
+    existing.onsuccess=()=>{
+      if(existing.result!==undefined&&existing.result!=='[]')return;
+      timing.forEach((v,k)=>{store.put(v,k);transferred.set(k,v);});
+    };
+  }
   const files = tx.objectStore('files');
   const songs = tx.objectStore('songs');
   function addOnce(id: string, file: File) {
@@ -58,6 +72,10 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
     const lookup = songs.get(song.key);
     lookup.onsuccess = () => {
       const previous: Song | undefined = lookup.result;
+      if(previous){
+        song.workId=previous.workId??song.workId;
+        song.parentScoreId=previous.parentScoreId??song.parentScoreId;
+      }
       if (previous?.artist !== undefined) {
         song.title = previous.title;
         song.artist = previous.artist;
@@ -66,6 +84,7 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
     };
   } else songs.put(song);
   await complete(tx);
+  reflectRecords(transferred);
 }
 
 async function localReadSong(song: Song) {
@@ -92,7 +111,7 @@ async function localRemoveSong(song: Song) {
 export interface LibraryProvider {
   listSongs(): Promise<Song[]>;
   readSong(song: Song): Promise<File[]>;
-  saveSong(song: Song, score: File, audio?: File, preserveInfo?: boolean): Promise<void>;
+  saveSong(song: Song, score: File, audio?: File, preserveInfo?: boolean,timing?:ReadonlyMap<string,string>): Promise<void>;
   removeSong(song: Song): Promise<void>;
 }
 export const localLibrary:LibraryProvider={

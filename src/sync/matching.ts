@@ -12,6 +12,7 @@ export interface Profile {
   sound:Int8Array;
 }
 export interface Candidate extends Profile {
+  origin?:'community';
   id:string;
   anchors:Anchor[];
   votes?:{up:number;down:number};
@@ -69,7 +70,8 @@ export function match(query:Profile,bars:Bar[],candidate:Candidate):Match|undefi
   if(![up,down].every(n=>Number.isSafeInteger(n) && n>=0)) return;
   const trust=(up+2)/(up+down+4);
   const rank=(exact?4:similarity<.82?1:sameScore?3:2)+.4*quality+.25*similarity+.2*structure+.15*trust;
-  const automatic=sameScore && similarity>=.97 && offset===0 && Math.abs(candidate.duration-query.duration)<.15 &&
+  // Community contributions are review-only until publishing and moderation exist.
+  const automatic=candidate.origin!=='community' && sameScore && similarity>=.97 && offset===0 && Math.abs(candidate.duration-query.duration)<.15 &&
     quality>=.8 && !map.anchors.some(a=>a.uncertain) && !map.firstTempoAnomaly() && trust>=.5;
   return {candidate,reason,quality,rank,automatic,anchors:map.anchors,offset};
 }

@@ -7,7 +7,7 @@ import {rememberReview} from '../progress/song-review.ts';
 
 type Saved={layout?:Boundary[];progress:Progress;report?:Report};
 export type SongLoop=Plan & {kind:'loop'|'coach'|'review';lead:boolean};
-export type SongInfo={id:string;track:number;tempo:number;duration:number;bars:Section[];info:BarInfo[];prefix:string};
+export type SongInfo={id:string;scoreId?:string;track:number;tempo:number;duration:number;bars:Section[];info:BarInfo[];prefix:string};
 
 export class SongBook {
   song:SongInfo;

@@ -5,9 +5,10 @@
   import {prefs} from '../progress/profile.ts';
   import {lessonScroll,type lessonScore} from './lesson-score.ts';
 
-  let {part,index,follow,failed}:{part:NonNullable<ReturnType<typeof lessonScore>>;index:number;follow:boolean;failed:()=>void}=$props();
+  let {part,index,follow,failed,ready=$bindable(false)}:{
+    part:NonNullable<ReturnType<typeof lessonScore>>;index:number;follow:boolean;failed:()=>void;ready?:boolean
+  }=$props();
   let host:HTMLDivElement;
-  let ready=$state(false);
   let cursor=$state<ReturnType<typeof marker>>();
   let api:AlphaTabApi|undefined;
   let beats:model.Beat[]=[];
@@ -25,7 +26,9 @@
     if(follow&&current&&(i>0||part.continuation)){
       const bottom=marker(i+1)?.bottom??current.bottom;
       const y=host.getBoundingClientRect().top;
-      const header=document.querySelector('.shell')?.getBoundingClientRect().bottom??0;
+      const clock=document.querySelector('#play .rhythm');
+      const sticky=clock&&getComputedStyle(clock).position==='sticky'?clock.getBoundingClientRect().height:0;
+      const header=(document.querySelector('.shell')?.getBoundingClientRect().bottom??0)+sticky;
       const top=lessonScroll(y+current.top,y+bottom,header,window.innerHeight);
       if(top){
         const smooth=prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -100,7 +103,7 @@
   });
 </script>
 
-<div class="lessonScore">
+<div class="lessonScore" aria-busy={!ready}>
   <div bind:this={host}></div>
   {#if cursor}
     <div class="cue" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
@@ -111,5 +114,6 @@
 <style>
   .lessonScore{position:relative;background:white;color:var(--black);border-radius:5px;min-height:110px;
     overflow-x:auto;overflow-anchor:none}
+  .lessonScore[aria-busy=true]>div{opacity:0}
   .cue{position:absolute;background:#206ca610;outline:1px dashed #206ca6;border-radius:4px;pointer-events:none;mix-blend-mode:multiply}
 </style>

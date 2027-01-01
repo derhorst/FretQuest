@@ -21,6 +21,7 @@ export class SongLibrary {
 
   async remember(score: File, scoreId: string, track: number, backing?: Backing, audio?: File,details?:Song['details']) {
     const song: Song = {
+      workId:this.current?.workId??scoreId,parentScoreId:this.current?.parentScoreId,
       key: songKey(scoreId,backing), scoreId, name:score.name, backing, track,
       title:this.current?.title || get(scoreName) || score.name, artist:this.current?.artist,
       trackName:get(trackChoices)[track]?.name ?? '',

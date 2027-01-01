@@ -1,5 +1,21 @@
 // German UI messages. The English source text is the lookup key.
 export const german: Readonly<Record<string, string>> = {
+  // Song studio and portable projects
+  "A note would move outside the fretboard.": "Eine Note läge außerhalb des Griffbretts.",
+  "Arrangement too large.": "Arrangement zu groß.",
+  "Cancel": "Abbrechen",
+  "Chord": "Akkord",
+  "Editing needs a six-string track with a single supported time signature.": "Zum Bearbeiten brauchst du eine Spur mit sechs Saiten und einer einheitlichen, unterstützten Taktart.",
+  "Invalid Fretted project.": "Ungültiges Fretted-Projekt.",
+  "Invalid arrangement.": "Ungültiges Arrangement. Prüfe Taktart, Tempo und Bünde.",
+  "Invalid or unsupported Fretted project.": "Ungültiges oder nicht unterstütztes Fretted-Projekt.",
+  "Invalid project data.": "Ungültige Projektdaten.",
+  "Invalid project size.": "Ungültige Projektgröße.",
+  "Part": "Teil",
+  "Project too large.": "Projekt zu groß.",
+  "Saved locally": "Lokal gespeichert",
+  "The file does not match this project.": "Die Datei passt nicht zu diesem Projekt.",
+  "This track is too dense for the editor.": "Die Anschläge dieser Spur liegen für den Editor zu dicht beieinander.",
   // Applied course modules and additional passes
   "G/B": "G/H",
   "Strumming": "Schlagmuster",

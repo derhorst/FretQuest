@@ -1,0 +1,328 @@
+<script lang="ts">
+  import {onDestroy} from 'svelte';
+  import {ui} from '../progress/profile.ts';
+  import {tr} from '../i18n/i18n.ts';
+  import {inspectSong,prepareSong,selectTrack,type ParsedSong} from '../library/song-form.ts';
+  import {saveSong,readSong,songKey,type Song} from '../library/song-store.ts';
+  import {splitFiles} from '../library/file-drop.ts';
+  import {fileId} from '../library/file-id.ts';
+  import {listTracks} from '../notation/score.ts';
+  import {scoreExtensions} from '../notation/import-score.ts';
+  import {videoId} from '../sync/youtube.ts';
+  import {pairFiles,summarize,analyze,checkTimeline} from './imports.ts';
+  import {unpack,type Manifest} from './project.ts';
+  import {timingRecords,restorePractice,cleanTiming,type Timing} from './transfer.ts';
+  import Preview from './Preview.svelte';
+
+  let {rows,paste,dropped,refresh}:{rows:Song[];paste:boolean;dropped:File[];refresh:()=>Promise<void>}=$props();
+  type Row={file:File;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
+    title:string;artist:string;audio?:File;audioId?:string;link:string;project?:Manifest;
+    suggested?:{title:string;artist:string};album?:string;duration?:number;timing?:Timing;manual?:boolean;error:string;busy:boolean;version:number;complete?:boolean};
+  let items=$state<Row[]>([]),audio=$state<File[]>([]),selected=$state(0),text=$state(''),status=$state(''),issue=$state('');
+  let saving=$state(false),analysis=$state.raw<AbortController>(),analysisText=$state('');
+  let timer:number|undefined;
+  const row=$derived(items[selected]);
+  const summary=$derived(row?.score&&row.parsed?summarize(row.score,row.parsed.track):undefined);
+  const ready=$derived(items.filter(canSave));
+  const detached=$derived(audio.filter(f=>!items.some(r=>r.audio===f)));
+  const accept=scoreExtensions+',.fretted,audio/*,.flac,.ogg,.opus,.mp3';
+  const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
+  const playable=(r:Row)=>r.score?listTracks(r.score).filter(t=>t.playable):[];
+  function key(r:Row){
+    const id=videoId(r.link);
+    return r.parsed?songKey(r.parsed.scoreId,r.audioId?{kind:'local',id:r.audioId,name:''}:id?{kind:'youtube',id}:undefined):'';
+  }
+  function duplicate(r:Row){
+    const k=key(r);
+    return !!k&&(rows.some(s=>s.key===k)||items.slice(0,items.indexOf(r)).some(s=>key(s)===k));
+  }
+  function canSave(r:Row){
+    return !r.complete&&!r.busy&&!r.error&&r.parsed&&r.title.trim()&&(!r.link||videoId(r.link))&&!duplicate(r);
+  }
+  function stop(){
+    analysis?.abort();analysis=undefined;analysisText='';
+  }
+  onDestroy(()=>{clearTimeout(timer);stop();});
+  async function inspect(r:Row,keep=false){
+    const version=++r.version;
+    r.busy=true;r.error='';r.timing=undefined;r.audioId=undefined;
+    try{
+      const data=await inspectSong(r.file,r.audio,paste);
+      if(version!==r.version)return;
+      if(!data.parsed||!data.score)throw Error(data.message||tr('No playable guitar track found.'));
+      const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??data.parsed.track;
+      r.score=data.score;r.album=data.album;r.duration=data.duration;
+      r.parsed=selectTrack(r.file,data.parsed.scoreId,r.score,track);
+      if(!keep||r.title===r.suggested?.title)r.title=r.project?.title??data.info.title;
+      if(!keep||r.artist===r.suggested?.artist)r.artist=r.project?.artist??data.info.artist;
+      r.suggested=data.info;
+      const audioId=r.audio?await fileId(await r.audio.arrayBuffer()):undefined;
+      if(version!==r.version)return;
+      r.audioId=audioId;
+      if(r.project){
+        const {source,settings}=r.project;
+        if(data.parsed.scoreId!==source.scoreId||audioId!==(r.project.audio?source.recordingId:undefined))
+          throw Error(tr('The file does not match this project.'));
+        if(settings.timing)checkTimeline(data.score,settings.timing,data.duration);
+        r.timing=settings.timing;
+      }
+    }catch(e){if(version===r.version)r.error=errorText(e);}
+    finally{if(version===r.version)r.busy=false;}
+  }
+  function add(file:File,sound?:File,m?:Manifest){
+    items.push({file,title:'',artist:'',link:m?.source.recordingId.startsWith('youtube.')?'https://youtu.be/'+m.source.recordingId.slice(8):'',
+      audio:sound,project:m,error:'',busy:true,version:0});
+    return items.at(-1)!;
+  }
+  function attach(r:Row,file?:File){
+    stop();r.audio=file;r.manual=true;r.link='';
+    void inspect(r,true);
+  }
+  let pending=$state.raw<Awaited<ReturnType<typeof unpack>>>();
+  async function relink(files:File[]){
+    if(!pending)return;
+    const bundle=pending,m=bundle.manifest;
+    const candidates=[...files];
+    for(const s of rows){
+      if((!bundle.score&&s.scoreId===m.source.scoreId)||(!bundle.audio&&m.audio&&s.backing?.id===m.source.recordingId))
+        candidates.push(...await readSong(s));
+    }
+    for(const f of candidates){
+      if(bundle.score&&(!m.audio||bundle.audio))break;
+      const id=await fileId(await f.arrayBuffer());
+      if(id===m.source.scoreId)bundle.score=new File([f],'score'+m.score.ext);
+      if(m.audio&&id===m.source.recordingId)bundle.audio=f;
+    }
+    if(!bundle.score||(m.audio&&!bundle.audio)){
+      pending={...bundle};
+      issue=ui('Select the matching originals to finish this project.','Wähle die passenden Originaldateien, um das Projekt zu öffnen.');
+      return;
+    }
+    pending=undefined;
+    selected=items.length;
+    await inspect(add(bundle.score,bundle.audio,m));
+  }
+  async function enqueue(files:File[]){
+    if(!files.length||saving)return;
+    stop();issue=status='';
+    try{
+      const projects=files.filter(f=>/\.fretted$/i.test(f.name));
+      if(projects.length>1)throw Error(ui('Open one project at a time.','Öffne jeweils nur ein Projekt.'));
+      if(projects.length)pending=await unpack(projects[0]);
+      if(pending)return await relink(files.filter(f=>!projects.includes(f)));
+      const scores:File[]=[],errors:string[]=[];
+      for(const f of files){
+        try{
+          const data=splitFiles([f]);
+          if(data.score)scores.push(f);
+          if(data.audio)audio.push(f);
+        }catch(e){errors.push(errorText(e));}
+      }
+      issue=errors.join(' · ');
+      if(scores.length)selected=items.length;
+      scores.forEach(f=>add(f));
+      const batch=items.filter(r=>!r.project&&!r.complete);
+      const pairs=pairFiles(batch.map(r=>r.file),audio);
+      for(const [i,r] of batch.entries()){
+        if(!r.manual&&!r.link&&!r.audio&&pairs[i])r.audio=pairs[i];
+        else if(r.version)continue;
+        await inspect(r,!!r.parsed);
+      }
+    }catch(e){issue=errorText(e);}
+  }
+  $effect(()=>{const files=dropped;if(files.length)queueMicrotask(()=>void enqueue(files));});
+  function pick(input:HTMLInputElement){void enqueue(Array.from(input.files??[]));input.value='';}
+  function changed(){
+    stop();clearTimeout(timer);
+    const previous=items[0];
+    items=[];selected=0;
+    if(text.trim())timer=window.setTimeout(()=>{
+      const r=add(new File([text],'Tablature.txt'),previous?.audio??audio[0]);
+      r.link=previous?.link??'';
+      void inspect(r);
+    },320);
+  }
+  async function check(r:Row){
+    if(!r.score||!r.audio)return;
+    const token=analysis=new AbortController();
+    analysisText=tr('Starting analysis…');issue='';
+    try{r.timing=cleanTiming(await analyze(r.score,r.audio,token.signal,msg=>analysisText=msg));}
+    catch(e){if(!token.signal.aborted)issue=errorText(e);}
+    finally{if(token===analysis)stop();}
+  }
+  async function merge(r:Row,existing:Song){
+    if(!r.project||saving)return;
+    saving=true;
+    try{
+      const [file,sound]=await readSong(existing);
+      const settings=r.project.settings;
+      await saveSong(existing,file,sound,true,timingRecords(existing,settings.timing));
+      if(!restorePractice({...existing,track:r.project.source.track},settings))throw Error(tr('Save failed. Please check browser memory.'));
+      location.assign('practice.html?song='+existing.key);
+    }catch(e){issue=errorText(e);}
+    finally{saving=false;}
+  }
+  async function commit(batch:Row[]){
+    if(saving||analysis)return;
+    if(detached.length&&batch.some(r=>!r.audio&&!r.link&&!r.project)&&
+       !confirm(ui('Import scores without the unassigned recordings?','Noten ohne die nicht zugeordneten Aufnahmen importieren?')))return;
+    saving=true;issue=status='';
+    let count=0;
+    try{
+      for(const r of batch){
+        if(!canSave(r))continue;
+        try{
+          const {entry,file,sound}=await prepareSong({title:r.title.trim(),artist:r.artist.trim()},undefined,r.parsed,r.audio,r.link,r.audioId);
+          const settings=r.project?.settings??{timing:r.timing};
+          const song:Song={...$state.snapshot(entry),workId:r.project?.workId??entry.scoreId,parentScoreId:r.project?.parentScoreId};
+          await saveSong(song,file,sound,false,timingRecords(song,settings.timing));
+          r.complete=true;count++;
+          if(!restorePractice(entry,settings)){issue=ui('Song saved. Practice preferences could not be saved.','Song gespeichert. Übungseinstellungen konnten nicht gespeichert werden.');continue;}
+          if(batch.length===1){location.assign('practice.html?song='+encodeURIComponent(entry.key));return;}
+        }catch(e){r.error=errorText(e);}
+      }
+      await refresh();
+      status=count+ui(' saved',' gespeichert');
+    }finally{saving=false;}
+  }
+</script>
+
+<div class="stack">
+  {#if paste}
+    <label>{ui('ASCII tab, chord sheet or ChordPro','ASCII-Tab, Akkordblatt oder ChordPro')}
+      <textarea id="songText" rows="6" wrap="off" maxlength="500000" bind:value={text} oninput={changed}
+        placeholder={ui('Paste six strings or group chords with bar lines','Sechs Saiten einfügen oder Akkorde mit Taktstrichen gruppieren')}></textarea>
+    </label>
+  {:else}
+    <div class="drop">
+      <div>
+        <strong>{ui('Drop scores, recordings or a .fretted project here','Noten, Aufnahmen oder ein .fretted-Projekt hier ablegen')}</strong>
+        <small>Guitar Pro · MusicXML · MIDI · ChordPro · ASCII · MP3 · FLAC · OGG · YouTube</small>
+      </div>
+      <label class="file">{ui('Choose files','Dateien wählen')}<input id="newGP" type="file" multiple {accept} disabled={saving} onchange={e=>pick(e.currentTarget)}/></label>
+    </div>
+  {/if}
+  {#if pending}
+    <section class="box">
+      <h3>{pending.manifest.title}</h3>
+      {#if !pending.score}<small>{tr('Score file')} · {pending.manifest.score.ext} · {pending.manifest.source.scoreId.slice(0,12)}…</small>{/if}
+      {#if pending.manifest.audio&&!pending.audio}<small>{tr('Recording')} · {pending.manifest.audio.ext} · {pending.manifest.source.recordingId.slice(0,12)}…</small>{/if}
+      <button onclick={()=>{pending=undefined;issue=''}}>{tr('Cancel')}</button>
+    </section>
+  {/if}
+  {#if issue}<p role="alert">{issue}</p>{/if}
+  {#if status}<p class="ok" role="status">{status}</p>{/if}
+  {#if detached.length}
+    <small>{ui('Unassigned recordings','Nicht zugeordnete Aufnahmen')} · {detached.map(f=>f.name).join(' · ')}</small>
+  {/if}
+  {#if items.length}
+    <div class={{columns:items.length>1}}>
+      {#if items.length>1}
+        <aside class="stack">
+          <button class="primary" disabled={!ready.length||!!analysis||saving||items.some(s=>s.busy)} onclick={()=>commit(ready)}>
+            {ui('Import ready songs','Bereite Songs importieren')} ({ready.length})
+          </button>
+          {#each items as r,i}
+            <button class="entry" aria-pressed={i===selected} onclick={()=>{stop();selected=i}}>
+              {r.title||r.file.name}
+              <small>{r.complete?'✓':r.error?ui('Check file','Datei prüfen'):r.busy?'…':duplicate(r)?ui('Duplicate','Duplikat'):r.audio?.name||r.link||tr('No recording')}</small>
+            </button>
+          {/each}
+        </aside>
+      {/if}
+      {#if row}
+        <section class="box">
+          <div class="line">
+            <h2>{row.project?'Fretted':row.file.name}</h2>
+            <button disabled={saving} onclick={()=>{stop();items.splice(selected,1);selected=Math.max(0,selected-1)}}>{tr('Remove')}</button>
+          </div>
+          {#if row.busy}<p role="status">{tr('Reading files…')}</p>
+          {:else if row.error}<p role="alert">{row.error}</p>
+          {:else if row.complete}<p class="ok">✓ {tr('Saved locally')}</p>
+          {:else if row.score&&row.parsed&&summary}
+            {let current=$derived(row)}
+            <div class="pair">
+              <label>{tr('Title')}<input id="newTitle" maxlength="200" bind:value={row.title}/></label>
+              <label>{tr('Artist')}<input id="newArtist" maxlength="200" bind:value={row.artist}/></label>
+            </div>
+            <div class="pair">
+              <label>{tr('Track')}
+                <select disabled={!!row.project} value={row.parsed.track} onchange={e=>{
+                  current.parsed=selectTrack(current.file,current.parsed!.scoreId,current.score!,Number(e.currentTarget.value));
+                }}>
+                  {#each playable(row) as t}<option value={t.index}>{t.name} · {t.strings}</option>{/each}
+                </select>
+              </label>
+              {#if !row.project}
+                <label>{tr('Recording')}
+                  <select value={row.audio} onchange={e=>attach(current,audio[e.currentTarget.selectedIndex-1])}>
+                    <option value={undefined}>{tr('No recording')}</option>
+                    {#each audio as sound}<option value={sound}>{sound.name}</option>{/each}
+                  </select>
+                </label>
+                {#if !row.audio}<label>YouTube<input type="url" placeholder="https://youtu.be/…" bind:value={row.link}/></label>{/if}
+              {:else}
+                <small>{row.link||row.audio?.name||tr('No recording')}</small>
+              {/if}
+            </div>
+            {#if !row.project}
+              <div class="line">
+                <label class="file">+ {tr('Recording')}<input type="file" accept="audio/*,.ogg,.flac" onchange={e=>{
+                  const f=e.currentTarget.files?.[0];if(f){audio.push(f);attach(current,f);}
+                }}/></label>
+                {#if row.link&&!videoId(row.link)}<span role="alert">{ui('Check the YouTube link','YouTube-Link prüfen')}</span>{/if}
+              </div>
+            {/if}
+            <div class="facts">
+              <b>{summary.tempo} BPM · {summary.meter} · {summary.bars} {ui('bars','Takte')}</b>
+              <span>{row.parsed.details?.tuning} · Capo {row.parsed.details?.capo} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
+              {#if row.album}<small>Album · {row.album}</small>{/if}
+              {#if summary.key}<span>{ui('Key','Tonart')} · {summary.key}</span>{/if}
+              {#if row.duration}<small>{tr('Recording')} · {Math.round(row.duration)} s</small>{/if}
+              {#if summary.estimated}<small>{ui('Estimated rhythm','Geschätzter Rhythmus')}</small>{/if}
+              {#if summary.chords.length}<span>{summary.chords.slice(0,18).join(' · ')}{summary.chords.length>18?' …':''}</span>{/if}
+              <small>{summary.parts.slice(0,10).map(p=>p.name).join(' → ')}{summary.parts.length>10?' …':''}</small>
+            </div>
+            <Preview score={row.score} track={row.parsed.track}/>
+            {#if row.timing}
+              {let anchors=$derived(row.timing.anchors)}
+              <p>{anchors.length} {ui('markers','Marker')} · {anchors.filter(a=>a.uncertain||(a.confidence??1)<.68).length} {ui('to review','zu prüfen')} {row.timing.meter??''}</p>
+            {:else if row.audio&&!duplicate(row)}
+              <div class="line">
+                {#if analysis}
+                  <button onclick={stop}>{tr('Cancel')}</button><span role="status">{analysisText}</span>
+                {:else}
+                  <button onclick={()=>check(current)}>{ui('Check sync now','Sync jetzt prüfen')}</button>
+                  <small>{ui('Otherwise analyzed on first open','Sonst erfolgt die Analyse beim ersten Öffnen')}</small>
+                {/if}
+              </div>
+            {/if}
+            {#if duplicate(row)}
+              <p>{ui('Already in the library or import list. No files will be overwritten.','Bereits in Bibliothek oder Importliste. Keine Dateien werden überschrieben.')}</p>
+              {let existing=$derived(rows.find(s=>s.key===key(row)))}
+              {#if existing}
+                {#if row.project&&(row.timing||row.project.settings.practice)}
+                  <button disabled={saving} onclick={()=>merge(current,existing!)}>{ui('Fill missing settings & open','Fehlende Einstellungen ergänzen und öffnen')}</button>
+                {/if}
+                <a href={'practice.html?song='+key(row)}>{ui('Open saved song','Gespeicherten Song öffnen')}</a>
+              {/if}
+            {:else}
+              <button id="saveEntry" class="primary" disabled={!canSave(row)||saving||!!analysis} onclick={()=>commit([current])}>{tr('Save & open')}</button>
+            {/if}
+          {/if}
+        </section>
+      {/if}
+    </div>
+  {/if}
+</div>
+<style>
+  .drop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:clamp(16px,3vw,34px);border:1px dashed var(--accent);border-radius:8px;background:var(--tint)}
+  .drop strong{font:600 clamp(18px,3vw,23px) var(--serif)}
+  .drop small,.entry small{display:block;margin-top:5px}
+  .entry{text-align:left;overflow-wrap:anywhere;min-width:0;padding:12px}
+  .facts{display:flex;gap:6px 22px;align-items:baseline;flex-wrap:wrap;padding:12px 0;border-block:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
+  .facts small{width:100%}
+  h2{flex:1;overflow-wrap:anywhere}
+  textarea{font-family:var(--mono)!important;width:100%}
+  a{color:var(--accent)}
+</style>

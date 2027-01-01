@@ -30,16 +30,22 @@ under **Settings → Profile & language**. Changing the language reloads the pag
 order or starting chord between passes.
 
 Open **Practice tips** during a lesson to review the module goal. **Hear this
-round** previews a playing exercise and returns to your current step. Scoring
-waits for you to play each target, so you can practice the tab at your own pace.
-The preview stays off during recall exercises and level checks.
+round** previews a playing exercise. The preview stays off during recall
+exercises and level checks. In free practice, scoring waits for each note.
+
+In rhythm lessons, press **Start count-in** and listen for one bar. Play on the
+underlined counts. An **&** is halfway between clicks. In 6/8 the two clicks
+fall on 1 and 4. The exercise checks both the notes and the timing of each attack.
+A mistake restarts that bar with a count-in. Pausing or playing the example also
+restarts the current bar. Use headphones to keep clicks out of the microphone.
+**Tap rhythm** practices just the timing on screen.
 
 The last module of each level applies the skills in a short study. On the strumming
 guide, follow the arrows and let the chord ring through a dash. The preview plays
 the upstrokes from the highest string down in pitch. In fingerstyle lessons the
 diagram shows the held chord and highlights the string to pick. The letters
 **p, i, m, a** stand for thumb, index, middle and ring. Check hand movements by
-eye and ear. Scoring follows the notes at your pace.
+eye and ear. The microphone cannot verify stroke direction.
 
 Use **Find my level** for an optional placement check. It plays one exercise per
 level and recommends a starting point at the first mistake or hint. All lessons
@@ -51,8 +57,9 @@ to earn the level badge.
 The lesson coach highlights likely missing notes and compares heard and expected
 pitches. Unclear attacks in free practice can prompt another try. Ranked runs
 and level checks retain stricter scoring. In longer playing lessons, repeated
-mistakes on one step add a short recovery round with three passes through that
-transition. Tap the BPM button for a metronome. Two mistakes slow the pulse by
+mistakes on a transition queue a recovery round as soon as the second mistake
+occurs. The extra staff renders in advance. A harder transition can replace it
+if it accrues more mistakes. Free practice has an optional BPM button. Two mistakes slow the pulse by
 10 BPM and two clean rounds raise it by 5 BPM, between 35 and 120 BPM.
 
 Under **Theory & playing techniques**, compare the sound of two chords, then
@@ -217,14 +224,73 @@ and the arrangement generator in `src/library/starter-score.ts`.
 
 ## Play along with a song
 
-Open **My songs → Add song**. Drop a score and an optional recording together,
-select files separately, paste tabs or enter a YouTube link. Check the title and
-artist before saving. Fretted first looks for score metadata, then audio tags
-and filenames. You can edit the library entry later.
+Open **My songs → Add song**. Use **Import files** to drop one or more scores,
+recordings or a single Fretted project. For a batch, give each score and recording
+a matching base name. Fretted ignores case, separators and common labels like
+“tabs” and “official audio”. Review the recording for each row and choose any
+ambiguous pairs yourself. Identical pairs are marked as duplicates. **Paste tabs
+or chords** accepts ASCII tabs, chord sheets and ChordPro.
+
+Review title, artist, guitar track, tuning, capo, time signature, difficulty,
+sections and chord names. The preview plays a short synthesized sample of the
+selected track. You can attach a local recording or a YouTube link. **Check sync
+now** runs audio analysis locally and counts the markers that need review. A
+recording without saved markers is analyzed when first opened. **Save & open**
+opens one song. Use **Import ready songs** to save multiple entries together.
 
 Star a song on its cover and filter your library by favorites, tuning or capo.
 The difficulty estimate uses tempo and playable targets per bar. Open older entries
 once to populate their track details.
+
+### Create an arrangement
+
+Choose **Add song → Create song**, or **⋯ → Edit arrangement** for a saved song.
+Set tempo, meter, tuning and capo. **Step** sets the spacing between entries,
+from quarter notes down to 32nd notes. The highlighted column is the current
+position. Select **Next** or **Previous** to move without changing any notes.
+
+- **Chords** advances after each chord by default. After the last beat, entering
+  another chord adds a bar. Select a beat to replace it, or turn off
+  **Auto-advance** to try several chords at the same position.
+- **Tabs** shows the strings from high to low. Click a cell and type a fret
+  from 0 to 24. Use Enter or **Next note** to continue on the same string.
+  At the end, Enter creates another bar. Left and right move through existing
+  positions, up and down switch strings. Put several frets in one column to
+  play those notes together. Delete the fret value to clear just that string.
+- **Duration** uses quarter notes. Changing it moves the next attack or inserts
+  a rest. To move an existing note or chord, drag its column heading or use
+  **Move earlier** and **Move later** under **Move notes, transpose & simplify**.
+
+Click a measure in the live preview to edit it or listen from that measure.
+
+Reorder sections with the drag handle or arrow buttons. **Linked repeat** reuses
+the same bars wherever that section appears. **Independent copy** creates an
+editable variation. You can transpose or simplify common extended chords. Check
+the suggested fingerings when using alternate tunings. With local audio, set the
+first beat and use Enter to place a typed chord while listening. This uses the
+chosen BPM and grid. The player’s **Edit** view provides precise recording sync.
+
+Edits support 40 undo steps. The latest notation draft is saved locally per source
+song, with a separate draft for a new song. Reattach any newly selected recording
+after reloading a draft. Saving an edited arrangement creates a separate version.
+Converting a third-party score copies a single six-string track at one supported
+meter and tempo, rounded to 32nd notes. Advanced techniques, additional voices,
+repeat instructions and tempo changes can be lost. Keep the original file.
+
+### Transfer a song
+
+Choose **⋯ → Export project** to download a versioned `.fretted` file. By default
+it includes the title, artist, source identifiers, selected track, saved sections,
+lead-in preference, sync markers, meter and repeat choices when available. It
+excludes personal scores and practice reports. The score and recording are
+separate opt-ins. Include the score to transfer an arrangement created here to
+another device. Only distribute files you have permission to share.
+
+On the other device, open the project via **Add song → Import files**. Fretted
+checks the file hashes and looks for missing originals in the local library.
+Supply identical files when prompted. A YouTube source travels as a video ID.
+For existing pairs, **Fill missing settings & open** preserves local markers,
+section edits and practice history. The file transfer works offline.
 
 ### Learn a song by section
 
@@ -436,7 +502,9 @@ reflects marker coverage, density and confidence.
 The IndexedDB database `guitar-detect.songs` retains its original name for compatibility.
 Version 2 stores library entries, files, records, sync maps and the search index.
 Existing localStorage values are migrated on startup. The analysis cache is separate.
-The current app has no shared community server.
+Community access is disabled. See the [future service contract](community/README.md)
+and [proposed D1 schema](community/0001.sql) for opt-in metadata exchange. The
+static app sends no song data to a community server.
 
 ## Detection library
 
@@ -646,6 +714,7 @@ This is useful for checking the complete AudioWorklet path without an instrument
 | `src/course/`, `src/drills/` | Lessons, ear training, chord rounds and fretboard quiz |
 | `src/scales/` | Scale patterns, selection and personal bests |
 | `src/library/` | Song storage, metadata, starter songs and file selection |
+| `src/studio/` | Batch imports, visual arrangement editor and portable projects |
 | `src/notation/` | Score imports, alphaTab targets, cursor and timing marks |
 | `src/playback/` | Player coordination, transport, clock, sections, takes and scoring |
 | `src/sync/` | Waveform editing, alignment worker and WebAssembly spectrum analysis |

@@ -31,9 +31,10 @@
     if(following)start(following);else map();
   }
   import LessonScore from './LessonScore.svelte';
+  import RhythmCoach from './RhythmCoach.svelte';
   import HandGuide from './HandGuide.svelte';
   import {lessonScore} from './lesson-score.ts';
-  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPhrase} from './lesson-rhythm.ts';
+  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPlanner,timedLesson} from './lesson-rhythm.ts';
   import {fingerNames} from '../shared/fingering.ts';
   import {onMount,tick} from 'svelte';
   import TouchBoard from '../shared/TouchBoard.svelte';
@@ -64,7 +65,8 @@
   let continueButton:HTMLButtonElement, badge:HTMLElement;
   let courseMap:ReturnType<typeof CourseMap>;
   let patternHost:HTMLElement;
-  let listener:GuitarListener|undefined,judge:WaitModePractice|undefined;
+  let listener=$state.raw<GuitarListener>(),judge:WaitModePractice|undefined;
+  let attemptId=$state(0);
   let phase=$state<'map'|'overview'|'play'|'paused'|'result'>('map');
   const active=$derived(phase==='play');
   const preview=$derived(phase==='overview'||phase==='paused');
@@ -87,9 +89,11 @@
   let tipIndex=$state(0), revealed=$state(false);
   let returnY=0;
   let flagged=$state<number[]>([]);
-  let trouble=new Map<string,{lesson:Lesson;index:number;count:number}>();
+  let planRepair=repairPlanner();
+  const inRepair=$derived(!!bonus&&roundIndex===plannedRounds.length);
   let roundErrors=0,cleanRounds=0;
   let bpm=$state(80),pulse=$state(false);
+  const timed=$derived(timedLesson(lesson));
   let metronome:AudioContext|undefined;
   function togglePulse(){
     if(!pulse){
@@ -99,7 +103,7 @@
     pulse=!pulse;
   }
   $effect(()=>{
-    if(!active||!pulse||playingPitch||$tuningOffer||ear)return;
+    if(timed||!active||!pulse||playingPitch||$tuningOffer||ear)return;
     const context=metronome!;
     const timer=setInterval(()=>{
       if(document.hidden)return;
@@ -116,10 +120,11 @@
   const explanation=$derived(question&&recognized
     ? explainSound(question.steps.map(step=>target(step).notes),midi=>tr(noteName(midi,{octave:false})))
     : '');
-  let notationFailed=$state(false);
+  let notationFailed=$state(false),scoreReady=$state(false);
   const ear=$derived(lesson.id.startsWith('ear'));
   // Keep the original systems intact when a repair phrase is added or removed.
   const part=$derived(lessonScore(plannedRounds.map(r=>r.lesson),board));
+  const loadingScore=$derived(active&&!!part&&!notationFailed&&!scoreReady);
   const repairPart=$derived(bonus&&part&&lessonScore(bonus,board,part));
   const repairTip=ui('Slow down and play this tricky transition three times.','Spiele diesen schwierigen Übergang dreimal langsam.');
   const canRepair=$derived(!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym')&&plannedRounds.length>1);
@@ -245,6 +250,7 @@
     listen();
   }
   function start(l:Lesson,mode:'new'|'repeat'|'restart'='new'){
+    attemptId++;
     notationFailed=false;
     cancelPlayback();
     resetStrum();
@@ -254,7 +260,7 @@
       disposeMic=autoMic(()=>void connect(),stop);
     }
     // Keep the original questions and variations, without the previous attempt's repair round.
-    trouble.clear();roundErrors=cleanRounds=0;bonus=undefined;
+    planRepair=repairPlanner();roundErrors=cleanRounds=0;bonus=undefined;
     if(mode!=='restart')pulse=false;
     if(mode==='new'){
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
@@ -267,7 +273,8 @@
     }
 
     selectRound(0);
-    bpm=lesson.picking||lesson.strum?.includes('U')?55:80;
+    const slowStart=lesson.picking||lesson.strum?.includes('U')||lessonMeter(lesson).duration===8;
+    bpm=slowStart?55:80;
     errors=hints=firstTry=streak=0;
     l=lesson;
     if(!examLevel){
@@ -291,7 +298,7 @@
   }
   function listen(){
     judge=undefined;
-    if(!active||!listener||touch||waitingForPitch||playingPitch||earPaused)return;
+    if(timed||!active||!listener||touch||waitingForPitch||playingPitch||earPaused)return;
     const targets=lesson.steps.map((step,i)=>({...target(step),legato:isLegato(lesson,i)}));
     judge=new WaitModePractice(targets.some(t=>t.notes.length>1)?strictMatcher(listener):listener,targets,{
       ...recognition,
@@ -397,14 +404,15 @@
   }
   function miss(msg:string){
     roundErrors++;
-    if(!bonus&&canRepair){
-      const key=lesson.steps[Math.max(0,index-1)]+'>'+lesson.steps[index];
-      const entry=trouble.get(key)??{lesson,index,count:0};
-      entry.count++;trouble.set(key,entry);
+    if(!inRepair&&canRepair){
+      const phrase=planRepair(lesson,index);
+      if(phrase)bonus={...phrase,tip:repairTip};
       if(roundErrors===2){bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;}
     }
     strike(false);
-    errors++;streak=0;log('miss');feedback=msg;
+    errors++;streak=0;log('miss');
+    if(timed)strikeText=msg;
+    else feedback=msg;
   }
   function hit(manual=false){
     if(!active||playingPitch)return;
@@ -418,16 +426,10 @@
       show(manual && !quiz.length && !lesson.recall && lesson.steps[index-1]===lesson.steps[index]);
       return;
     }
-    if(!bonus&&roundIndex+1===rounds.length&&trouble.size){
-      const worst=[...trouble.values()].sort((a,b)=>b.count-a.count)[0];
-      if(worst.count>=2){
-        bpm=Math.min(70,bpm);cleanRounds=0;
-        bonus={...worst.lesson,tip:repairTip,...repairPhrase(worst.lesson,worst.index)};
-      }
-    }
     if(roundIndex+1<rounds.length){
       cleanRounds=roundErrors?0:cleanRounds+1;
-      if(cleanRounds>=2&&!bonus&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
+      if(roundIndex+1===plannedRounds.length){bpm=Math.min(70,bpm);cleanRounds=0;}
+      else if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
       roundErrors=0;
       const previous=lesson.steps.at(-1);
       selectRound(roundIndex+1);
@@ -483,7 +485,7 @@
       input.on('frame',frame=>{
         if(tuningFrame(frame,input)){resetStrum();return;}
         if(strumNext(frame,continueButton,listener===input && phase==='result'))return;
-        if(!judge||listener!==input||touch)return;
+        if(!judge||listener!==input||touch||loadingScore)return;
         for(const event of judge.process(frame)){
           if(event.type==='hit')hit();
           if(event.type==='miss'){
@@ -523,15 +525,17 @@
   pause={active?$pauseGame:undefined}
   microphone={()=>{if(listener)stop();else{touch=false;void connect();}}}/>
 <main>
-  {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt/>{/if}
   <section id="map" hidden={phase!=='map'||hub}><CourseMap bind:this={courseMap} visible={phase==='map'&&!hub} {start} {exam}/></section>
   {#if hub&&phase==='map'}<EarHub {start} progress={earProgress}/>{/if}
   <section id="game" hidden={phase==='map'}>
-    <button id="back" onclick={map}>{hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
+    <div class="lessonLinks">
+      <button id="back" onclick={map}>{hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
+      {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt compact/>{/if}
+    </div>
     <article>
       {#if examLevel<0}<p>{ui('Placement · play each sample without mistakes or hints. Stop at the first challenge.','Einstufung · Spiele jede Probe ohne Fehler oder Tipps bis zur ersten Schwierigkeit.')} {examStep+1}/{examItems.length}</p>
       {:else if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} {examStep===examItems.length-1?ui('· Boss performance with a two-bar intro','· Boss-Auftritt mit zwei Takten Intro'):''} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
-      <small id="path">{bonus?ui('Extra practice','Zusatzübung'):path}</small><h1 id="title">{lesson.title}</h1>
+      <small id="path">{inRepair?ui('Extra practice','Zusatzübung'):path+(bonus?ui(' + extra practice',' + Zusatzübung'):'')}</small><h1 id="title">{lesson.title}</h1>
       {#if phase!=='result'}
         <p id="tip" class={{earTip:ear,roundTips:roundTips.length>1}}>
           {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
@@ -551,13 +555,15 @@
                 <p><strong>{ui('Goal','Ziel')}</strong> · {place.unit.objectives[lesson.id]}</p>
                 <p>{place.unit.why}</p>
                 <p>{place.unit.check}</p>
-                {#if part}<p>{ui('Follow the pulse in the tab. Scoring checks the notes at your own pace.','Folge dem Puls der Tabulatur. Die Bewertung prüft die Töne in deinem Tempo.')}</p>{/if}
+                {#if timed}
+                  <p>{ui('Listen for one bar, then start on 1. Play the underlined counts. An & falls halfway between clicks. A missed attack repeats the bar.','Höre einen Takt zu, dann starte auf 1. Spiele die unterstrichenen Zählzeiten. Das & liegt genau zwischen zwei Klicks. Bei einem Fehler wiederholst du den Takt.')}</p>
+                {:else if part}<p>{ui('Follow the pulse in the tab. Scoring checks the notes at your own pace.','Folge dem Puls der Tabulatur. Die Bewertung prüft die Töne in deinem Tempo.')}</p>{/if}
                 {#if lesson.strum||lesson.picking}<p>{ui('Check the picking hand yourself. The microphone cannot tell which finger or stroke direction you used.','Prüfe deine Anschlaghand selbst. Das Mikrofon erkennt weder den Finger noch die Schlagrichtung.')}</p>{/if}
               </details>
             {/key}
             {#if active&&!ear&&!lesson.recall&&!examLevel}
-              <button class="pulse" aria-pressed={pulse} onclick={togglePulse}>{pulse?'■':meter.meter==='6 8'?'♩.':'♩'} {bpm} BPM</button>
-              <button id="demoLesson" aria-pressed={playingPitch} onclick={demonstrate}>
+              {#if !timed}<button class="pulse" aria-pressed={pulse} onclick={togglePulse}>{pulse?'■':meter.meter==='6 8'?'♩.':'♩'} {bpm} BPM</button>{/if}
+              <button id="demoLesson" disabled={loadingScore} aria-pressed={playingPitch} onclick={demonstrate}>
                 {playingPitch?ui('■ Stop example','■ Beispiel stoppen'):ui('▶ Hear this round','▶ Runde anhören')}
               </button>
             {/if}
@@ -585,6 +591,12 @@
       <div id="play" hidden={!active}>
         <button id="reviewPattern" hidden={!patternSteps.length} onclick={overview}>{tr('Pause highlighting')}</button>
         <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={roundStart+index}></progress>
+        {#if timed&&(active||phase==='paused')}
+          {#key attemptId}
+            <RhythmCoach {lesson} {bpm} {board} {index} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
+              rewind={i=>{index=i;flagged=[];}} {hit} {miss}/>
+          {/key}
+        {/if}
         <div class="strikeLine">
           <p id="counter">
             {#if previewIndex!==undefined}
@@ -593,7 +605,7 @@
               {#if streak>1}{streak}×{' · '}{/if}{rounds.length>1?tr('Round ')+(roundIndex+1)+' / '+rounds.length+' · ':''}{Math.min(index+1,lesson.steps.length)} / {lesson.steps.length} · {errors}{tr(' Mistakes')}
             {/if}
           </p>
-          <strong id="strike" bind:this={badge} role="status" class={strikeKind}>{previewIndex===undefined?strikeText:''}</strong>
+          <strong id="strike" bind:this={badge} role="status" class={[strikeKind,{timed}]}>{previewIndex===undefined?strikeText:''}</strong>
         </div>
         {#if question}
           <section id="quiz">
@@ -612,13 +624,16 @@
             </div>
           </section>
         {/if}
-        <div id="performance" hidden={!!question&&!recognized}>
+        <div id="performance" aria-busy={loadingScore} hidden={!!question&&!recognized}>
           {#if active&&(!question||recognized)}
             {#if part&&!notationFailed}
               <div role="group" aria-label={tr('Exercise sequence')}>
-                <LessonScore {part} index={roundStart+shown} follow={!touch} failed={()=>notationFailed=true}/>
+                {#if loadingScore}
+                  <div class="loadingScore" role="status">{ui('Loading score…','Partitur wird geladen …')}</div>
+                {/if}
+                <LessonScore {part} bind:ready={scoreReady} index={roundStart+shown} follow={!touch} failed={()=>notationFailed=true}/>
                 {#if repairPart}
-                  <LessonScore part={repairPart} index={shown} follow={!touch} failed={()=>notationFailed=true}/>
+                  <LessonScore part={repairPart} index={inRepair?shown:-1} follow={!touch} failed={()=>notationFailed=true}/>
                 {/if}
               </div>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
@@ -640,8 +655,8 @@
             {/if}
             <div class="panel">
               <div>
-                <small id="prompt" aria-live="polite" class={{repeatCue:repeated}}>
-                  {playingPitch?tr('Listening…'):earPaused?tr('Try it out'):repeated
+                <small id="prompt" aria-live="polite" class={{repeatCue:repeated&&!timed}}>
+                  {playingPitch?tr('Listening…'):earPaused?tr('Try it out'):timed?ui('Follow the beat','Folge dem Takt'):repeated
                     ? (touch?(single?tr('Select again'):tr('Confirm again')):tr('Strum again now'))
                     : (touch?tr('Choose now'):tr('Play now'))}
                 </small>
@@ -678,9 +693,13 @@
             </div>
             <details id="touch" bind:open={touch} ontoggle={listen}>
               <summary id="inputMode">{touch?tr('Play on screen · Collapse to use the guitar'):tr('Practice without a guitar')}</summary>
-              <p>{tr('Microphone scoring pauses while the fretboard is open.')}</p>
-              <TouchBoard {board} task={t} {frets} wanted={findString?p.string:undefined} repeat={!!repeated}
-                blocked={playingPitch||waitingForPitch||earPaused} hit={()=>hit(true)} {miss} bind:selected/>
+              {#if timed}
+                <p>{ui('Use “Tap rhythm” above the score to practice timing without pitch recognition.','Mit „Rhythmus tippen“ über der Partitur übst du das Timing ohne Tonerkennung.')}</p>
+              {:else}
+                <p>{tr('Microphone scoring pauses while the fretboard is open.')}</p>
+                <TouchBoard {board} task={t} {frets} wanted={findString?p.string:undefined} repeat={!!repeated}
+                  blocked={playingPitch||waitingForPitch||earPaused} hit={()=>hit(true)} {miss} bind:selected/>
+              {/if}
             </details>
           {/if}
         </div>

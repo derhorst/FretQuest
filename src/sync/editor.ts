@@ -483,7 +483,8 @@ export class Editor {
     if(matches.length){
       matchOptions.set(matches.map((m,i)=>{
         const id=m.candidate.recordingId;
-        const label=records.getItem('guitar-detect.sync.v1.'+m.candidate.id+'.label') || id.slice(0,19);
+        const label=m.candidate.origin==='community'?'Community · +'+(m.candidate.votes?.up??0):
+          records.getItem('guitar-detect.sync.v1.'+m.candidate.id+'.label') || id.slice(0,19);
         const labelText=(i===0?'★ ':'')+label+' · '+m.reason+tr(' · Quality ')+Math.round(m.quality*100)+' %'+
           (m.offset?tr(' · Offset ')+m.offset.toFixed(1)+' s':'');
         return {label:labelText,apply:()=>apply(m)};

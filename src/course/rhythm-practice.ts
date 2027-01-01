@@ -1,0 +1,96 @@
+import {TempoModePractice,type Frame,type JudgeOptions,type PracticeMatcher,type PracticeTarget} from 'fretted';
+import {scheduleClick} from '../audio/count-in.ts';
+import type {Lesson} from './course.ts';
+import {exampleRhythm,lessonMeter} from './lesson-rhythm.ts';
+
+export function rhythmPlan(lesson:Lesson,bpm:number){
+  const {perBar,meter,duration}=lessonMeter(lesson);
+  const compound=meter==='6 8';
+  const beats=compound?2:meter==='3 4'?3:4;
+  const division=compound?3:duration===8||lesson.strum?.includes('U')?2:1;
+  const beat=60/bpm;
+  const bar=beats*beat;
+  let elapsed=0;
+  // Use exactly the spacing of the example, including silent hand movements.
+  const times=exampleRhythm(lesson,bpm).map(({spacing})=>{
+    const time=elapsed;
+    elapsed+=spacing;
+    return time;
+  });
+  const slots=times.slice(0,perBar).map(t=>Math.round(t*division/beat));
+  const counts=Array.from({length:beats*division},(_,i)=>
+    compound?String(i+1):i%division?'&':String(1+i/division));
+  const labels=slots.map(i=>counts[i]==='&'?counts[i-1]+' &':counts[i]);
+  // Adjacent eighths must always have separate attack windows.
+  const window=Math.min(.25,.48*beat/division);
+  const onTime=Math.min(.16,window*.8);
+  return {beat,bar,beats,division,perBar,times,slots,counts,labels,window,onTime};
+}
+
+export type RhythmPlan=ReturnType<typeof rhythmPlan>;
+export type RhythmVerdict=
+  | {type:'hit'|'missed'|'extra'|'wrong'}
+  | {type:'early'|'late';ms:number};
+
+// A run begins on a bar line. Only an on-time attack advances the cursor.
+// After a failed attempt the caller can start a new run at the failed bar.
+export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget[],
+  matcher:PracticeMatcher|undefined,options:JudgeOptions,report:(result:RhythmVerdict)=>void){
+  const remaining=targets.slice(from).map((target,i)=>({...target,time:plan.times[from+i]-plan.times[from]}));
+  const judge=matcher&&new TempoModePractice(matcher,remaining,{
+    ...options,window:plan.window,onTime:plan.onTime,allowChangeNoise:true
+  });
+  let next=0,ended=false;
+  function verdict(result:RhythmVerdict){
+    if(ended)return;
+    if(result.type==='hit')next++;
+    ended=result.type!=='hit'||next===remaining.length;
+    report(result);
+  }
+  function timing(offset:number){
+    if(Math.abs(offset)<=plan.onTime)verdict({type:'hit'});
+    else verdict({type:offset<0?'early':'late',ms:Math.round(Math.abs(offset)*1000)});
+  }
+  return {
+    frame(frame:Frame,time:number){
+      if(!judge||ended||time < -plan.window)return;
+      for(const event of judge.process(frame,time)){
+        if(event.type==='finished')continue;
+        if(event.type==='extra'){
+          if(event.heard.length)verdict({type:'extra'});
+        }else if(event.index!==next||event.type==='missed')verdict({type:'missed'});
+        else if(event.type==='wrong')verdict({type:'wrong'});
+        else timing(event.offset);
+        if(ended)break;
+      }
+    },
+    // Without a microphone the player taps the rhythm, with the same deadlines.
+    touch(time:number,tap:boolean){
+      if(judge||ended||time < -plan.window)return;
+      const offset=time-remaining[next].time;
+      if(offset>plan.window)verdict({type:'missed'});
+      else if(tap&&offset < -plan.window)verdict({type:'extra'});
+      else if(tap)timing(offset);
+    }
+  };
+}
+
+// Schedule a finite round on the microphone's Web Audio clock. UI refreshes
+// never determine click times or microphone onset timestamps.
+export function rhythmClock(ctx:AudioContext,plan:RhythmPlan,from:number,delay:number,
+  display:(slot:number,counting:boolean,time:number)=>void){
+  const start=ctx.currentTime+delay;
+  const downbeat=start+plan.bar;
+  const bars=Math.ceil((plan.times.length-from)/plan.perBar);
+  const clicks=Array.from({length:(bars+1)*plan.beats},(_,i)=>
+    scheduleClick(ctx,start+i*plan.beat,i%plan.beats===0));
+  const timer=setInterval(()=>{
+    const now=ctx.currentTime;
+    const slot=Math.floor((now-start)*plan.division/plan.beat);
+    display(slot<0?-1:slot%plan.counts.length,now<downbeat,now-downbeat);
+  },20);
+  return {downbeat,stop(){
+    clearInterval(timer);
+    clicks.forEach(node=>node.stop());
+  }};
+}

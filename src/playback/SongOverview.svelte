@@ -6,7 +6,9 @@
   import SongReport from './SongReport.svelte';
   let {book}:{book:SongBook}=$props();
   let draft=$state<Boundary[]>([]);
-  let lead=$state(read('coachLead',true));
+  const leadKey=$derived('lead.'+(book.song.scoreId??book.song.id)+'.'+book.song.track);
+  let lead=$state(true);
+  $effect(()=>{lead=read(leadKey,read('coachLead',true));});
   const stats=$derived(partStats(book.parts,$barHistory,book.saved.progress));
   const plan=$derived(book.saved.progress.plan);
   const next=$derived(plan??suggest(book.parts,$barHistory,book.saved.progress));
@@ -49,7 +51,7 @@
         {plan?ui('Resume training','Weiterüben'):ui('Start training','Training starten')} →
       </button>
     </div>
-    <label class="lead"><input type="checkbox" bind:checked={lead} onchange={e=>save('coachLead',e.currentTarget.checked)}/>
+    <label class="lead"><input type="checkbox" bind:checked={lead} onchange={e=>{save(leadKey,e.currentTarget.checked);save('coachLead',e.currentTarget.checked)}}/>
       {ui('Play the preceding bar as an unscored lead-in for loops','Vor Schleifen einen Takt als Vorlauf ohne Wertung spielen')}</label>
   {/if}
   <div class="heading">

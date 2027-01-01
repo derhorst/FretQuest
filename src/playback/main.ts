@@ -62,7 +62,7 @@ import {
 import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN, CALIBRATION_TEX, TapCollector, evaluateTaps } from '../audio/calibration.ts';
 import { SongClock } from './clock.ts';
 import { EXAMPLE_TEX } from '../notation/example.ts';
-import { recordingTimeline, alignmentEvents, annotateChords, fretboardFor, listTracks, playbackTargetsFor, targetsFor, type ScoreTarget } from '../notation/score.ts';
+import { timelineBars, recordingTimeline, alignmentEvents, annotateChords, fretboardFor, listTracks, playbackTargetsFor, targetsFor, type ScoreTarget } from '../notation/score.ts';
 
 type Beat = alphaTab.model.Beat;
 type Mode = 'wait' | 'tempo' | 'rank';
@@ -198,7 +198,7 @@ function setupBars(duration:number){
     return {label,repeat,pattern:sounds.filter((v,j)=>v!==sounds[j-1]).join('/')};
   });
   const prior=session;
-  book=new SongBook({id:editor.arrangementKey||scoreId,track:trackIndex,info,bars,tempo:score.tempo,
+  book=new SongBook({id:editor.arrangementKey||scoreId,scoreId,track:trackIndex,info,bars,tempo:score.tempo,
     duration:length,prefix:ui('Part','Teil')});
   songBook.set(book);
   if(prior){
@@ -653,14 +653,7 @@ function prepareRecording() {
   setMode('tempo');
   stopAuto();
   stopPlayback();
-  const occurrences = new Map<number,number>();
-  const bars = lookup.masterBars.map(bar => {
-    const n = bar.masterBar.index + 1;
-    const pass = (occurrences.get(n) ?? 0) + 1;
-    occurrences.set(n,pass);
-    return { label: tr('Bar ') + n + (pass > 1 ? ' · ' + pass : ''), time: lookup.tickToTime(bar.start,false)/1000 };
-  });
-  bars.push({ label:tr('End'), time: lookup.tickToTime(lookup.masterBars[lookup.masterBars.length-1].end,false)/1000 });
+  const bars=timelineBars(lookup);
   return {bars,lookup,part:score};
 }
 

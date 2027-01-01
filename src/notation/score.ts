@@ -231,3 +231,15 @@ export function recordingTimeline(score:Score,settings:alphaTab.Settings){
   generator.generate();
   return generator.tickLookup;
 }
+
+export function timelineBars(lookup:alphaTab.midi.MidiTickLookup){
+  const occurrences = new Map<number,number>();
+  const bars = lookup.masterBars.map(bar => {
+    const n = bar.masterBar.index + 1;
+    const pass = (occurrences.get(n) ?? 0) + 1;
+    occurrences.set(n,pass);
+    return { label: tr('Bar ') + n + (pass > 1 ? ' · ' + pass : ''), time: lookup.tickToTime(bar.start,false)/1000 };
+  });
+  bars.push({ label:tr('End'), time: lookup.tickToTime(lookup.masterBars[lookup.masterBars.length-1].end,false)/1000 });
+  return bars;
+}

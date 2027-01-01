@@ -3,7 +3,7 @@
   import {ui} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
   import {tuningOffer} from '../audio/tuner.ts';
-  let {required=false}:{required?:boolean}=$props();
+  let {required=false,compact=false}:{required?:boolean;compact?:boolean}=$props();
   let dismissed=$state(false);
   let waiting=$state(false);
   const needsSetup=$derived($micState==='device');
@@ -18,15 +18,17 @@
       return ()=>clearTimeout(id);
     }
   });
+  const action=$derived(needsSetup?tr('Settings'):micHelp[$micState]?ui('Retry','Erneut versuchen'):
+    compact?ui('Enable mic','Mikro an'):ui('Enable','Aktivieren'));
   function retry(){
     document.querySelector<HTMLButtonElement>(needsSetup?'.shell .gear':'#mic')?.click();
   }
 </script>
 {#if !$tuningOffer&&!dismissed&&$micState!=='on'&&(waiting||($micState!=='starting'&&$micState!=='gesture'))}
-  <div class="micPrompt">
+  <div class={{micPrompt:true,compact}}>
     <span role="status">{text}</span>
     {#if $micState!=='starting'&&$micState!=='insecure'}
-      <button class="connect" onclick={retry}>{needsSetup?tr('Settings'):micHelp[$micState]?ui('Retry','Erneut versuchen'):ui('Enable','Aktivieren')}</button>
+      <button class="connect" title={text} onclick={retry}>{action}</button>
     {/if}
     {#if !required}<button class="dismiss" aria-label={tr('Close')} onclick={()=>dismissed=true}>×</button>{/if}
   </div>
@@ -40,5 +42,10 @@
   @media(max-width:600px){
     .micPrompt{font-size:12px;gap:4px;padding:4px 6px}
     .micPrompt button{font-size:12px;padding:7px 8px}
+  }
+  .compact{margin:0;padding:0;border:0;background:transparent;gap:4px}
+  @media(max-width:740px){
+    .compact:has(.connect) span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .compact button{padding-inline:6px}
   }
 </style>

@@ -20,7 +20,7 @@ function pitch(n:number){return pitches[n%12]+(Math.floor(n/12)-1);}
 type Attack={at:number;tab:string;name?:string;words?:string;untimed?:boolean};
 type Bar=Attack[];
 const group=(notes:string[])=>notes.length===1?notes[0]:'('+notes.join(' ')+')';
-function grip(name:string,custom:Map<string,number[]>){
+export function chordFrets(name:string,custom=new Map<string,number[]>()){
   const found=pattern.exec(normalize(name));
   if(!found && !custom.has(name)) throw Error(tr('Unknown chord “')+name+tr('”. Specify a chord shape using {define: …}.'));
   let frets=custom.get(name);
@@ -38,6 +38,10 @@ function grip(name:string,custom:Map<string,number[]>){
       frets[string]=[fret,fret+12].sort((a,b)=>Math.abs(a-shift)-Math.abs(b-shift))[0];
     }
   }
+  return frets;
+}
+export function fretTab(frets:number[]){
+  if(frets.every(f=>f<0))return 'r';
   return group(frets.flatMap((f,i)=>f<0?[]:[f+'.'+(6-i)]));
 }
 
@@ -114,7 +118,7 @@ export function textScore(text:string,settings=new at.Settings()){
   function chordBar(names:string[],lyrics:string[]=[],untimed=false){
     if(names.length>32) throw Error(tr('Too many chords in one bar.'));
     bars.push(names.flatMap((name,i)=>/^(N\.?C\.?|[-%])$/i.test(name)?[]:
-      [{name,tab:grip(name,custom),at:Math.round(32*i/names.length),words:lyrics[i],untimed}]));
+      [{name,tab:fretTab(chordFrets(name,custom)),at:Math.round(32*i/names.length),words:lyrics[i],untimed}]));
   }
   for(let i=0;i<lines.length;i++){
     let line=lines[i].trim();
@@ -209,11 +213,22 @@ export function textScore(text:string,settings=new at.Settings()){
   if(bars.length>3000) throw Error(tr('Too many bars.'));
   if(!bars.some(bar=>bar.length)) throw Error(tr('No playable tabs or chords found.'));
   if(!(tempo>=20&&tempo<=400&&capo>=0&&capo<=24)) throw Error(tr('Please use Tempo 20-400 and Capo 0-24.'));
+  const score=buildScore(bars,headings,{title,artist,tempo,capo,tuning},settings);
+  estimatedScores.add(score);
+  score.tracks[0].name=hasTabs?tr('ASCII tab'):tr('Chords');
+  return score;
+}
+
+export function buildScore(bars:Bar[],headings:Map<number,string>,
+  {title,artist,tempo,capo,tuning,meter='4/4'}:{title:string;artist:string;tempo:number;capo:number;tuning:number[];meter?:string},
+  settings:at.Settings){
+  const [num,den]=meter.split('/').map(Number);
+  const unitsPerBar=num*32/den;
   const tex=bars.map(bar=>{
     const tokens:string[]=[];
     for(let i=0;i<Math.max(1,bar.length);i++){
       const hit=bar[i];
-      let remaining=hit?(bar[i+1]?.at??32)-hit.at:32;
+      let remaining=hit?(bar[i+1]?.at??unitsPerBar)-hit.at:unitsPerBar;
       for(let rest=i===0?(hit?.at??0):0;rest>0;){
         const units=2**Math.floor(Math.log2(rest));
         tokens.push('r.'+32/units);rest-=units;
@@ -228,8 +243,8 @@ export function textScore(text:string,settings=new at.Settings()){
     }
     return tokens.join(' ');
   });
-  const header='\\tempo '+tempo+' \\track "'+tr('Guitar')+'" \\staff{tabs} \\tuning ('+tuning.reverse().map(pitch).join(' ')+') \\capo '+capo;
-  const score=at.importer.ScoreLoader.loadAlphaTex(header+'\n'+tex.join(' | '),settings);
+  const header='\\tempo '+tempo+' \\track "'+tr('Guitar')+'" \\staff{tabs} \\tuning ('+tuning.slice().reverse().map(pitch).join(' ')+') \\capo '+capo;
+  const score=at.importer.ScoreLoader.loadAlphaTex(header+'\n\\ts '+meter.replace('/',' ')+' '+tex.join(' | '),settings);
   score.title=title;score.artist=artist;
   for(const [index,name] of headings){
     const bar=score.masterBars[index];
@@ -241,7 +256,7 @@ export function textScore(text:string,settings=new at.Settings()){
   const staff=score.tracks[0].staves[0];
   staff.bars.forEach((bar,i)=>{
     const attacks=bar.voices[0].beats.filter(b=>b.notes.some(n=>!n.isTieDestination));
-    bars[i].forEach((hit,j)=>{
+    bars[i].filter(hit=>hit.tab!=='r').forEach((hit,j)=>{
       const beat=attacks[j];
       if(!beat) return;
       if(hit.untimed)untimedChords.add(beat);
@@ -255,8 +270,6 @@ export function textScore(text:string,settings=new at.Settings()){
       }
     });
   });
-  estimatedScores.add(score);
-  score.tracks[0].name=hasTabs?tr('ASCII tab'):tr('Chords');
   return score;
 }
 

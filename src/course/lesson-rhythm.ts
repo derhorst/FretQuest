@@ -1,6 +1,13 @@
 import type {Lesson} from './course.ts';
 import {recoverySteps} from '../progress/training.ts';
 
+// Only make time a pass condition when keeping the pulse is part of the task.
+// Other exercises may use the same notation to teach fingering at a free pace.
+export function timedLesson(lesson:Lesson){
+  return !!lesson.strum || !!lesson.picking ||
+    /^(beat[1-3]|time[1-4]|walk[34]|barre2|blues3|shuffle[12]|study[134]|final1)$/.test(lesson.id);
+}
+
 // Written string 1 is high e. Thumb, index, middle and ring are p, i, m, a.
 export function pickingFinger(step:string){
   const index=Math.max(0,4-Number(step[0]));
@@ -51,7 +58,7 @@ export function exampleRhythm(lesson:Lesson,bpm:number){
 }
 
 export function repairPhrase(lesson:Lesson,index:number):Pick<Lesson,'steps'|'picking'>{
-  if(!lesson.picking&&!lesson.strum&&lesson.hold!=='bar')return {steps:recoverySteps(lesson.steps,index)};
+  if(!timedLesson(lesson)&&lesson.hold!=='bar')return {steps:recoverySteps(lesson.steps,index)};
   // Repeat whole bars so the thumb, chord and stroke direction stay aligned.
   // Include the lead-in when the mistake was right at the bar line.
   const {perBar}=lessonMeter(lesson);
@@ -59,4 +66,21 @@ export function repairPhrase(lesson:Lesson,index:number):Pick<Lesson,'steps'|'pi
   const steps=lesson.steps.slice(from*perBar,end*perBar);
   const grips=lesson.picking?.slice(from,end);
   return {steps:[...steps,...steps,...steps],picking:grips&&[...grips,...grips,...grips]};
+}
+
+// Prepare the first qualifying phrase immediately. Keep its rendered score
+// until another transition has actually caused more trouble.
+export function repairPlanner(){
+  type Trouble={lesson:Lesson;index:number;count:number};
+  const transitions=new Map<string,Trouble>();
+  let worst:Trouble|undefined;
+  return (lesson:Lesson,index:number)=>{
+    const key=lesson.steps[Math.max(0,index-1)]+'>'+lesson.steps[index];
+    const entry=transitions.get(key)??{lesson,index,count:0};
+    entry.count++;
+    transitions.set(key,entry);
+    if(entry.count<2||worst&&entry.count<=worst.count)return;
+    worst=entry;
+    return {...entry.lesson,...repairPhrase(entry.lesson,entry.index)};
+  };
 }
