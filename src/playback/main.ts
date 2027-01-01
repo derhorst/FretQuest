@@ -72,6 +72,7 @@ await initRecords();
 
 const scalePage = new URLSearchParams(location.search).has('scales');
 const narrowTab=matchMedia('(max-width:350px)');
+const sheet=$('wrap').parentElement!;
 const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: notationAsset('font/'), enableLazyLoading: false },
   display: { staveProfile: alphaTab.StaveProfile.Tab, ...chordLabels(alphaTab) },
@@ -615,6 +616,7 @@ function recordingState(active: boolean) {
   waiting = [];
 
   listenLabel.set(active ? 'Pause' : tr('Listen'));
+  if(active)followVideoLine();
 }
 
 function seekRecording(time: number) {
@@ -636,6 +638,7 @@ function reposition(seconds:number) {
   drawMarks();
   renderStatus();
   updateRecording();
+  followVideoLine();
 }
 
 function updateRecording() {
@@ -868,7 +871,13 @@ api.scoreLoaded.on((loaded) => {
 api.error.on((error) => songLoadError(`${tr("Could not read the file: ")}${error.message}`));
 api.postRenderFinished.on(() => {
   scoreMarkers.refresh();
-  placeCursor(false);
+  // Size the paper once per layout, not on every line change. A video can
+  // be attached after the score has already rendered.
+  if(!scalePage && api.boundsLookup){
+    const height=api.boundsLookup.staffSystems.reduce((max,row)=>Math.max(max,row.realBounds.h),0);
+    sheet.style.setProperty('--staff-height',Math.ceil(height)+'px');
+  }
+  placeCursor(followingVideo());
   drawMarks();
 });
 api.midiLoaded.on(() => {
@@ -1031,6 +1040,20 @@ function placeCursor(scroll:boolean){
   const beat=mode==='wait'?practice?.current?.data:playbackBeat;
   overlay.placeCursor(api,beat,scroll,scalePage,!!editor.video);
 }
+
+function followingVideo(){
+  return !!editor.video && !inOverview && !finishedExercise && get(playerView)!=='edit';
+}
+
+function followVideoLine(){
+  if(followingVideo())placeCursor(true);
+}
+
+// Changing the height of the controls or rotating the phone can hide a line
+// without a beat change or an alphaTab redraw.
+const videoLayout=new ResizeObserver(followVideoLine);
+videoLayout.observe(sheet);
+videoLayout.observe($('videoBox').parentElement!);
 
 function drawMarks(changed?:number){
   if(mode==='wait'){

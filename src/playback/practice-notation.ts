@@ -40,3 +40,20 @@ export function followStaff(view:HTMLElement,top:number,height:number){
     view.scrollTop=Math.max(0,top-8);
   }
 }
+
+// Coordinates in the score start below the optional title and artist.
+// Prefer a complete system, including chord names and rhythm notation. If
+// the system is taller than the viewport, keep the active strings in view.
+export function staffRange(bar:AlphaTab.rendering.MasterBarBounds,available:number){
+  const row=bar.staffSystemBounds?.realBounds??bar.realBounds;
+  const notes=bar.visualBounds;
+  if(row.h<=available)return {top:row.y,bottom:row.y+row.h};
+  return {top:notes.y,bottom:notes.y+Math.min(available,notes.h+14)};
+}
+
+export function sheetScrollTop(current:number,height:number,origin:number,range:{top:number;bottom:number}){
+  const top=origin+range.top,bottom=origin+range.bottom;
+  if(top>=current && bottom<=current+height)return current;
+  // Leave room for the following line without repeatedly scrolling within a line.
+  return Math.max(0,Math.floor(top)-8,Math.ceil(bottom-height));
+}

@@ -3,7 +3,7 @@ import type {TempoResult} from 'fretted';
 import type {ScoreTarget} from './score.ts';
 import {tr} from '../i18n/i18n.ts';
 import {$} from '../shared/dom.ts';
-import {followStaff,tabCursorBounds} from '../playback/practice-notation.ts';
+import {followStaff,sheetScrollTop,staffRange,tabCursorBounds} from '../playback/practice-notation.ts';
 
 type Beat=model.Beat;
 export type TimingMark={result:TempoResult;offset?:number};
@@ -25,10 +25,17 @@ export function placeCursor(api:AlphaTabApi,beat:Beat|null|undefined,scroll:bool
     const bar = bounds.barBounds.masterBarBounds.visualBounds;
     followStaff($('wrap').parentElement!,bar.y,bar.h);
   }else if (scroll && video) {
-    const sheet=$('wrap').parentElement!;
-    const top=cursor.offsetTop;
-    if(top<sheet.scrollTop || top+cursor.offsetHeight>sheet.scrollTop+sheet.clientHeight)
-      sheet.scrollTop=Math.max(0,top-30);
+    const wrap=$('wrap'),sheet=wrap.parentElement!;
+    if(!sheet.clientHeight)return;
+    const range=staffRange(bounds.barBounds.masterBarBounds,sheet.clientHeight);
+    const top=sheetScrollTop(sheet.scrollTop,sheet.clientHeight,wrap.offsetTop,range);
+    if(top!==sheet.scrollTop)sheet.scrollTop=top;
+    // On short screens the controls can leave less than a full line of paper.
+    // Scroll the page only when the line itself is still outside the window.
+    if(document.body.classList.contains('compactVideo')){
+      const bottom=wrap.getBoundingClientRect().top+range.bottom;
+      if(bottom>window.innerHeight)window.scrollBy(0,Math.ceil(bottom-window.innerHeight));
+    }
   } else if (scroll) {
     const box = cursor.getBoundingClientRect();
     if (box.top < 260 || box.bottom > window.innerHeight - 80) cursor.scrollIntoView({ block: 'center', behavior: 'smooth' });

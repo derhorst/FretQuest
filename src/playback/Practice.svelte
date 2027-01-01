@@ -82,6 +82,14 @@
       <button id="auto" onclick={()=> $actions.toggleAuto()}>{$autoLabel}</button>
     </div>
   </div>
+  <section id="videoBox" hidden>
+    <div id="videoFrame"></div>
+    <div class="sub">Choose a local recording or the Guitar Pro timeline in the sync assistant. If the video has an intro, pause on the first beat and confirm it. Confirm another beat later to correct tempo differences.</div>
+    <button id="closeVideo" aria-label={tr('Close video')} title={tr('Close video')} onclick={()=> $actions.detach()}>
+      <span>Close video</span>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4 14 14M14 4 4 14"/></svg>
+    </button>
+  </section>
 </header>
 <main class={{covered:overview}} inert={overview}>
   {#if $exerciseDone&&$songReport}<SongReport report={$songReport}/>{/if}

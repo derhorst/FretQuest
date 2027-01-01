@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
+import {rendering} from '@coderline/alphatab';
+import {sheetScrollTop,staffRange} from '../src/playback/practice-notation.ts';
 import {inspectSong,prepareSong} from '../src/library/song-form.ts';
 import {previewGuide} from '../src/sync/assistant.ts';
 import {scoreTemplate} from '../src/sync/guide.ts';
@@ -9,6 +11,28 @@ import {RepeatPanel,repeatSetup,repeatPreview} from '../src/sync/repeat-panel.ts
 import {repeatChoice} from '../src/sync/repeat.ts';
 
 const bars=[0,2,4,6,8].map((time,i)=>({time,label:'Bar '+(i+1)}));
+
+test('video playback keeps the whole staff visible below a song title even when the fret numbers already fit',()=>{
+  const bar=new rendering.MasterBarBounds();
+  bar.staffSystemBounds=new rendering.StaffSystemBounds();
+  bar.staffSystemBounds.realBounds=Object.assign(new rendering.Bounds(),{y:20,h:160});
+  bar.visualBounds=Object.assign(new rendering.Bounds(),{y:55,h:80});
+  const line=staffRange(bar,240);
+  assert.deepEqual(line,{top:20,bottom:180});
+  assert.equal(sheetScrollTop(0,240,0,line),0);
+  const scroll=sheetScrollTop(0,240,90,line);
+  assert.ok(scroll<=110 && scroll+240>=270);
+  assert.equal(sheetScrollTop(scroll,240,90,line),scroll);
+});
+
+test('a short video viewport keeps tall lines visible in both directions of a loop',()=>{
+  const line={top:487.5,bottom:664.5};
+  for(const previous of [0,950]){
+    const scroll=sheetScrollTop(previous,178,65,line);
+    assert.ok(scroll<=552.5 && scroll+178>=729.5);
+    assert.equal(sheetScrollTop(scroll,178,65,line),scroll);
+  }
+});
 
 test('pasted score inspection and preparation keep the submitted title and reject conflicting audio',async()=>{
   const file=new File(['C G Am F'],'Tablature.txt');

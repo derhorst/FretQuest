@@ -249,10 +249,11 @@ body[data-mode='wait'] .legend {
 #youtubeForm {margin:10px 0;align-items:center}
 #youtubeForm[hidden], #videoBox[hidden] {display:none}
 #youtubeUrl {min-width:0;flex:1;padding:9px;border:1px solid var(--line);border-radius:6px;font:inherit}
-#videoBox {display:flex;flex-wrap:wrap;align-items:center;gap:18px;margin:12px 0}
+#videoBox {display:flex;flex-wrap:wrap;align-items:center;gap:18px;width:var(--page-width);margin:12px auto}
 #videoBox .sub {flex:1;min-width:190px}
 #videoFrame {width:min(100%,480px);aspect-ratio:16/9;min-height:200px;background:#10212b}
 #videoFrame iframe {display:block;border:0}
+#closeVideo svg {display:none}
 body:not(.video) #guide {display:none}
 #guide {padding:10px 12px;border:1px solid var(--line);border-radius:8px;margin:12px 0;background:var(--bg)}
 #guide summary {cursor:pointer;font-weight:650}
@@ -262,11 +263,15 @@ body:not(.video) #guide {display:none}
 #guide label {max-width:100%}
 #guidePreview {font-variant-numeric:tabular-nums}
 body.video #analyze {display:none}
-body.video .sheet {max-height:46vh;overflow-y:auto}
+body.video .sheet {overflow:auto;overflow-anchor:none}
+body.video[data-view=edit] .sheet {max-height:56dvh}
 body.compactVideo #syncPanel,
-body.compactVideo #videoBox .sub {display:none}
-body.compactVideo #videoFrame {width:min(100%,360px)}
-body.compactVideo header {position:static}
+body.compactVideo #videoBox .sub,
+body.compactVideo #closeVideo span {display:none}
+body.compactVideo #closeVideo {display:grid;place-items:center;min-width:34px;min-height:34px;padding:4px;align-self:flex-start;background:transparent}
+body.compactVideo #closeVideo svg {display:block}
+body.compactVideo #videoBox {justify-content:center;flex-wrap:nowrap;gap:6px;margin-block:0 6px}
+body.compactVideo #videoFrame {width:min(100%,356px);min-width:200px}
 #repeatPanel {padding:9px 0;border-top:1px solid var(--line);margin-top:10px}
 #repeatPanel summary {cursor:pointer;font-weight:600}
 #repeatPanel [hidden], body.practiceRepeat #guide, body.practiceRepeat #syncControls,
@@ -712,4 +717,43 @@ body.immersive.hideTools.playing:not(:has(dialog[open])) .trainer{display:none}
 @media(max-width:720px){
  body.playing:not(:has(dialog[open])) .trainer :is(small,.heat),body.playing .loopTools>small{display:none}
  body.playing .trainer .tools{display:inline-flex}
+}
+
+/* Keep the player mounted across view changes. Give the score the space
+   left by the actual controls, including prompts and practice tools. */
+body.compactVideo:not(:has(.overview)) {display:flex;flex-direction:column;height:100dvh}
+body.compactVideo:not(.scales) :is(.gameNav,header) {flex:none}
+body.compactVideo:not(.scales):not([data-view=edit]) header {position:static}
+body.compactVideo main:not(.covered) {
+  display:flex;flex-direction:column;flex:1 0 auto;min-height:0;
+  width:var(--page-width);padding:8px 0 10px;
+}
+body.compactVideo main .sheet {
+  /* Include the paper border and allow for sub-pixel staff coordinates. */
+  flex:1 0 max(156px,calc(var(--staff-height,197px) + 3px));
+  min-height:0;scrollbar-gutter:stable;
+}
+@media(min-width:800px), (min-width:620px) and (max-height:600px){
+  body.compactVideo header:not(.covered) {
+    display:flex;align-items:center;gap:14px;
+    padding-inline:calc((100% - var(--page-width)) / 2);
+  }
+  body.compactVideo header .inner {flex:1;min-width:0;padding-inline:0;margin:0}
+  body.compactVideo #videoBox {flex:none;width:auto;margin:6px 0}
+  body.compactVideo #videoFrame {width:clamp(210px,25vw,356px)}
+}
+@media(max-height:640px), (max-width:799px){
+  body.compactVideo main:not(.covered) {padding-block:5px}
+  body.compactVideo main>.sub {display:none}
+}
+@media(max-height:640px){
+  /* Keep the video and transport near the staff when practice tools wrap. */
+  body.compactVideo #videoBox {align-self:flex-end}
+  body.compactVideo[data-view=practice] header .inner {display:flex;flex-direction:column}
+  body.compactVideo header :is(.trainer,.loopTools,.practiceLoop) {order:-1;margin:0 0 6px}
+}
+@media(max-height:500px){
+  body.compactVideo header {border-bottom:0}
+  body.compactVideo #videoBox {margin-block:0}
+  body.compactVideo main:not(.covered) {padding-block:0}
 }
