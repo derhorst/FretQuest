@@ -52,6 +52,16 @@ interface Callbacks {
   seek(seconds:number):void;
   rate(speed:number):void;
   error(message:string):void;
+  countStopped?():void;
+}
+
+interface CountIn {
+  target:number;
+  restoreSound:boolean;
+  running:boolean;
+  step:(state?:number)=>void;
+  abort:()=>void;
+  detach:()=>void;
 }
 
 /** The iframe owns both audio and video. Poll only its public playback clock. */
@@ -64,8 +74,8 @@ export class Youtube {
   buffering=false;
   private cued=false;
   private warmed=false;
-  private preparing?:{step:(state?:number)=>void;abort:()=>void};
-  private startRequest?:{at:number;retried:boolean;resolve:()=>void;reject:(error:Error)=>void};
+  private preparing?:CountIn;
+  private startRequest?:{at:number;retried:boolean;roll?:CountIn;resolve:()=>void;reject:(error:Error)=>void};
   private retry=false;
   get starting(){return !!this.startRequest;}
   get needsGesture(){return this.retry;}
@@ -108,7 +118,7 @@ export class Youtube {
           onAutoplayBlocked:()=>{
             if(this.disposed)return;
             if(this.preparing)return this.preparing.abort();
-            if(this.startRequest)return this.startFailed();
+            if(this.startRequest)return this.startFailed(true);
             this.buffering=false;
             this.paused=true;
             this.callbacks.state(false,false);
@@ -147,11 +157,27 @@ export class Youtube {
     this.buffering=data===3;
     if(this.preparing)return this.preparing.step(data);
     if(this.startRequest){
-      // A late PAUSED from the pre-roll is not an acknowledgement of Play.
+      const {roll}=this.startRequest;
+      if(roll && (data===3 || data===1)){
+        if(!this.atTarget(roll))return;
+        // The iframe can report the new position while buffering, hundreds
+        // of milliseconds before PLAYING. Restore sound for the first attack.
+        if(roll.restoreSound){
+          roll.restoreSound=false;
+          this.player!.unMute();
+          if(!this.startRequest)return;
+        }
+      }
       if(data!==1 && data!==0)return;
+      if(roll && data===1){
+        this.last=this.player!.getCurrentTime();
+        this.pending=undefined;
+        this.seeking=false;
+      }
       if(data===1)this.startRequest.resolve();
       else this.startRequest.reject(new DOMException('Playback ended','AbortError'));
       this.startRequest=undefined;
+      if(roll?.restoreSound)this.player!.unMute();
       this.at=performance.now();
     }
     if(data===-1)this.cued=false;
@@ -167,58 +193,75 @@ export class Youtube {
 
   get needsBuffer(){return !this.warmed||this.seeking||this.buffering;}
 
-  /** Called only for a requested play with count-in. A cued video has metadata
-   * but may have no buffered media. Wait for actual playback, pause and return
-   * to the requested position before starting the clicks or grading anything. */
-  prepare(signal:AbortSignal):Promise<void>{
+  /** Start inside the click. Keep the iframe running silently through the
+   * clicks so the handoff does not need a second, timer-initiated playVideo.
+   * The exercise clock stays at the requested position until the seek lands. */
+  prepare(signal:AbortSignal,countSeconds:number):Promise<void>{
     const player=this.player;
     if(!player||!this.readyState||signal.aborted||this.preparing||this.startRequest)return Promise.reject(new Error('Not ready'));
-    if(!this.needsBuffer)return Promise.resolve();
     const target=this.pending??player.getCurrentTime();
     const muted=player.isMuted();
+    const duration=player.getDuration();
+    const from=Math.min(target,Math.max(0,duration-countSeconds*this.rate-1));
+    this.pending=target;
     return new Promise((resolve,reject)=>{
-      let phase:'start'|'pause'|'seek'='start';
-      const finish=(ok:boolean)=>{
-        if(this.preparing?.step!==step)return;
+      const detach=()=>{
         clearTimeout(timeout);
         signal.removeEventListener('abort',abort);
         this.preparing=undefined;
-        this.warmed=ok;
-        this.buffering=false;
-        this.paused=true;
-        this.ended=false;
-        this.last=target;
-        this.at=performance.now();
-        this.seeking=!ok&&this.cued&&target>0;
-        this.pending=this.seeking?target:undefined;
-        if(!ok)player.pauseVideo();
-        if(!muted)player.unMute();
-        if(ok)resolve();
-        else reject(new Error(tr('YouTube is not ready. Press Play to try again.')));
       };
-      const abort=()=>finish(false);
+      const abort=()=>{
+        if(this.preparing!==roll)return;
+        detach();
+        this.stopRoll(roll);
+        reject(new Error(tr('YouTube is not ready. Press Play to try again.')));
+        if(roll.running&&!signal.aborted&&!this.disposed)this.callbacks.countStopped?.();
+      };
       const step=(state?:number)=>{
-        if(state===0)return abort();
-        if(state===1){
+        if(state===0 || (roll.running && state===2))return abort();
+        if(!roll.running && state===1){
+          clearTimeout(timeout);
+          roll.running=true;
           this.cued=false;
-          phase='pause';
-          player.pauseVideo();
-          return;
+          this.warmed=true;
+          this.seeking=false;
+          resolve();
         }
-        if(state===2&&phase==='pause'){
-          phase='seek';
-          player.seekTo(target,true);
-          return;
+        // A very short clip can end before a slow count-in finishes.
+        if(roll.running && state===undefined && !this.buffering && player.getCurrentTime()>=duration-.35){
+          player.seekTo(0,true);
         }
-        if(phase==='seek'&&!this.buffering&&Math.abs(player.getCurrentTime()-target)<.1)finish(true);
       };
       const timeout=setTimeout(abort,15000);
-      this.preparing={step,abort};
+      const roll:CountIn={target,restoreSound:!muted,running:false,step,abort,detach};
+      this.preparing=roll;
       signal.addEventListener('abort',abort,{once:true});
-      if(!muted)player.mute();
-      if(this.cued&&target>0)player.seekTo(target,true);
-      player.playVideo();
+      try{
+        if(!muted)player.mute();
+        if(from!==target || (this.cued&&target>0))player.seekTo(from,true);
+        if(this.preparing===roll)player.playVideo();
+      }catch{abort();}
     });
+  }
+
+  private stopRoll(roll:CountIn){
+    this.warmed=this.buffering=this.ended=false;
+    this.paused=true;
+    this.at=performance.now();
+    this.last=this.pending=roll.target;
+    this.seeking=true;
+    const player=this.player!;
+    player.pauseVideo();
+    if(!this.cued&&!this.disposed)player.seekTo(roll.target,true);
+    if(roll.restoreSound)player.unMute();
+  }
+
+  private atTarget(roll:CountIn){
+    const delta=this.player!.getCurrentTime()-roll.target;
+    // PLAYING can arrive late. Allow real elapsed playback, but never
+    // confuse a clock still running through the count-in with a completed seek.
+    const elapsed=(performance.now()-this.startRequest!.at)/1000;
+    return delta>=-.1 && delta<=Math.min(1.5,Math.max(.4,elapsed))*this.rate+.1;
   }
 
   private poll() {
@@ -305,13 +348,20 @@ export class Youtube {
   // Keep the transport pending until YouTube confirms actual playback.
   async play(){
     const player=this.player;
-    if(!player||!this.readyState||this.preparing||this.startRequest)throw new DOMException('Not ready','AbortError');
+    const roll=this.preparing;
+    if(!player||!this.readyState||(roll&&!roll.running)||this.startRequest)throw new DOMException('Not ready','AbortError');
     if(!this.paused)return;
+    roll?.detach();
     this.retry=false;
     return new Promise<void>((resolve,reject)=>{
-      this.startRequest={at:performance.now(),retried:false,resolve,reject};
+      this.startRequest={at:performance.now(),retried:false,roll,resolve,reject};
       this.callbacks.state(false,false);
       try{
+        if(roll){
+          this.seeking=true;
+          player.seekTo(roll.target,true);
+          return;
+        }
         if(this.cued&&this.pending!==undefined&&this.pending>0)player.seekTo(this.pending,true);
         if(this.startRequest)player.playVideo();
       }catch{this.startFailed();}
@@ -320,9 +370,13 @@ export class Youtube {
   private checkStart(){
     const request=this.startRequest!;
     const elapsed=performance.now()-request.at;
-    if(elapsed<600)return;
+    if(!request.roll && elapsed<600)return;
     const state=this.player!.getPlayerState();
-    if(state===1)return this.handleState(state);
+    if(state===1 && (!request.roll || this.atTarget(request.roll)))return this.handleState(state);
+    if(state===3 && request.roll?.restoreSound && this.atTarget(request.roll)){
+      this.handleState(state);
+      if(!this.startRequest)return;
+    }
     const idle=state===2||state===5||state===-1;
     if(elapsed>=12000 || (idle && request.retried && elapsed>=2000)){
       this.startFailed();
@@ -331,25 +385,31 @@ export class Youtube {
     }
     // Retry an ignored command once. Never restart buffering or retry a
     // browser-blocked start without another user gesture.
-    if(!request.retried && idle){
+    if(!request.retried && idle && elapsed>=600){
       request.retried=true;
       try{this.player!.playVideo();}catch{this.startFailed();}
     }
   }
-  private startFailed(){
+  private startFailed(blocked=false){
     if(!this.startRequest)return;
+    const request=this.startRequest;
+    this.startRequest=undefined;
+    if(request.roll)this.stopRoll(request.roll);
     this.retry=true;
     this.buffering=false;
     this.paused=true;
-    this.startRequest.reject(new Error(tr('Press Play to start YouTube without another count-in.')));
-    this.startRequest=undefined;
+    request.reject(new Error(blocked
+      ?tr('Your browser blocked YouTube playback. Press Play to continue without another count-in.')
+      :tr('YouTube did not start in time. Press Play to continue without another count-in.')));
     this.callbacks.state(false,false);
   }
   private cancelStart(){
     this.retry=false;
     if(!this.startRequest)return;
-    this.startRequest.reject(new DOMException('Playback cancelled','AbortError'));
+    const request=this.startRequest;
     this.startRequest=undefined;
+    if(request.roll)this.stopRoll(request.roll);
+    request.reject(new DOMException('Playback cancelled','AbortError'));
     this.buffering=false;
     // A Play sent straight from CUED may still be in the iframe's queue.
     if(this.cued&&!this.disposed)this.player?.pauseVideo();

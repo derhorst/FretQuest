@@ -27,7 +27,7 @@
 <PageHeader title={$scoreDetails.title||$scoreDetails.artist} headingId="songTitle"
   eyebrow={ui('My songs','Meine Songs')} back={$activeStarter?'songs.html#starters':'songs.html'}>
   {#snippet action()}
-    <button class="appAction" disabled={$videoLoading} onclick={()=> $actions.openPlayer()}>
+    <button class="appAction" disabled={!!$videoLoading} onclick={()=> $actions.openPlayer()}>
       {$videoLoading?ui('Loading YouTube…','YouTube wird geladen …'):'▶ '+ui('Play song','Song spielen')}
     </button>
   {/snippet}

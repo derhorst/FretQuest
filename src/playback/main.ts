@@ -483,7 +483,6 @@ function beginCount(start:()=>void){
   },400);
   const clear=()=>{
     clearTimeout(activation);
-    preparation.abort();
     silence?.();
     void ctx.close();
     cancelCount=undefined;
@@ -492,6 +491,7 @@ function beginCount(start:()=>void){
     listenLabel.set(tr('Listen'));
   };
   const cancel=()=>{
+    preparation.abort();
     clear();
     stopAuto();
     if(mode==='rank' && atStart()) {ranking.abort();renderRanking();}
@@ -506,7 +506,7 @@ function beginCount(start:()=>void){
     countProgress.set(tr('Buffering…'));
     listenLabel.set('■ '+tr('Buffering…'));
   }else display(0);
-  void Promise.all([ctx.resume(),video?.prepare(preparation.signal)]).then(()=>{
+  void Promise.all([ctx.resume(),video?.prepare(preparation.signal,pattern.beats*pattern.interval)]).then(()=>{
     if(!ctxIsActive()) return;
     display(0);
     silence=countIn(ctx,pattern,display,()=>{
@@ -754,13 +754,15 @@ function openVideo(id:string) {
       startDirectSong();
     },
     state(active,ended){
-      videoLoading.set(video.buffering||video.starting);
+      videoLoading.set(video.starting?'starting':video.buffering);
       recordingState(active);
+      if(video.starting)listenLabel.set(tr('Starting…'));
       updateRecording();
       if(ended&&resumeFinalLoop())return;
       if(ended) { stopAuto(); if(mode!=='wait') showExerciseEnd(); }
       if(ended && tempo && listener) for(const event of tempo.end(clock.speed)) handleTempo(event);
     },
+    countStopped(){cancelCount?.();},
     seek(seconds){
       if(mode==='rank')ranking.abort();
       reposition(seconds);

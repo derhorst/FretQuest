@@ -16,8 +16,8 @@ function mockIframe(t:TestContext,Player:unknown){
   return ()=>tick();
 }
 
-async function waitingPlayer(t:TestContext){
-  let now=0, state=5, commands=0, active=false, time=0;
+async function waitingPlayer(t:TestContext,muted=false){
+  let now=0, state=5, commands=0, active=false, time=0, deferSeek=false;
   t.mock.method(performance,'now',()=>now);
   let handlers!:{onReady(e:{target:Player}):void;onStateChange(e:{data:number}):void;onAutoplayBlocked():void};
   let player!:Player;
@@ -29,12 +29,12 @@ async function waitingPlayer(t:TestContext){
     getCurrentTime(){return time;}
     getPlayerState(){return state;}
     getPlaybackRate(){return 1;}
-    seekTo(value:number){time=value;}
+    seekTo(value:number){if(!deferSeek)time=value;}
     playVideo(){commands++;}
     pauseVideo(){emit(2);}
-    isMuted(){return false;}
-    mute(){}
-    unMute(){}
+    isMuted(){return muted;}
+    mute(){muted=true;}
+    unMute(){muted=false;}
     destroy(){}
   }
   function emit(data:number){state=data;handlers.onStateChange({data});}
@@ -45,28 +45,90 @@ async function waitingPlayer(t:TestContext){
   handlers.onReady({target:player});
   emit(5);
   tick();
-  const prepared=video.prepare(new AbortController().signal);
+  const count=new AbortController();
+  const prepared=video.prepare(count.signal,3);
   emit(1);
   tick();
   await prepared;
-  advance(3000); // The count-in finishes with the iframe paused.
+  time=3;
+  advance(3000);
   assert.equal(commands,1);
   assert.equal(active,false);
+  assert.equal(muted,true);
+  assert.equal(video.currentTime,0);
   return {video,emit,advance,block:handlers.onAutoplayBlocked,commands:()=>commands,active:()=>active,
-    silentPlay:()=>{state=1;}};
+    silentPlay:()=>{state=1;},muted:()=>muted,abort:()=>count.abort(),
+    delaySeek:()=>{deferSeek=true;},position:(s:number)=>{time=s;}};
 }
+
+test('one play gesture covers buffering, the silent count-in and the first audible attack',async t=>{
+  const {video,emit,advance,commands,active,muted,delaySeek,position}=await waitingPlayer(t);
+  delaySeek();
+  const started=video.play();
+  // An old PLAYING event or clock cannot start grading the muted preview.
+  emit(1);
+  advance(120);
+  emit(3);
+  advance(3500);
+  assert.ok(muted());
+  assert.equal(active(),false);
+  position(0);
+  emit(3);
+  assert.equal(muted(),false);
+  assert.equal(active(),false);
+  position(.23);
+  emit(1);
+  await started;
+  assert.equal(commands(),1);
+  assert.equal(active(),true);
+  assert.equal(video.currentTime,.23);
+  assert.equal(video.starting,false);
+});
+
+test('cancelling during the count-in restores sound and the requested position',async t=>{
+  const {video,muted,abort,commands,active}=await waitingPlayer(t);
+  abort();
+  assert.equal(video.currentTime,0);
+  assert.equal(video.paused,true);
+  assert.equal(muted(),false);
+  assert.equal(active(),false);
+  assert.equal(commands(),1);
+});
+
+test('a late iframe update can confirm an already advancing clock after the count-in',async t=>{
+  const {video,emit,advance,position,commands,active}=await waitingPlayer(t);
+  const started=video.play();
+  emit(3);
+  advance(850);
+  position(.76);
+  emit(1);
+  await started;
+  assert.equal(commands(),1);
+  assert.equal(video.currentTime,.76);
+  assert.equal(video.seeking,false);
+  assert.ok(active());
+});
+
+test('a video the user had muted stays muted after the count-in',async t=>{
+  const {video,emit,muted}=await waitingPlayer(t,true);
+  const started=video.play();
+  emit(3);
+  emit(1);
+  await started;
+  assert.ok(muted());
+});
 
 test('YouTube retries a lost start after count-in once and waits for playback',async t=>{
   const {video,emit,advance,commands,active}=await waitingPlayer(t);
   const started=video.play();
   emit(2);
   advance(200);
-  assert.equal(commands(),2);
+  assert.equal(commands(),1);
   assert.equal(video.starting,true);
   assert.equal(active(),false);
   advance(500);
   advance(1000);
-  assert.equal(commands(),3);
+  assert.equal(commands(),2);
   emit(1);
   await started;
   assert.equal(video.starting,false);
@@ -78,7 +140,7 @@ test('YouTube does not reissue Play while buffering and accepts a missed playing
   const started=video.play();
   emit(3);
   advance(3000);
-  assert.equal(commands(),2);
+  assert.equal(commands(),1);
   assert.equal(active(),false);
   silentPlay();
   advance(40);
@@ -87,12 +149,13 @@ test('YouTube does not reissue Play while buffering and accepts a missed playing
 });
 
 test('a persistently paused iframe releases Play after one retry',async t=>{
-  const {video,advance,commands}=await waitingPlayer(t);
+  const {video,advance,commands,emit}=await waitingPlayer(t);
   const pending=video.play();
+  emit(2);
   advance(650);
   advance(1400);
   await assert.rejects(pending);
-  assert.equal(commands(),3);
+  assert.equal(commands(),2);
   assert.equal(video.starting,false);
   assert.equal(video.needsGesture,true);
   video.currentTime=10;
@@ -103,19 +166,19 @@ test('a blocked or stalled YouTube start allows a direct click without a second 
   const {video,emit,advance,commands,block}=await waitingPlayer(t);
   const blocked=video.play();
   block();
-  await assert.rejects(blocked);
+  await assert.rejects(blocked,/browser blocked/);
   advance(1000);
-  assert.equal(commands(),2);
+  assert.equal(commands(),1);
   assert.equal(video.needsGesture,true);
   const stalled=video.play();
   emit(3);
   advance(13000);
-  await assert.rejects(stalled);
+  await assert.rejects(stalled,/did not start in time/);
   assert.equal(video.buffering,false);
   assert.equal(video.starting,false);
   assert.equal(video.needsGesture,true);
   const direct=video.play();
-  assert.equal(commands(),4);
+  assert.equal(commands(),3);
   emit(1);
   await direct;
   assert.equal(video.needsGesture,false);
@@ -197,18 +260,18 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   assert.equal(duration,188);
   assert.equal(video.needsBuffer,true);
   const cancelled=new AbortController();
-  const pending=video.prepare(cancelled.signal);
+  const pending=video.prepare(cancelled.signal,3);
   assert.equal(muted,true);
   cancelled.abort();
   await assert.rejects(pending);
   assert.equal(muted,false);
-  const blocked=video.prepare(new AbortController().signal);
+  const blocked=video.prepare(new AbortController().signal,3);
   handlers.onAutoplayBlocked();
   await assert.rejects(blocked);
   video.currentTime=4;
   assert.equal(time,0);
   let ready=false;
-  const prepared=video.prepare(new AbortController().signal).then(()=>ready=true);
+  const prepared=video.prepare(new AbortController().signal,3).then(()=>ready=true);
   now+=2000;
   tick();
   await Promise.resolve();
@@ -220,7 +283,7 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   tick();
   await prepared;
   assert.equal(active,false);
-  assert.equal(muted,false);
+  assert.equal(muted,true);
   assert.equal(video.currentTime,4);
   assert.equal(video.needsBuffer,false);
   assert.deepEqual(seeks,[]);
@@ -232,7 +295,10 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   for(const data of pendingRates)handlers.onPlaybackRateChange({data});
   assert.equal(rate,1);
   delayed=false;
-  await video.play();
+  const handoff=video.play();
+  handlers.onStateChange({data:1});
+  await handoff;
+  assert.equal(muted,false);
   assert.ok(active);
   video.playbackRate=.5;
   assert.equal(rate,.5);
