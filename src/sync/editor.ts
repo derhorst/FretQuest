@@ -1,5 +1,5 @@
 import {get} from 'svelte/store';
-import {playerView,scoreName} from '../playback/practice-state.ts';
+import {directPlay,overviewOpen,playerView,scoreName} from '../playback/practice-state.ts';
 import {reviewCount,repeatConflict,structureNotice,canUnpin,waveZoom,
   matchMessage,matchOptions} from './recording-controls.ts';
 import {recordingInfo,recordingTime,recordingStatus,detectedMeter,cursorLead} from './recording-controls.ts';
@@ -437,7 +437,7 @@ export class Editor {
       matchMessage.set('');
       matchOptions.set([]);
       // Open the editor for a new pairing. Restored pairs respect the chosen view.
-      if(!restored && get(playerView)!=='edit')playerView.set('edit');
+      if(!restored && !get(directPlay) && get(playerView)!=='edit')playerView.set('edit');
       else this.refreshSync();
       this.showSelected();
       this.changed();
@@ -600,7 +600,7 @@ export class Editor {
   }
 
   refreshSync(){
-    const open=!!this.map && get(playerView)==='edit';
+    const open=!!this.map && !get(overviewOpen) && get(playerView)==='edit';
     el('syncPanel').hidden=!open;
     detectedMeter.set(this.map?.meter);
     document.body.classList.toggle('compactVideo',!!this.video && !open);

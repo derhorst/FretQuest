@@ -1,6 +1,17 @@
 import {derived,writable} from 'svelte/store';
 import {displaySong,type Info} from '../library/song-meta.ts';
+import {starterFromQuery} from '../library/starter-songs.ts';
 import type {Ranking} from './ranking.ts';
+
+// Choose the visible page before the asynchronous notation engine starts.
+export function songRoute(params:URLSearchParams){
+  const key=params.has('scales')?null:params.get('song');
+  const starter=key||params.has('scales')?undefined:starterFromQuery(params);
+  const song=!!(key||starter);
+  const review=song?params.get('review'):null;
+  const direct=song&&!review&&params.get('play')==='1';
+  return {key,starter,review,direct,overview:song&&!direct&&!review};
+}
 
 export const activeStarter=writable<import('../library/starter-songs.ts').StarterSelection|undefined>();
 export const libraryStatus=writable('');
@@ -39,5 +50,12 @@ export const performanceResult=writable<{title:string;hits:number;errors:number;
 export const loopRange=writable<{a?:number;b?:number}>({});
 export const playerView=writable<'play'|'practice'|'edit'>('play');
 export const barHistory=writable<import('./sections.ts').Section[]>([]);
+export const songBook=writable<import('./song-book.ts').SongBook|undefined>();
+export const overviewOpen=writable(false);
+export const overviewError=writable('');
+export const directPlay=writable(false);
+export const songLoop=writable<import('./song-book.ts').SongLoop|undefined>();
+export const inLead=writable(false);
+export const songReport=writable<import('./song-analysis.ts').Report|undefined>();
 export const coachedBar=writable<{number:number;passes:number;rate:number}|undefined>();
 export const boosted=writable(0);

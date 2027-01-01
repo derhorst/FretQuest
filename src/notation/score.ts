@@ -26,6 +26,10 @@ export interface ScoreTarget extends PracticeTarget<Beat> {
   /** Written position and length in MIDI ticks. */
   tick: number;
   durationTicks: number;
+  /** Start of this occurrence, including rests before the first attack. */
+  barTime?: number;
+  barEnd?: number;
+  leadTime?: number;
 }
 
 const TICKS_PER_QUARTER = 960;
@@ -164,11 +168,15 @@ export function playbackTargetsFor(score: Score, trackIndex: number, lookup: alp
     byBar.get(bar)!.push(target);
   }
   const played: ScoreTarget[] = [];
-  for (const bar of lookup.masterBars) {
+  for (const [i,bar] of lookup.masterBars.entries()) {
+    const barTime=lookup.tickToTime(bar.start,false)/1000;
+    const barEnd=lookup.tickToTime(bar.end,false)/1000;
+    const leadTime=i?lookup.tickToTime(lookup.masterBars[i-1].start,false)/1000:undefined;
     for (const target of byBar.get(bar.masterBar.index) ?? []) {
       const tick = bar.start + (target.tick - bar.masterBar.start);
       const time = lookup.tickToTime(tick) / 1000;
-      played.push({ ...target, tick, time, duration: lookup.tickToTime(tick + target.durationTicks) / 1000 - time });
+      played.push({ ...target, tick, time, barTime,barEnd,leadTime,
+        duration: lookup.tickToTime(tick + target.durationTicks) / 1000 - time });
     }
   }
   return played;

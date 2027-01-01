@@ -33,6 +33,20 @@
   onMount(()=>{void initRecords().then(refresh);});
   const player=(song:Song)=>'practice.html?song='+encodeURIComponent(song.key);
 
+  let menu=$state<{key:string;trigger:HTMLButtonElement;above:boolean}>();
+  const more=ui('More actions','Weitere Aktionen');
+  function toggleMenu(key:string,trigger:HTMLButtonElement){
+    const rect=trigger.getBoundingClientRect();
+    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<120&&rect.top>120};
+  }
+  function dismissOutside(event:Event){
+    if(menu&&event.target instanceof Node&&!menu.trigger.parentElement?.contains(event.target))menu=undefined;
+  }
+  function closeMenu(){
+    menu?.trigger.focus({preventScroll:true});
+    menu=undefined;
+  }
+
   async function refresh(){
     const id=++revision;
     try{
@@ -64,7 +78,8 @@
   }
 </script>
 
-<svelte:window onhashchange={()=>hash=location.hash} onpageshow={event=>{if(event.persisted)void refresh();}}/>
+<svelte:window onhashchange={()=>{menu=undefined;hash=location.hash}} onpageshow={event=>{if(event.persisted)void refresh();}}
+  onpointerdown={dismissOutside} onfocusin={dismissOutside} onkeydown={e=>{if(menu&&e.key==='Escape')closeMenu()}}/>
 <SongForm bind:this={form} done={saved}/>
 <main id="library">
 
@@ -101,7 +116,7 @@
         <button class="art" style:--hue={parseInt(song.scoreId.slice(0,3),16)%360} aria-label={ui('Favorite','Favorit')+' · '+song.title} aria-pressed={row.favorite} onclick={()=>favorite(song,!row.favorite)}>
           {song.title.slice(0,1).toUpperCase()}<b>{row.favorite?'★':'☆'}</b>
         </button>
-        <a href={player(song)}>
+        <a class="details" href={player(song)} title={ui('Song overview','Songübersicht')}>
           <strong>{displaySong(song)}</strong>
           <span>{song.trackName} · {source(song)} {song.backing?' · '+(row.synced?ui('Synced','Synchronisiert'):ui('No saved sync','Ohne gespeicherte Sync')):''}</span>
           {#if song.details}
@@ -112,8 +127,17 @@
             <progress max="100" value={row.progress} aria-label={tr('Progress')}></progress>
           {/if}
         </a>
-        <button onclick={()=>form.open(song)}>{tr('Edit')}</button>
-        <button onclick={()=>remove(song)}>{tr('Remove')}</button>
+        <a class="play" href={player(song)+'&play=1'} aria-label={ui('Play','Spielen')+' · '+displaySong(song)}>▶ {ui('Play','Spielen')}</a>
+        <div class="actions">
+          <button class="more" title={more} aria-label={more+' · '+displaySong(song)} aria-expanded={menu?.key===song.key}
+            onclick={e=>toggleMenu(song.key,e.currentTarget)}>⋯</button>
+          {#if menu?.key===song.key}
+            <div class={['options',{above:menu.above}]} role="group" aria-label={more}>
+              <button onclick={()=>{closeMenu();form.open(song)}}>{tr('Edit')}</button>
+              <button class="remove" onclick={()=>{closeMenu();void remove(song)}}>{tr('Remove')}</button>
+            </div>
+          {/if}
+        </div>
       </div>
     {/each}
   </div>
@@ -138,12 +162,25 @@
   .heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0 12px}
   h1{margin:0;font:500 clamp(32px,5vw,46px)/1.1 var(--serif);letter-spacing:-.04em}
   #songList{margin:26px 0}
-  #songList>div{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 16px}
-  #songList a{flex:1;min-width:0;padding:10px 0;overflow-wrap:anywhere;color:var(--text);text-decoration:none}
-  #songList a:hover{color:var(--accent)}
+  #songList>div{display:flex;align-items:center;gap:8px;margin:10px 0;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:10px 16px}
+  .details span{display:block;color:var(--muted);font-size:13px;margin-top:4px}
+  #songList .details{flex:1;min-width:0;padding:10px 0;overflow-wrap:anywhere;color:var(--text);text-decoration:none}
+  #songList .details:hover{color:var(--accent)}
+  .play{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:7px 14px;border-radius:5px;font-size:14px;font-weight:700;white-space:nowrap;background:var(--brass);color:var(--black);text-decoration:none}
+  .play:hover{background:#f0d7a8}
+  .actions{position:relative}
+  .more{border:0;background:transparent;color:var(--muted);font:700 22px/1 var(--sans);width:40px;padding:0}
+  .more[aria-expanded=true],.more:hover,.options button:hover{background:var(--tint);color:var(--text)}
+  .options{position:absolute;z-index:3;top:calc(100% + 4px);right:0;display:grid;min-width:145px;background:var(--panel);border:1px solid var(--line);padding:4px;border-radius:8px;box-shadow:0 6px 20px #21170d24}
+  .options.above{top:auto;bottom:calc(100% + 4px)}
+  .options button{text-align:left;border:0;min-height:42px}
+  .options .remove{color:var(--bad)}
   .dropHint{margin:24px 0;line-height:1.7}
-  @media(max-width:600px){
+  @media(max-width:680px){
     #songList>div{flex-wrap:wrap}
-    #songList a{flex-basis:calc(100% - 90px)} .tools select{max-width:100%}
+    #songList button.art{flex:0 0 78px}
+    #songList .details{flex-basis:calc(100% - 90px)} .tools select{max-width:100%}
+    #songList .play{flex:1;padding-inline:8px}
+    .more,.play{min-height:42px}
   }
 </style>

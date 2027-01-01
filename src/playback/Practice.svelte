@@ -17,6 +17,10 @@
   import PlayerStatus from './PlayerStatus.svelte';
   import PlayerSync from '../sync/PlayerSync.svelte';
   import ScoreView from './ScoreView.svelte';
+  import SongOverview from './SongOverview.svelte';
+  import SongReport from './SongReport.svelte';
+  import {songBook,overviewOpen,overviewError,songReport,exerciseDone,activeStarter,startup} from './practice-state.ts';
+  const overview=$derived(!scales&&$overviewOpen);
 
   let options=$state<ScaleOptions>();
   function show(id:string){
@@ -29,7 +33,19 @@
 <PersonalBests />
 <PlayerSettings />
 <ScaleOptions bind:this={options} />
-<nav class="gameNav" aria-label="Player navigation">
+{#if overview}
+  <section class="overview" aria-label={ui('Song overview','Songübersicht')}>
+    <a class="back" href={$activeStarter?'songs.html#starters':'songs.html'}>← {ui('My songs','Meine Songs')}</a>
+    {#if $songBook&&$actions}
+      {#key $songBook.key}<SongOverview book={$songBook}/>{/key}
+    {:else if $overviewError}
+      <p role="alert">{$overviewError}</p>
+    {:else}
+      <p role="status">{$startup||ui('Loading song…','Song wird geladen …')}</p>
+    {/if}
+  </section>
+{/if}
+<nav class={['gameNav',{covered:overview}]} aria-label="Player navigation" inert={overview}>
   <div class="inner">
     {#if scales}<a class="home" href="scales.html">← {tr('Scales')}</a>{:else}<PlayTools/>{/if}
 
@@ -38,7 +54,7 @@
     <button data-dialog="settings"  onclick={()=>show('settings')} aria-haspopup="dialog" aria-label={ui("Playback settings","Wiedergabeeinstellungen")}>☷<span> {ui("Audio","Audio")}</span></button>
   </div>
 </nav>
-<header>
+<header class={{covered:overview}} inert={overview}>
   <div class="inner">
     <div class="scalesOnly exerciseLine">
       <button onclick={()=>options?.customize()}><strong id="exerciseName">{options?.label()}</strong> <span>Change →</span></button>
@@ -64,8 +80,18 @@
     </div>
   </div>
 </header>
-<main>
+<main class={{covered:overview}} inert={overview}>
+  {#if $exerciseDone&&$songReport}<SongReport report={$songReport}/>{/if}
   <PlayerSync />
   <ScoreView />
 </main>
 <div id="clickScore" aria-hidden="true"></div>
+<style>
+  .overview{max-width:970px;margin:0 auto;padding:24px 22px 60px;overflow-wrap:anywhere}
+  .back{font-size:14px;color:var(--accent);font-weight:600;text-decoration:none}
+  .overview p{margin-top:24px;color:var(--muted)}
+  .overview p[role=alert]{color:var(--bad)}
+  @media(max-width:690px){.overview{padding:16px}}
+  /* Keep the score at its actual layout width while alphaTab renders in the background. */
+  .covered{position:absolute!important;inset:0 0 auto!important;width:100%;height:1px;visibility:hidden;overflow:hidden;padding-block:0;pointer-events:none}
+</style>

@@ -641,16 +641,20 @@ export class TempoModePractice<T = unknown> {
    * Ends the run, e.g. when the playback has reached the end: an attack that is still being
    * judged is decided on what is known so far, and every target that is left counts as missed.
    */
-  end(speed = 1): TempoEvent<T>[] {
+  end(speed = 1, until = Infinity): TempoEvent<T>[] {
     const events: TempoEvent<T>[] = [];
     if (this.attack) this.finish(this.attack.judge.cut(), speed, events);
     this.stray = null;
     for (let index = this.cursor; index < this.targets.length; index++) {
+      if (this.targets[index].time! >= until) break;
       if (this.taken[index] || this.targets[index].notes.length === 0) continue;
       this.taken[index] = true;
       this.results[index] = 'missed';
       events.push({ type: 'missed', index, target: this.targets[index], time: this.targets[index].time! });
     }
+    // At a loop boundary only settle the outgoing phrase. The caller seeks
+    // back to the start, and the rest of the song is still unplayed.
+    if (Number.isFinite(until)) return events;
     this.cursor = this.targets.length;
     if (!this.done) {
       this.done = true;

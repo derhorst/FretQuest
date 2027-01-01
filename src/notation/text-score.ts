@@ -78,6 +78,16 @@ function ascii(rows:RegExpExecArray[],bars:Bar[],tuning:number[],explicit:boolea
   }
 }
 
+const sectionPrefix=/^((?:intro|verse|pre[- ]?chorus|chorus|bridge|refrain|strophe|outro|solo|interlude|break|instrumental)\s*\d*):\s*/i;
+function sectionHeading(line:string){
+  const directive=line.match(/^\{(?:start_of_(verse|chorus|bridge|tab|interlude)|so([cvb]))(?:\s*:\s*([^}]+))?\}$/i);
+  if(directive){
+    const name=directive[1]??({c:'chorus',v:'verse',b:'bridge'} as Record<string,string>)[directive[2].toLowerCase()];
+    return directive[3]?.trim()||name[0].toUpperCase()+name.slice(1);
+  }
+  return line.match(/^\[([^\[\]]+)\]$/)?.[1]?.trim();
+}
+
 export function textScore(text:string,settings=new at.Settings()){
   if(text.length>500000) throw Error(tr('Text too long (maximum 500,000 characters).'));
   const repeats=new Map<number,number>();
@@ -91,7 +101,7 @@ export function textScore(text:string,settings=new at.Settings()){
     repeats.set(i,Number(repeat[1]));
     return line.slice(0,repeat.index!+1);
   });
-  const bars:Bar[]=[],custom=new Map<string,number[]>();
+  const bars:Bar[]=[],custom=new Map<string,number[]>(),headings=new Map<number,string>();
   let title='',artist='',tempo=90,capo=0,explicit=false,hasTabs=false;
   const tuning=standard.slice();
   const valid=(s:string)=>pattern.test(normalize(s))||custom.has(s);
@@ -107,9 +117,19 @@ export function textScore(text:string,settings=new at.Settings()){
       [{name,tab:grip(name,custom),at:Math.round(32*i/names.length),words:lyrics[i],untimed}]));
   }
   for(let i=0;i<lines.length;i++){
-    const line=lines[i].trim();
+    let line=lines[i].trim();
     if(!line || line.startsWith('#')) continue;
-    if(/^\[(intro|verse|chorus|bridge|refrain|strophe|outro)\s*\d*\]$/i.test(line)) continue;
+    const heading=sectionHeading(line);
+    if(heading&&!valid(heading)){
+      headings.set(bars.length,heading.slice(0,80));
+      continue;
+    }
+    const prefix=line.match(sectionPrefix);
+    if(prefix){
+      headings.set(bars.length,prefix[1].trim());
+      line=line.slice(prefix[0].length);
+      if(!line)continue;
+    }
     if(bars.length>3000) throw Error(tr('Too many bars.'));
     const meta=line.match(/^\{?([\w-]+)\s*:\s*([^}]+)\}?$/);
     if(meta){
@@ -163,7 +183,7 @@ export function textScore(text:string,settings=new at.Settings()){
       continue;
     }
     if(/^\[.*\]$/.test(line)) continue;
-    const clean=line.replace(/^\s*(intro|verse|chorus|bridge|refrain|strophe|outro)\s*\d*:\s*/i,'').replace(/\s+#\s.*$/,'').trim();
+    const clean=line.replace(/\s+#\s.*$/,'').trim();
     if(clean.includes('|')){
       for(const section of clean.split(/\|+/)){
         const names=section.trim().split(/\s+/).filter(Boolean);
@@ -171,7 +191,7 @@ export function textScore(text:string,settings=new at.Settings()){
       }
       continue;
     }
-    const tokens=[...(clean===line?lines[i]:clean).matchAll(/\S+/g)];
+    const tokens=[...(!prefix&&clean===line?lines[i]:clean).matchAll(/\S+/g)];
     if(!tokens.some(m=>valid(m[0]))) continue;
     if(!tokens.every(m=>valid(m[0]))){
       if(tokens.every(m=>/^[A-H][#b]?[a-zA-Z0-9/#()+-]*$/.test(m[0])) && tokens.some(m=>/\d/.test(m[0]))) throw Error(tr('Unknown chord in line ')+(i+1));
@@ -179,7 +199,7 @@ export function textScore(text:string,settings=new at.Settings()){
     }
     const next=lines[i+1]??'';
     if(stringLine.test(next) && lines.slice(i+1,i+7).filter(l=>stringLine.test(l)).length===6) continue;
-    const lyrics=next.trim() && !/[\[\]{}|]/.test(next) && !next.trim().split(/\s+/).every(valid) && !/^\w+:/.test(next);
+    const lyrics=next.trim() && !/[\[\]{}|]/.test(next) && !next.trim().split(/\s+/).every(valid) && !/^\w+:/.test(next) && !sectionPrefix.test(next.trim());
     const names=tokens.map(m=>m[0]);
     const words=tokens.map((m,j)=>lyrics?next.slice(j?m.index:0,tokens[j+1]?.index).trim():'');
     const groups=patterns.get(names.join(' '))??names.map(n=>[n]);
@@ -211,6 +231,13 @@ export function textScore(text:string,settings=new at.Settings()){
   const header='\\tempo '+tempo+' \\track "'+tr('Guitar')+'" \\staff{tabs} \\tuning ('+tuning.reverse().map(pitch).join(' ')+') \\capo '+capo;
   const score=at.importer.ScoreLoader.loadAlphaTex(header+'\n'+tex.join(' | '),settings);
   score.title=title;score.artist=artist;
+  for(const [index,name] of headings){
+    const bar=score.masterBars[index];
+    if(bar){
+      bar.section=new at.model.Section();
+      bar.section.text=name;
+    }
+  }
   const staff=score.tracks[0].staves[0];
   staff.bars.forEach((bar,i)=>{
     const attacks=bar.voices[0].beats.filter(b=>b.notes.some(n=>!n.isTieDestination));

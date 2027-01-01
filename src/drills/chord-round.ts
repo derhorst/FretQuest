@@ -19,8 +19,9 @@ export function readChanges(raw:string|null):Change[]{
   }catch{return [];}
 }
 // A timed pair is played in both directions. Count the reverse as the same drill.
-export function chordPairs(history:Change[],minutes:number){
+export function chordPairs(history:Change[],minutes:number,preferred?:ChordPair){
   const pairs:ChordPair[]=[];
+  if(preferred&&validPair(preferred)&&minutes>0)pairs.push(preferred);
   const weak=hardest(history.filter(c=>c.errors>0)).map((c):ChordPair=>[c.from,c.to]);
   for(const pair of [...weak,...fallback]){
     if(pairs.length>=minutes)break;

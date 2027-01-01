@@ -2,11 +2,14 @@ import {mountShell} from '../shell/mount.ts';
 mountShell();
 import {mount,tick} from 'svelte';
 import {language,tr,translateMarkup} from '../i18n/i18n.ts';
-import {actions,startup} from '../playback/practice-state.ts';
+import {actions,activeStarter,overviewOpen,songRoute,startup} from '../playback/practice-state.ts';
 import Practice from '../playback/Practice.svelte';
 
 document.documentElement.lang=language;
-startup.set(tr('Loading player…'));
+const route=songRoute(new URLSearchParams(location.search));
+overviewOpen.set(route.overview);
+activeStarter.set(route.starter);
+if(!route.overview)startup.set(tr('Loading player…'));
 mount(Practice,{target:document.body});
 await tick();
 translateMarkup(document.documentElement);

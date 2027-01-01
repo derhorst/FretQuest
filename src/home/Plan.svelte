@@ -5,6 +5,7 @@
  import {language} from '../i18n/i18n.ts';
  import {listSongs,type Song} from '../library/song-store.ts';
  import {songStats} from '../library/song-stats.ts';
+ import {songReview} from '../progress/song-review.ts';
  import {encore,parts,starters,starterKey,starterLink,partNames} from '../library/starter-songs.ts';
  import {lessonLocation,ordered} from '../course/lesson-map.ts';
 
@@ -70,7 +71,8 @@
  const pick=$derived(encore(lessonLocation(next)?.level??1));
  const selected=$derived(choices.find(s=>s.favorite)??choices[0]??starter(pick.song,pick.part));
  const recent=$derived(choices[0]??selected);
- const pairs=$derived(chordPairs(changes,steps.find(s=>s.slot==='chords')!.seconds/60));
+ const weak=$derived(songReview(choices));
+ const pairs=$derived(chordPairs(changes,steps.find(s=>s.slot==='chords')!.seconds/60,weak?.pair));
  const chordLink=$derived('chords.html?'+new URLSearchParams({rounds:pairs.map(p=>p.join(',')).join('|')}));
  const suggestions=$derived({
    warmup:[lessons.review?ui('Review','Wiederholung'):ui('Warm up','Aufwärmen'),...link(lessons.warmup)],
@@ -79,7 +81,8 @@
    technique:[ui('Technique','Technik'),...link(lessons.technique)],
    rhythm:[ui('Rhythm','Rhythmus'),...link(lessons.rhythm)],
    ear:[ui('Ear training','Gehörbildung'),lessons.ear.title,'ear.html?lesson='+lessons.ear.id],
-   song:[ui('Play along','Mitspielen'),selected.title,selected.href]
+   song:weak?[ui('Song practice','Song üben'),weak.title+(weak.bars.includes('–')?ui(' · Bars ',' · Takte '):ui(' · Bar ',' · Takt '))+weak.bars,weak.href]:
+     [ui('Play along','Mitspielen'),selected.title,selected.href]
  });
  const blocks=$derived(steps.map(({slot,seconds},i)=>{
    const [name,label,href]=suggestions[slot];

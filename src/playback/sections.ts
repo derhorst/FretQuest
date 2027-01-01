@@ -1,14 +1,16 @@
-export type Section={number:number;start:number;end:number;indices:number[];hits:number;errors:number;best:number};
-type Target={time?:number;duration?:number;notes:readonly number[];data:{voice:{bar:{index:number}}}};
+export type Section={number:number;start:number;end:number;leadTime?:number;indices:number[];hits:number;errors:number;best:number};
+type Target={time?:number;barTime?:number;barEnd?:number;leadTime?:number;duration?:number;notes:readonly number[];data:{voice:{bar:{index:number}}}};
 export function sections(targets:Target[],duration:number){
   const blocks:Section[]=[];
   targets.forEach((t,index)=>{
-    const start=t.time??0;
+    const start=Math.max(0,t.barTime??t.time??0);
     const number=t.data.voice.bar.index+1;
     let block=blocks.at(-1);
-    if(!block||block.number!==number||start<block.start){
-      if(block)block.end=start;
-      block={number,start,end:duration,indices:[],hits:0,errors:0,best:0};blocks.push(block);
+    if(!block||block.number!==number||start<block.start||(t.barTime!==undefined&&start!==block.start)){
+      if(block)block.end=Math.min(block.end,start);
+      // Another instrument can keep playing for minutes after this guitar stops.
+      const end=Math.min(duration,t.barEnd??duration);
+      block={number,start,end,leadTime:t.leadTime,indices:[],hits:0,errors:0,best:0};blocks.push(block);
     }
     if(t.notes.length)block.indices.push(index);
   });

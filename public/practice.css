@@ -420,9 +420,6 @@ summary {cursor:pointer}
   .gameNav button[data-dialog] {font-size:20px;line-height:1;min-width:42px;min-height:42px}
 }
 #libraryStatus {color:var(--good);font-size:13px}
-#songList>div {display:flex;align-items:center;gap:8px;margin:10px 0}
-#songList span {display:block;color:var(--muted);font-size:13px;margin-top:4px}
-#songList button:last-child {color:var(--bad);font-size:12px}
 
 /* Changes to chords, detected pitches and judgements must not move the score. */
 .status .target {position:relative;padding-right:42px}
@@ -457,10 +454,6 @@ summary {cursor:pointer}
 #songForm input {width:100%;min-width:0;box-sizing:border-box}
 #songForm #cancelEntry {background:transparent;color:inherit}
 #songError {color:var(--gold)}
-@media(max-width:600px){
-  #songList>div {flex-wrap:wrap}
-  #songList button:first-child {flex-basis:100%}
-}
 #matchPanel {border-top:1px solid var(--line);margin-top:8px;padding:8px 0}
 #matchPanel strong {color:var(--good)}
 #matchInfo {color:var(--muted);font-size:13px}

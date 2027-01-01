@@ -49,11 +49,15 @@
       <div class="chords">{ui('Chords','Akkorde')}<span>{row.chords}</span></div>
       <div class="versions">
         {#each row.versions as v}
-          <a href={starterLink(song,v.part)} aria-label={song.title+' · '+ui(...partNames[v.part])}>
-            <strong>{v.part==='chords'?ui('Easy chords','Akkorde'):ui(...partNames[v.part])}</strong>
-            <span>{v.part==='advanced'?ui(...song.advanced):v.part==='chords'?ui('Strum along','Einfach'):ui('Single notes','Einzeltöne')}</span>
-            {#if v.last}<b>{v.progress}% {v.best?'· ★ '+v.best:''}</b>{/if}
-          </a>
+          {let label=$derived(song.title+' · '+ui(...partNames[v.part]))}
+          <div class="version">
+            <a href={starterLink(song,v.part)} aria-label={label} title={ui('Song overview','Songübersicht')}>
+              <strong>{v.part==='chords'?ui('Easy chords','Akkorde'):ui(...partNames[v.part])}</strong>
+              <span>{v.part==='advanced'?ui(...song.advanced):v.part==='chords'?ui('Strum along','Einfach'):ui('Single notes','Einzeltöne')}</span>
+              {#if v.last}<b>{v.progress}% {v.best?'· ★ '+v.best:''}</b>{/if}
+            </a>
+            <a class="play" href={starterLink(song,v.part)+'&play=1'} aria-label={ui('Play','Spielen')+' · '+label}>▶ {ui('Play','Spielen')}</a>
+          </div>
         {/each}
       </div>
       {#if song.edition}
@@ -89,7 +93,11 @@
   p{font-size:14px;margin:14px 0;flex:1}
   .versions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
   .versions a{display:flex;flex-direction:column;justify-content:center;text-align:center;align-items:center;padding:9px 3px;min-height:64px;color:var(--text);background:var(--bg);border-radius:5px;text-decoration:none;border:1px solid var(--line);font-size:13px}
-  .versions a:first-child strong,.versions b,.versions a:hover,.source:hover{color:var(--accent)}
+  .version{display:flex;flex-direction:column}
+  .version a:first-child{flex:1;border-radius:5px 5px 0 0}
+  .version:first-child strong,.versions b,.versions a:hover,.source:hover{color:var(--accent)}
+  .version .play{min-height:36px;border-radius:0 0 5px 5px;font-weight:650;background:var(--brass);color:var(--black);border-color:transparent}
+  .version .play:hover{background:#f0d7a8;color:var(--black)}
   .versions a:hover{border-color:var(--accent)}
   .versions span,.versions b{font-size:12px;line-height:1.2;margin-top:3px}
   .source{font-size:11px;text-decoration:none;margin-top:12px;align-self:start}

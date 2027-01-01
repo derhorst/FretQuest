@@ -226,6 +226,33 @@ Star a song on its cover and filter your library by favorites, tuning or capo.
 The difficulty estimate uses tempo and playable targets per bar. Open older entries
 once to populate their track details.
 
+### Learn a song by section
+
+In **My songs**, use **▶ Play** to start a saved song or starter part directly.
+Open **⋯** next to a saved song to edit its details or remove it from the library.
+Select the title or part name to open the overview with tuning, tempo, duration
+and sections. You can also return there with **Overview** in the player. Fretted reads
+score markers, bracketed headings such as `[Verse 1]` and ChordPro section
+directives. For unmarked scores it suggests sections using repeated four-bar
+phrases and bar boundaries. Use **Edit sections** to move a start, rename,
+split or merge a section. Repeated names and numbered choruses share accuracy
+and best clean tempo. Each occurrence still has its own playback position.
+
+**Play** starts at a section. **Loop** repeats it at a fixed speed. **Train**
+starts adaptive practice there. **Start training** chooses a weak section or
+resumes the saved plan. Practice starts near 60% of the original speed, using
+the available playback rates. Two clean passes in a row raise the speed and
+two passes with mistakes lower it. Once individual sections are learned at
+full speed, the trainer combines them in order up to the complete song.
+The optional preceding bar is for listening and does not affect the result.
+
+The last microphone pass shows timing, difficult changes and bars to revisit.
+Use **Practice change** for a supported chord pair or **Repeat passage** for
+a focused loop. Today's setlist can bring back a difficult passage in its song
+slot on the 10, 15 and 30 minute plans. A difficult change in that passage can
+also become the first one-minute chord drill. Section edits, results and trainer
+progress are stored in the current browser per arrangement and track.
+
 Use **Play** for the score, **Practice** for repeating sections and **Edit** for
 track and recording controls. In timed practice, press **A** at the start of a
 passage and **B** at the end. Use **Review mistake** to loop around the first

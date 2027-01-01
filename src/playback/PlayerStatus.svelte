@@ -1,12 +1,13 @@
 <script lang="ts">
   import {tr} from '../i18n/i18n.ts';
-  import {nextName,streak,boosted} from './practice-state.ts';
+  import {nextName,streak,boosted,inLead} from './practice-state.ts';
+  import {ui} from '../progress/profile.ts';
   import {actions,upcoming,progress,verdict,heardNote,level} from './practice-state.ts';
 </script>
 {#if $boosted}{#key $boosted}<div class="boostToast">↑ {$boosted} BPM</div>{/key}{/if}
 <div class="status">
   <div class="target">
-    <h2>{tr("Play now")} {#if $streak>1}· {$streak}×{/if}</h2>
+    <h2>{$inLead?ui('After lead-in','Nach Vorlauf'):tr("Play now")} {#if $streak>1&&!$inLead}· {$streak}×{/if}</h2>
     <button id="gripButton" onclick={()=> $actions?.showDiagram()} aria-haspopup="dialog" aria-label={tr("Show chord diagram · ")+$upcoming.name} title="Show chord diagram" disabled={!$upcoming.grip}>
       <svg width="20" height="22" viewBox="0 0 20 22" fill="none" stroke="currentColor" aria-hidden="true">
         <path d="M2 3H18M2 10H18M2 17H18M2 3V20M7 3V20M13 3V20M18 3V20"/>

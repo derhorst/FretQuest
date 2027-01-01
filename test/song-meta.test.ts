@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import {suggest,songInfo,displaySong} from '../src/library/song-meta.ts';
 import {get} from 'svelte/store';
 import {SongLibrary} from '../src/library/song-library.ts';
-import {scoreDetails,scoreName} from '../src/playback/practice-state.ts';
+import {scoreDetails,scoreName,songRoute} from '../src/playback/practice-state.ts';
+
+test('song titles open the overview before the score loads, play and review links go to the player',()=>{
+  const route=(query:string)=>songRoute(new URLSearchParams(query));
+  for(const query of ['song=saved','starter=grace&part=melody']){
+    assert.equal(route(query).overview,true);
+    assert.equal(route(query+'&play=1').overview,false);
+    assert.equal(route(query+'&play=1').direct,true);
+    const review=route(query+'&review=0-1-2-2-2&play=1');
+    assert.equal(review.overview,false);
+    assert.equal(review.direct,false);
+    assert.equal(review.review,'0-1-2-2-2');
+  }
+  for(const query of ['','calibrate','scales','song=','starter=missing','scales&starter=grace']){
+    assert.equal(route(query).overview,false);
+  }
+});
 
 test('fields prefer GP then recording tags then filename',()=>{
   assert.deepEqual(suggest({title:' Song '},{title:'Audio',artist:'Band'},'a.gp','b.mp3'),{title:'Song',artist:'Band'});

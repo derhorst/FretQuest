@@ -1,5 +1,5 @@
 <script lang="ts">
-  import {playerView,actions,pauseMenu,loopRange} from './practice-state.ts';
+  import {playerView,actions,pauseMenu,loopRange,songBook} from './practice-state.ts';
   import {tr} from '../i18n/i18n.ts';
   import {ui} from '../progress/profile.ts';
   import {onMount} from 'svelte';
@@ -39,6 +39,7 @@
 </script>
 <svelte:document onfullscreenchange={()=>toggle(!!document.fullscreenElement)}/>
 <svelte:window onpointermove={show} onpointerdown={show} onkeydown={e=>{show();if(e.key==='Escape'&&full)toggle(false)}}/>
+{#if $songBook}<button class="viewTab" aria-label={ui('Overview','Übersicht')} onclick={()=> $actions.showOverview()}>← <span>{ui('Overview','Übersicht')}</span></button>{/if}
 {#each Object.entries(pages) as [key,title]}
   <button class="viewTab" aria-pressed={$playerView===key} onclick={()=>change(key as keyof typeof pages)}>{title}</button>
 {/each}

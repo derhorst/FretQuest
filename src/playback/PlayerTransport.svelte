@@ -3,7 +3,7 @@
   import MicButton from '../shared/MicButton.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import Result from '../shared/Result.svelte';
-  import {loopRange,performanceResult,playerView} from './practice-state.ts';
+  import {loopRange,performanceResult,playerView,songLoop,songReport,barHistory,songBook} from './practice-state.ts';
   import {ui} from '../progress/profile.ts';
   import {actions,exerciseDone,playLabel,playDisabled,testSignal} from './practice-state.ts';
   import {tr} from '../i18n/i18n.ts';
@@ -20,6 +20,18 @@
 </div>
  {#if $actions&&!$testSignal&&!$exerciseDone&&$playerView!=='edit'}<MicPrompt/>{/if}
  {#if !scales&&$playerView==='practice'}
+  {#if $songLoop}
+    {let part=$derived($songBook?.parts.find(p=>p.start===$songLoop?.start&&p.end===$songLoop?.end))}
+    <div class="practiceLoop" role="status">
+      <strong>{part?part.name+' · ':''}{#if $songLoop.end===$songLoop.start+1}{ui('Bar','Takt')} {$barHistory[$songLoop.start]?.number}{:else}{ui('Bars','Takte')} {$barHistory[$songLoop.start]?.number}–{$barHistory[$songLoop.end-1]?.number}{/if}</strong>
+      {#if $songLoop.kind!=='loop'}
+        <span>{ui('Clean passes','Fehlerfrei')} · {$songLoop.clean}/2</span>
+      {/if}
+      {#if $songLoop.lead&&$barHistory[$songLoop.start]?.leadTime!==undefined}<span>{ui('1 lead-in bar','1 Takt Vorlauf')}</span>{/if}
+      {#if $songReport}<span>{ui('Last pass','Zuletzt')} · {$songReport.counts.onTime}/{$songReport.total}</span>{/if}
+      <button onclick={()=> $actions.showOverview()}>{ui('End loop','Schleife beenden')}</button>
+    </div>
+  {:else}
   <Sections/>
   <div class="loopTools">
     <small>{ui('Mark A and B during playback to repeat a section.','Setze A und B beim Abspielen, um den Abschnitt zu wiederholen.')}</small>
@@ -28,9 +40,15 @@
     <button disabled={$loopRange.a===undefined} onclick={()=> $loopRange={}}>{ui('Clear loop','Schleife löschen')}</button>
     <button onclick={()=> $actions.reviewMistake()}>{ui('Review mistake','Fehler üben')}</button>
   </div>
+  {/if}
  {/if}
  {#if $exerciseDone&&$performanceResult}<Result {...$performanceResult}/>{/if}
 <div class="finishButtons"  hidden={!$exerciseDone} id="exerciseEnd">
   <button id="repeatExercise" onclick={()=> $actions.repeatExercise()}>Repeat</button><button id="advance" title={scales?tr("Next root note"):tr("My songs")} onclick={()=> $actions.advance()}>Next</button>
 </div>
 <details class="scalesOnly" id="patternPanel" open><summary>Show or hide scale pattern</summary><div id="scalePattern"></div></details>
+<style>
+  .practiceLoop{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:14px;padding-block:6px}
+  .practiceLoop strong{color:var(--good)}
+  .practiceLoop button{margin-left:auto}
+</style>

@@ -2,9 +2,15 @@ import {notationAsset} from '../notation/assets.ts';
 import * as overlay from '../notation/score-overlay.ts';
 import {sections,nextRate,upcomingIndex,type Section} from './sections.ts';
 import {Take,takeState} from './take.ts';
-import {starterFromQuery,starterKey,starterLink,partNames} from '../library/starter-songs.ts';
+import {starterKey,starterLink,partNames} from '../library/starter-songs.ts';
 import {starterScore} from '../library/starter-score.ts';
 import {activeStarter,barHistory,coachedBar} from './practice-state.ts';
+import {directPlay,songBook,songLoop,songReport,overviewOpen,overviewError,songRoute,inLead} from './practice-state.ts';
+import {analyzing,repeatStatus} from '../sync/repeat-panel.ts';
+import {SongBook,type SongLoop} from './song-book.ts';
+import {begin,type Boundary,type Span,type Plan} from './song-parts.ts';
+import {reviewSpan} from '../progress/song-review.ts';
+import {finishSelection} from '../progress/setlist.ts';
 import {read as loadProgress,save as saveProgress} from '../progress/profile.ts';
 import {chordLabels,compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
@@ -18,7 +24,7 @@ import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
 import {markPattern} from '../scales/pattern.ts';
 import {estimatedScores,showChordLengths,shiftedAttack} from '../notation/text-score.ts';
 import {countIn,recordingCountPattern} from '../audio/count-in.ts';
-import {autoMic,openMic,cancelMicStart,watchMic} from '../audio/microphone.ts';
+import {autoMic,micState,openMic,cancelMicStart,watchMic} from '../audio/microphone.ts';
 import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from '../sync/recording-cursor.ts';
 import {importSong,scoreExtensions} from '../notation/import-score.ts';
 import {mountDrop} from '../library/file-drop.ts';
@@ -147,25 +153,59 @@ const take=new Take();
 window.addEventListener('pagehide',()=>take.clear());
 let bars:Section[]=[],historyId='';
 let activeBar:Section|undefined,passes=0,dirty=false;
+let book:SongBook|undefined,session:SongLoop|undefined;
+let inOverview=false;
+overviewOpen.subscribe(value=>inOverview=value);
+const route=songRoute(new URLSearchParams(location.search));
+let pendingReview=route.review;
+let playOnOpen=route.direct;
 const outcomes=new Set<number>();
 let loop:{a?:number;b?:number}={};
 let loopChanged=false;
 loopRange.subscribe(range=>{
   loop=range;loopChanged=true;
+  session=undefined;songLoop.set(undefined);inLead.set(false);book?.clear();
   activeBar=undefined;passes=0;dirty=false;
   outcomes.clear();coachedBar.set(undefined);take.stop();
 });
-function setupBars(){
+function setupBars(duration:number){
   activeBar=undefined;coachedBar.set(undefined);
   const last=played.at(-1);
   historyId=scoreId&&!scalePage?'bars.'+(editor.arrangementKey||scoreId)+'.'+trackIndex:'';
   const stats=historyId?loadProgress<number[][]>(historyId,[]):[];
-  bars=scalePage?[]:sections(played,editor.map?.duration??((last?.time??0)+(last?.duration??0)));
+  const length=editor.map?.duration??Math.max(duration,(last?.time??0)+(last?.duration??0));
+  bars=scalePage?[]:sections(played,length);
   bars.forEach((bar,i)=>{
     const row=stats[i];
     if(row&&row[0]===bar.number)[,bar.hits,bar.errors,bar.best]=row;
   });
   barHistory.set(bars);
+  if(!bars.length||!score||!historyId){
+    book=undefined;songBook.set(undefined);
+    if(inOverview)overviewError.set(ui('No playable sections on this track.','Diese Spur enthält keine spielbaren Abschnitte.'));
+    return;
+  }
+  overviewError.set('');
+  const master=score.masterBars;
+  const info=bars.map((bar,i)=>{
+    const previous=bars[i-1]?.number??0;
+    const repeat=bar.number<=previous;
+    // A heading on an empty measure belongs to the next playable phrase.
+    const marker=master.slice(repeat?bar.number-1:previous,bar.number).reverse()
+      .find(b=>b.section?.text||b.section?.marker)?.section;
+    const label=marker?.text?.trim()||marker?.marker?.trim();
+    const sounds=bar.indices.map(index=>played[index].chord??played[index].notes.join('.'));
+    return {label,repeat,pattern:sounds.filter((v,j)=>v!==sounds[j-1]).join('/')};
+  });
+  const prior=session;
+  book=new SongBook({id:editor.arrangementKey||scoreId,track:trackIndex,info,bars,tempo:score.tempo,
+    duration:length,prefix:ui('Part','Teil')});
+  songBook.set(book);
+  if(prior){
+    if(prior.end<=bars.length)installLoop(prior);
+    else loopRange.set({});
+  }
+  if(pendingReview)queueMicrotask(openReview);
 }
 function updateBar(bar:Section,changes:Partial<Pick<Section,'hits'|'errors'|'best'>>){
   // Svelte compares each row by identity. Publish a new row for every new result.
@@ -176,8 +216,8 @@ function updateBar(bar:Section,changes:Partial<Pick<Section,'hits'|'errors'|'bes
   if(historyId)saveProgress(historyId,bars.map(b=>[b.number,b.hits,b.errors,b.best]));
 }
 function recordBar(index:number,success:boolean){
-  if(!listener||bus||demoRound||scalePage||measuring)return;
-  const bar=bars.find(b=>b.indices.includes(index));
+  if(!realInput())return;
+  const bar=bars[book?.position(index)??-1];
   if(!bar)return;
   if(bar===activeBar){outcomes.add(index);if(!success)dirty=true;}
   updateBar(bar,success?{hits:bar.hits+1}:{errors:bar.errors+1});
@@ -188,6 +228,7 @@ function coachRate(rate:number){
   if(activeBar)coachedBar.set({number:activeBar.number,passes,rate});
 }
 function rates(){return Array.from(speedSelect.options,o=>Number(o.value));}
+function realInput(){return !!listener&&!bus&&!demoRound&&!scalePage&&!measuring&&!inOverview;}
 function trainBar(bar:Section){
   if(!bars.includes(bar)||mode!=='tempo')return;
   const a=Math.max(0,bar.start-.18*clock.speed),b=bar.end;
@@ -210,6 +251,134 @@ function finishPass(){
   coachedBar.set({number:activeBar.number,passes,rate:speed});
   dirty=false;outcomes.clear();
 }
+function songHref(){
+  const starter=get(activeStarter);
+  if(starter)return starterLink(starter.song,starter.part);
+  if(library?.entry)return 'practice.html?song='+encodeURIComponent(library.entry.key);
+}
+
+function showOverview(){
+  pauseForMenu();
+  loopRange.set({});
+  overviewOpen.set(true);
+  playerView.set('play');
+  window.scrollTo(0,0);
+}
+
+function editParts(layout?:Boundary[]){
+  book?.edit(layout);
+  songBook.set(book);
+}
+
+function openPlayer(){
+  playerView.set('play');
+  overviewOpen.set(false);
+  loopRange.set({});
+  restart();
+  if(mode==='tempo')coachRate(1);
+  window.scrollTo(0,0);
+  if(mode==='tempo'&&!get(playDisabled)&&!get(tuningOffer))play();
+}
+
+function installLoop(value:SongLoop,seek=true){
+  const first=bars[value.start];
+  const start=value.lead?first.leadTime??first.start:first.start;
+  const a=Math.max(0,start-.04*value.rate),b=bars[value.end-1].end;
+  loopRange.set({a,b});
+  session=value;
+  songLoop.set(value);
+  renderStatus();
+  coachRate(value.rate);
+  if(seek)jumpTo(a);
+}
+
+function launch(span:Span,kind:'play'|SongLoop['kind'],lead:boolean,autoplay=true,resume?:Plan){
+  if(!book||!bars[span.start]||!bars[span.end-1])return;
+  pauseForMenu();
+  overviewOpen.set(false);
+  playerView.set(kind==='play'?'play':'practice');
+  loopRange.set({});
+  if(mode!=='tempo')setMode('tempo');
+  restart();
+  if(kind==='play'){
+    coachRate(1);
+    jumpTo(Math.max(0,bars[span.start].start-.04));
+  }else{
+    const plan=resume??begin(span,rates(),kind==='loop'?1:0);
+    if(kind==='coach'){
+      book.saved.progress={...book.saved.progress,plan,complete:false};
+      book.save();
+    }
+    installLoop({...plan,lead,kind});
+  }
+  window.scrollTo(0,0);
+  if(autoplay&&!get(playDisabled)&&!get(tuningOffer))play();
+}
+
+function startPart(span:Span,repeat:boolean,lead:boolean){
+  launch(span,repeat?'loop':'play',lead);
+}
+
+function openCoach(lead:boolean,span?:Span){
+  if(!book)return;
+  const plan=book.recommend(bars,rates(),span);
+  launch(plan,'coach',lead,true,plan);
+}
+
+function reviewPassage(span:Span,autoplay=true){
+  launch(span,'review',loadProgress('coachLead',true),autoplay);
+}
+
+function openReview(){
+  if(!pendingReview||!book||inOverview||restore||library?.entry?.backing&&!editor.map)return;
+  const span=reviewSpan(pendingReview,trackIndex,bars.map(b=>b.number));
+  pendingReview=null;
+  if(span)reviewPassage(span,false);
+  else showOverview();
+}
+
+function finishAnalysis(rate:number){
+  if(!book||!realInput())return;
+  const result=book.finish(bars,songHref(),rate,rates(),session);
+  if(result){
+    songBook.set(book);
+    songReport.set(result.report);
+  }
+  return result;
+}
+
+function wrapLoop(){
+  const running=session;
+  if(tempo&&listener&&loop.b!==undefined)
+    for(const event of tempo.end(clock.speed,loop.b))handleTempo(event);
+  const result=finishAnalysis(clock.speed);
+  finishPass();
+  if(running)setVerdict('','');
+  if(!running||!result)return true;
+  if(result.complete&&result.report.counts.onTime+result.report.counts.early+result.report.counts.late){
+    const href=songHref();
+    if(href)finishSelection(href);
+    if(running.kind==='review')finishSelection('practice.html'+location.search);
+  }
+  if(!result.plan){
+    pausePlayback();
+    loopRange.set({});
+    const title=running.kind==='coach'?ui('Song mastered','Song gemeistert'):ui('Passage mastered','Passage gemeistert');
+    performanceResult.set({title,hits:result.report.total,errors:0,detail:get(scoreName)});
+    setVerdict(title,'hit');
+    showExerciseEnd();
+    return false;
+  }
+  const next={...running,...result.plan};
+  if(next.rate!==running.rate||next.start!==running.start||next.end!==running.end){
+    installLoop(next,false);
+  }else {
+    session=next;
+    songLoop.set(next);
+  }
+  return true;
+}
+
 function recordTake(){
   if(get(takeState)==='recording'||get(takeState)==='playing'){take.stop();return;}
   if(!listener?.inputStream||bus||editor.video||!editor.map||editor.local.paused||mode!=='tempo'||!playing)
@@ -222,7 +391,12 @@ function rememberSong() {
     songDetails(fretboard.tuning,fretboard.uniformCapo??0,targets.filter(t=>t.notes.length).length,score.masterBars.length,score.tempo));
 }
 
-function clearSong() {
+function clearSong(overview=false) {
+  directPlay.set(false);
+  overviewOpen.set(overview);
+  overviewError.set('');
+  songReport.set(undefined);
+  loopRange.set({});
   if(get(activeStarter)){
     activeStarter.set(undefined);
     history.replaceState(null,'','practice.html');
@@ -232,6 +406,8 @@ function clearSong() {
   loadingScore = restore = scoreFile = backing = backingFile = undefined;
   library?.clear();
   editor.close();
+  book=undefined;
+  songBook.set(undefined);
 }
 
 async function openScore(file: File, song?: Song, audio?: File) {
@@ -251,7 +427,8 @@ async function openScore(file: File, song?: Song, audio?: File) {
   if(request!==version) return;
   if(!listTracks(parsed).some(t=>t.playable)) throw Error(tr('No playable guitar track found.'));
   setMessage('');
-  clearSong();
+  if(!song)pendingReview=null;
+  clearSong(song?route.overview:true);
   stopPlayback();
   scoreId = id;
   loadingScore = {file,song,audio};
@@ -535,16 +712,19 @@ function openVideo(id:string) {
       rememberSong();
       speedSelect.disabled=false;
       speedSelect.replaceChildren(...video.rates.map(rate=>new Option(Math.round(rate*100)+' %',String(rate))));
+      startDirectSong();
     },
     state(active,ended){
       recordingState(active);
       updateRecording();
+      if(ended&&resumeFinalLoop())return;
       if(ended) { stopAuto(); if(mode!=='wait') showExerciseEnd(); }
       if(ended && tempo && listener) for(const event of tempo.end(clock.speed)) handleTempo(event);
     },
     seek:reposition,
     rate:setVideoRate,
     error(message){
+      directPlay.set(false);
       editor.close();
       videoFormOpen.set(true);
       setMessage(message);
@@ -580,7 +760,8 @@ async function openAudio(file:File) {
     rememberSong();
     api.stop();
     if (mode === 'wait') setMode('tempo');
-  }
+    startDirectSong();
+  }else directPlay.set(false);
 }
 
 // ---------------------------------------------------------------- score
@@ -589,7 +770,13 @@ function setMessage(text: string): void {
   $('message').textContent = text;
 }
 
+function songLoadError(message:string){
+  if(inOverview&&!book)overviewError.set(message);
+  else setMessage(message);
+}
+
 function loadExample(): void {
+  pendingReview=null;
   setMessage('');
   clearSong();
   scoreId = 'example-v1';
@@ -606,17 +793,27 @@ api.scoreLoaded.on((loaded) => {
   trackChoices.set(get(activeStarter)?tracks.slice(0,1):tracks);
   const pending = loadingScore;
   loadingScore = undefined;
-  const first = tracks.find(t => t.playable && t.index === pending?.song?.track) ?? tracks.find(t => t.playable);
+  if((pending||get(activeStarter))&&!scalePage){
+    const direct=playOnOpen&&!!(pending?.song||get(activeStarter));
+    playOnOpen=false;
+    directPlay.set(direct);
+    playerView.set('play');
+    if(direct&&mode!=='tempo')setMode('tempo');
+  }
+  const reviewTrack=pendingReview?Number(pendingReview.split('-')[0]):undefined;
+  const first = tracks.find(t=>t.playable&&t.index===reviewTrack) ??
+    tracks.find(t => t.playable && t.index === pending?.song?.track) ?? tracks.find(t => t.playable);
   scoreDetails.set({title:loaded.title||(!loaded.artist?tr('Untitled'):''),artist:loaded.artist||''});
   scoreTitle=get(scoreName);
   if (pending?.song) library?.select(pending.song);
   if (!first) {
+    directPlay.set(false);
     targets = [];
     played = [];
     practice = null;
     tempo = null;
     selectRanking();
-    setMessage(tr('This file has no track with tablature.'));
+    songLoadError(tr('This file has no track with tablature.'));
     renderStatus();
     return;
   }
@@ -630,7 +827,7 @@ api.scoreLoaded.on((loaded) => {
   if (restore) queueMicrotask(restoreRecording);
 });
 
-api.error.on((error) => setMessage(`${tr("Could not read the file: ")}${error.message}`));
+api.error.on((error) => songLoadError(`${tr("Could not read the file: ")}${error.message}`));
 api.postRenderFinished.on(() => {
   scoreMarkers.refresh();
   placeCursor(false);
@@ -654,9 +851,27 @@ let demoRound=false;
 let waitSeeked=false;
 api.playerReady.on(() => {
   playDisabled.set(false);
-  playLabel.set(tr('Play'));
+  if(!playing&&!cancelCount)playLabel.set(tr('Play'));
   startSelectedExercise();
+  startDirectSong();
 });
+// MIDI may be ready well before a local recording or YouTube. Never start the
+// synth in its place or start twice when the saved practice version arrives.
+function startDirectSong(){
+  if(!get(directPlay)||get(playDisabled)||get(tuningOffer)||get(micState)==='starting')return;
+  if(library?.entry?.backing&&(!backing||!editor.map))return;
+  if(get(analyzing)||get(repeatStatus).mode==='busy')return;
+  directPlay.set(false);
+  if(!playing&&!cancelCount&&!measuring&&mode==='tempo'&&get(playerView)==='play')play();
+}
+// Let the editor finish applying markers and restoring optional repeats first.
+function checkDirectSong(){
+  if(get(directPlay))queueMicrotask(startDirectSong);
+}
+analyzing.subscribe(checkDirectSong);
+repeatStatus.subscribe(checkDirectSong);
+micState.subscribe(checkDirectSong);
+tuningOffer.subscribe(checkDirectSong);
 function startSelectedExercise(){
   if(startFromGrid && !get(tuningOffer) && !get(playDisabled)){
     startFromGrid=false;
@@ -689,6 +904,7 @@ api.beatMouseDown.on((beat) => {
 });
 
 function selectTrack(index: number, render: boolean): void {
+  songReport.set(undefined);
   take.clear();loopRange.set({});streak.set(0);performanceResult.set(null);
   exerciseDone.set(false);
   if (!score) return;
@@ -723,6 +939,7 @@ function buildTempo(): void {
   const lookup = currentTimeline();
   if (!score || !lookup) {
     played = [];barHistory.set([]);bars=[];
+    book=undefined;songBook.set(undefined);
     tempo = null;
     return;
   }
@@ -732,6 +949,9 @@ function buildTempo(): void {
     recordingPoints=cursorPoints(score.tracks[trackIndex].staves[0],lookup,map);
     for (const target of played) {
       const time = target.time!;
+      if(target.barTime!==undefined)target.barTime=map.media(target.barTime);
+      if(target.barEnd!==undefined)target.barEnd=map.media(target.barEnd);
+      if(target.leadTime!==undefined)target.leadTime=map.media(target.leadTime);
       target.time = map.media(time);
       target.duration = map.media(time + target.duration!) - target.time;
     }
@@ -739,7 +959,8 @@ function buildTempo(): void {
     $('syncWarning').textContent = outside ? outside+tr(' Switch to MIDI for the full track.') : '';
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
   }
-  setupBars();
+  const finalBar=lookup.masterBars.at(-1);
+  setupBars(finalBar?lookup.tickToTime(finalBar.end,false)/1000:0);
   tempo = new TempoModePractice<Beat>(matcher, played, {
     ...recognition,
     allowChangeNoise:!!map,onTime:scalePage||mode==='rank'?.09:prefs.window/1000,
@@ -825,8 +1046,9 @@ function resetRanking() {
 function renderStatus(): void {
   renderRanking();
   if (mode !== 'wait') {
-    const playable = played.filter((target) => target.notes.length > 0).length;
-    const stats = tempo?.stats;
+    const playable = session?bars.slice(session.start,session.end).reduce((n,b)=>n+b.indices.length,0):
+      played.filter((target) => target.notes.length > 0).length;
+    const stats = session?book?.liveStats():tempo?.stats;
     const judged = stats ? stats.onTime + stats.early + stats.late + stats.wrong + stats.missed : 0;
     const details = stats
       ? `${tr("On time ")}${stats.onTime}${tr(" · early ")}${stats.early}${tr(" · late ")}${stats.late}${tr(" · wrong ")}${stats.wrong}${tr(" · skipped ")}${stats.missed}${tr(" · extra ")}${stats.extra}` +
@@ -869,7 +1091,7 @@ function showNext(target: ScoreTarget | null | undefined, finished = false): voi
     if(loop.b!==undefined&&sequence[i].time!>=loop.b)break;
     if(sequence[i].notes.length){after=sequence[i];break;}
   }
-  if(!after&&target&&loop.b!==undefined)after=sequence[upcomingIndex(sequence,loop.b+.1,loop)];
+  if(!after&&target&&loop.b!==undefined)after=sequence[upcomingIndex(sequence,loop.b+.1,scoredRange())];
   nextName.set(after?short(after):'');
   shownName=next;
   shownTarget = target ?? undefined;
@@ -903,10 +1125,11 @@ function logPractice(kind:'hit'|'miss'|'finish'|'perfect',hits=0,errors=0,partia
   const entry=library?.entry;
   const starter=get(activeStarter);
   const key=starter?starterKey(starter.song,starter.part):entry?.key;
-  const href=starter?starterLink(starter.song,starter.part):
-    entry?'practice.html?song='+encodeURIComponent(entry.key):scalePage?scaleLink:undefined;
+  const href=scalePage?scaleLink:songHref();
   const title=starter?starter.song.title+' · '+ui(...partNames[starter.part]):get(scoreName);
   logActivity(scalePage?$('exerciseName').innerText:title,kind,href);
+  // Completing a loop is not a full-song progress or accuracy update.
+  if(key&&session){updateSong(key,{last:Date.now()});return;}
   if(key){
     const value=songStats(key);
     const status=get(progress);
@@ -918,6 +1141,18 @@ function logPractice(kind:'hit'|'miss'|'finish'|'perfect',hits=0,errors=0,partia
   }
 }
 function handleWait(event: PracticeEvent<Beat>): void {
+  if(book&&realInput()){
+    if(event.type==='finished')finishAnalysis(0);
+    else {
+      // Wait mode follows written beats once, even in a score with repeats.
+      const index=played.findIndex(t=>t.data===event.target.data);
+      if(index>=0){
+        const correct=event.type==='hit'&&event.attempts===1;
+        book.record(index,{result:correct?'onTime':'wrong',chord:played[index].chord});
+        if(event.type==='hit')recordBar(index,correct);
+      }
+    }
+  }
   if(event.type==='hit'||event.type==='miss')logPractice(event.type);
   else logPractice(event.misses?'finish':'perfect',event.hits,event.misses,waitSeeked);
   if(scalePage && event.type==='hit')recordScaleStart();
@@ -943,6 +1178,20 @@ function wrongText(target: ScoreTarget, heard: number[], missing: number[]): str
 }
 
 function handleTempo(event: TempoEvent<Beat>): void {
+  if(session){
+    if(event.type==='finished')return;
+    if('index' in event){
+      const bar=book?.position(event.index);
+      if(bar===undefined||bar<session.start||bar>=session.end)return;
+    }else if(event.time<bars[session.start].start||event.time>=bars[session.end-1].end)return;
+  }
+  if(book&&realInput()){
+    if('index' in event){
+      book.record(event.index,{result:event.type==='hit'?event.timing:event.type,
+        offset:event.type==='hit'?event.offset:undefined,chord:played[event.index].chord});
+    }else if(event.type==='extra')book.extra();
+    else if(loop.b===undefined)finishAnalysis(clock.speed);
+  }
   if('index' in event)recordBar(event.index,event.type==='hit'&&event.timing==='onTime');
   if(event.type==='extra'&&activeBar)dirty=true;
   if(event.type==='hit'||event.type==='wrong'||event.type==='extra')logPractice(event.type==='hit'?'hit':'miss');
@@ -988,7 +1237,8 @@ function renderLive(): void {
   if(playing&&!scalePage&&mode==='tempo'){
     const {a,b}=loop;
     if(a!==undefined&&b!==undefined&&playhead()>=b-.025&&performance.now()-lastLoopJump>320){
-      lastLoopJump=performance.now();finishPass();jumpTo(a);
+      lastLoopJump=performance.now();
+      if(wrapLoop())jumpTo(loop.a??a);
     }
   }
   if (flashUntil && performance.now() > flashUntil) {
@@ -1005,8 +1255,14 @@ function renderLive(): void {
   }
 }
 
+function scoredRange(){
+  return session?{a:bars[session.start].start,b:loop.b}:loop;
+}
+
 function showUpcoming(song:number){
-  const upcoming = played[upcomingIndex(played,song,loop)];
+  const range=scoredRange();
+  inLead.set(!!session?.lead&&song<(range.a??0)-.05);
+  const upcoming = played[upcomingIndex(played,song,range)];
   showNext(upcoming, played.length > 0 && !upcoming);
 }
 
@@ -1099,6 +1355,7 @@ function finishRound() {
 function showExerciseEnd(){
   if(measuring || !score || !targets.length) return;
   exerciseDone.set(true);
+  if(!scalePage&&get(songReport))requestAnimationFrame(()=>window.scrollTo(0,0));
 }
 
 function repeatExercise(){
@@ -1159,6 +1416,7 @@ function applyMute(): void {
 }
 
 function setMode(next: Mode): void {
+  if(next!==mode){book?.clear();songReport.set(undefined);}
   exerciseDone.set(false);
   cancelCount?.();
   if (mode === 'rank' || next === 'rank') {
@@ -1227,6 +1485,7 @@ async function start(useSynth: boolean): Promise<void> {
 
 function onFrame(frame: Frame): void {
   if(tuningFrame(frame,listener)){resetStrum();return;}
+  if(inOverview)return;
   if(strumNext(frame,$('advance'),finishedExercise && !bus && !playing && !measuring))return;
   latest = frame;
   if (measuring) {
@@ -1496,12 +1755,15 @@ async function loadFile(file:File){
 }
 
 function changeTrack(index:number){
+  directPlay.set(false);
   selectedTrack.set(index);
   selectTrack(index,true);
   if(library?.active && !restore && (!backing || editor.map))rememberSong();
 }
 
 function restart(){
+  directPlay.set(false);
+  book?.clear();songReport.set(undefined);
   streak.set(0);performanceResult.set(null);stopTracking();
   exerciseDone.set(false);
   cancelRound();
@@ -1512,6 +1774,7 @@ function restart(){
     tempo?.reset();
     marks.clear();
     drawMarks();
+    if(session&&loop.a!==undefined)jumpTo(loop.a);
   } else {
     waitSeeked=false;
     practice?.reset();
@@ -1522,6 +1785,7 @@ function restart(){
 }
 
 function play(){
+  directPlay.set(false);
   if(cancelCount) return cancelCount();
   cancelRound();
   if (training() && !playing && atStart()) {
@@ -1547,6 +1811,7 @@ function play(){
     }
   }
   if (!playing && atStart()) {
+    book?.clear();songReport.set(undefined);
     streak.set(0);performanceResult.set(null);
     demoRound = false;
     attemptBpm = scalePage && listener && !bus && !measuring
@@ -1559,6 +1824,7 @@ function play(){
 }
 
 function changeSpeed(speed:number){
+  if(speed!==clock.speed)book?.clear();
   take.stop();
   cancelCount?.();
   attemptBpm = 0;
@@ -1574,6 +1840,17 @@ function changeSpeed(speed:number){
   clock.reset();
 }
 
+function chooseSpeed(speed:number){
+  if(session){
+    const next={...session,rate:speed,clean:0,errors:0};
+    if(book&&session.kind==='coach'){
+      book.saved.progress.plan=begin(next,rates(),speed);
+      book.save();
+    }
+    installLoop(next);
+  }else changeSpeed(speed);
+}
+
 let lastLoopJump=0;
 function playhead(){return editor.map?editor.audio.currentTime:clock.fromMidi(api.timePosition);}
 function jumpTo(time:number){
@@ -1584,10 +1861,9 @@ function jumpTo(time:number){
 function resumeFinalLoop(){
   const {a,b}=get(loopRange);
   if(mode!=='tempo'||scalePage||a===undefined||b===undefined||b<=a)return false;
-  if(tempo&&listener)for(const e of tempo.end(clock.speed))handleTempo(e);
-  finishPass();
+  if(!wrapLoop())return true;
   lastLoopJump=performance.now();
-  jumpTo(a);
+  jumpTo(loop.a??a);
   if(editor.map)playRecording();
   else api.play();
   return true;
@@ -1610,14 +1886,15 @@ function reviewMistake(){
   jumpTo(a);setMessage('');
 }
 export const controls={
+  showOverview,openPlayer,startPart,editParts,openCoach,reviewPassage,
   markLoop,reviewMistake,trainBar,recordTake,clearTake:()=>take.clear(),
   hearTake:()=>{pausePlayback();void take.replay();},
   markers:editor.markers,
   loadFile,selectAudio,loadExample,changeTrack,loadVideo,showDiagram,play,restart,
-  repeatExercise,advance,changeSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
+  repeatExercise,advance,changeSpeed:chooseSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
   saveLead:(value:number)=>editor.saveLead(value),
   detach:()=>editor.close(),
-  changeMode:(value:string)=>setMode(value as Mode),
+  changeMode:(value:string)=>{directPlay.set(false);setMode(value as Mode);},
   microphone:()=>listener && !bus?stop():void start(false),
   synth:()=>bus?stop():void start(true),
   stopRound(){cancelRound();showExerciseEnd();},
@@ -1634,6 +1911,7 @@ catch { $<HTMLInputElement>('latency').value='0'; }
 api.countInVolume = 1;
 setMode(scalePage ? 'tempo' : 'wait');
 function pauseForMenu() {
+  directPlay.set(false);
   cancelCount?.();
   cancelRound();
   stopAuto();
@@ -1667,15 +1945,12 @@ if (scalePage) {
       await selectAudio(audio);
     }
   });
-  const params=new URLSearchParams(location.search);
-  const key=params.get('song');
-  const starter=starterFromQuery(params);
+  const {key,starter}=route;
   if(starter&&!key){
     const arrangement=starterScore(starter,api.settings);
     arrangement.tracks[0].name=arrangement.subTitle=ui(...partNames[starter.part]);
     if(arrangement.artist==='Traditional')arrangement.artist=ui('Traditional','Traditionell');
     scoreId=starterKey(starter.song,starter.part);
-    activeStarter.set(starter);
     setMode('tempo');
     api.renderScore(arrangement);
   } else if(!key)loadExample();
@@ -1686,7 +1961,7 @@ if (scalePage) {
       const [file,audio]=await readSong(song);
       await openScore(file,song,audio);
     }catch{
-      setMessage(tr('Could not open song. Select the original files again.'));
+      songLoadError(tr('Could not open song. Select the original files again.'));
     }
   }
 }
