@@ -1,4 +1,7 @@
 <script lang="ts">
+  import StrumHint from '../shared/StrumHint.svelte';
+  import {setlistAction} from '../shell/setlist-action.ts';
+  import {advanceSetlist,setlistHome} from '../progress/setlist.ts';
   import Encore from './Encore.svelte';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
@@ -20,6 +23,7 @@
     start(examItems[0]);
   }
   function advance(){
+    if($setlistAction)return advanceSetlist();
     if(examLevel){
       if(examLevel<0&&(!examClean||examStep===examItems.length-1)){
         const level=examStep;examLevel=0;
@@ -460,7 +464,7 @@
     const cleanRun=errors===0&&hints===0;
     log(cleanRun?'perfect':'finish');
     if(hub)save('earLevel.'+lesson.id,Math.max(0,Math.min(2,saved('earLevel.'+lesson.id,0)+(cleanRun?1:-1))));
-    following=examLevel?examItems[examStep+1]:hub?undefined:courseMap.following(lesson,progress);
+    following=examLevel?examItems[examStep+1]:hub||$setlistAction?undefined:courseMap.following(lesson,progress);
     if(examLevel){
       examClean=examClean&&cleanRun;
       if(examStep===examItems.length-1&&examClean)save('badge.'+examLevel,true);
@@ -530,7 +534,7 @@
   {#if hub&&phase==='map'}<EarHub {start} progress={earProgress}/>{/if}
   <section id="game" hidden={phase==='map'}>
     <div class="lessonLinks">
-      <button id="back" onclick={map}>{hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
+      <button id="back" onclick={()=> $setlistAction?location.assign(setlistHome):map()}>{$setlistAction?'← '+ui('Today’s setlist','Heutige Setlist'):hub?'← '+tr('Ear training'):tr('← Learning path')}</button>
       {#if active&&!touch&&!waitingForPitch&&!playingPitch}<MicPrompt compact/>{/if}
     </div>
     <article>
@@ -720,10 +724,11 @@
             <Encore level={examLevel}/>
           {/if}
         {/if}<p id="summary">{summary}</p>
-        <p id="destination">{following?tr('Up next · ')+following.title:examLevel<0?grades[examStep].lessons[0].title:hub?tr('Ear training'):tr('Back to practice plan')}</p>
+        <p id="destination">{$setlistAction?.detail??(following?tr('Up next · ')+following.title:examLevel<0?grades[examStep].lessons[0].title:hub?tr('Ear training'):tr('Back to practice plan'))}</p>
         <div class="finishButtons">
           <button id="again" onclick={()=>start(lesson,'repeat')}>{tr('Repeat')}</button>
-          <button id="continueLesson" bind:this={continueButton} class="primary" onclick={advance}>{tr('Next')}</button>
+          <button id="continueLesson" bind:this={continueButton} class="primary" onclick={advance}>{$setlistAction?.label??tr('Next')}</button>
+          <StrumHint/>
         </div>
       </div>
     </article>

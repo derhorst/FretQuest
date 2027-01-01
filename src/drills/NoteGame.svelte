@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StrumHint from '../shared/StrumHint.svelte';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
@@ -281,6 +282,7 @@
        {#if missed.length}<button onclick={review}>{ui('Review mistakes','Fehler üben')}</button>{/if}
       <button id="again"  onclick={reset}>{tr('Repeat')}</button>
       <button id="advance" bind:this={advance} onclick={nextRound}>{tr('Next')}</button>
+      <StrumHint/>
     </div>
   </div>
   {#if audio}<p id="audio" role="status">{audio}</p>{/if}

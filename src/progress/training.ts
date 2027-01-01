@@ -54,14 +54,14 @@ export function validBlock(block:Block){
     typeof block.href==='string' && /^(learn|ear|practice|chords)\.html\?/.test(block.href) &&
     Number.isFinite(block.seconds) && block.seconds>0;
 }
-export type Session={blocks:Block[];pos:number;left:number;paused:boolean;finished:number};
+export type Session={blocks:Block[];pos:number;left:number;paused:boolean;finished:number;completed?:boolean};
 // Keep existing timers resumable when the app updates in an open tab.
 export const sessionKey='FretQuest.training';
 export function readSession():Session|undefined{
   try {
     const s:Session=JSON.parse(sessionStorage.getItem(sessionKey)??'null');
     if(!Array.isArray(s?.blocks)||!Number.isInteger(s.pos)||s.pos<0||s.pos>=s.blocks.length||
-      !Number.isFinite(s.left)||s.left<=0||!s.blocks.every(validBlock))return;
+      !Number.isFinite(s.left)||s.left<0||(s.left===0&&s.completed!==true)||!s.blocks.every(validBlock))return;
     if(planLengths.some(n=>{
       const steps=planSteps(n);
       return steps.length===s.blocks.length && steps.every(({slot},i)=>s.blocks[i].slot===slot ||
@@ -69,13 +69,13 @@ export function readSession():Session|undefined{
     }))return s;
   }catch{}
 }
-export function currentSession(){
+export function currentSession(href:string){
   const s=readSession();
-  if(s&&location.href===new URL(s.blocks[s.pos].href,location.href).href)return s;
+  if(s&&s.blocks[s.pos].href===href)return s;
 }
 export function nextBlock(s:Session,completed:boolean):Session|undefined{
   const next=s.blocks[s.pos+1];
-  if(next)return {...s,pos:s.pos+1,left:next.seconds,paused:false,finished:s.finished+Number(completed)};
+  if(next)return {blocks:s.blocks,pos:s.pos+1,left:next.seconds,paused:false,finished:s.finished+Number(completed)};
 }
 export function saveSession(s:Session){
   sessionStorage.setItem(sessionKey,JSON.stringify(s));

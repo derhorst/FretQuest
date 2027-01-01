@@ -22,7 +22,8 @@ under **Settings → Profile & language**. Changing the language reloads the pag
    playing without mistakes or hints, and a third for playing the entire exercise with
    the microphone. Each new star adds 50 XP.
 4. Repeat the lesson or advance to the next one. Where the strum shortcut is available,
-   mute the strings until the prompt appears, then strum firmly to continue.
+   mute the strings until the meter fills. When the arrow moves across the strings,
+   strum several strings once to activate the displayed action.
 
 **Short** plays one full pass. **Standard** gives you at least two passes and
 36 playing steps, or three recall rounds or twelve questions in ear training.
@@ -98,13 +99,17 @@ Choose a duration on **Home → Today’s setlist**. Longer plans add activities
 
 The play-along uses a favorite or recently played song. If you have no saved
 songs or practice history, the plan suggests a starter song for your level.
-The timer pauses in hidden tabs and while dialogs are open. Pause it manually
-to stay on a step. You can skip a block or resume from Home in the same tab.
+Open an individual item to practice it and return to the setlist from its result
+screen. **Start setlist** runs the timed plan. Finishing an exercise or reaching
+the time limit checks off the item. The next activity is shown before you move
+on. Use the button or the strum shortcut on the result screen to continue.
+The timer pauses in hidden tabs and while dialogs are open. You can pause it
+manually, skip a block or resume from Home in the same tab.
 The chord block uses separate one-minute rounds. The 15-minute plan includes
 three different chord pairs. Past mistakes take priority, with open chords
 filling the remaining slots. The first correct chord starts each minute. Each
-pair gets its own score and fresh metronome. Completing the last round advances
-to the course. Resuming a session restarts the current minute.
+pair gets its own score and fresh metronome. The last round shows your result
+and offers the course lesson next. Resuming a session restarts the current minute.
 
 Tick an item to mark it done or use **Check all** for the visible setlist.
 Switching durations keeps the checks on the corresponding activities. Hidden

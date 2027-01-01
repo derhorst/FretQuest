@@ -1,5 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {get} from 'svelte/store';
+import {activeSetlist,enterSetlist,advanceSetlist,endSetlist,tickSession} from '../src/progress/setlist.ts';
 import {checkedBlock,checklistKey,completeBlock,finishSelection,readChecklist,selectBlock,updateChecklist} from '../src/progress/setlist.ts';
 import {dayKey} from '../src/progress/daily-goals.ts';
 import {nextBlock,planSeconds,planSteps,readSession,saveSession} from '../src/progress/training.ts';
@@ -112,4 +114,86 @@ test('setlist checks persist independently of measured time, XP and the next day
     Reflect.deleteProperty(globalThis,'localStorage');
     Reflect.deleteProperty(globalThis,'sessionStorage');
   }
+});
+
+function withSetlist(run:(navigation:{href:string})=>void){
+  const navigation={href:'',assign(url:string){this.href=url;}};
+  for(const [key,value] of Object.entries({localStorage:fakeStorage(),sessionStorage:fakeStorage(),location:navigation})){
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+  }
+  try{run(navigation);}
+  finally{
+    endSetlist();
+    for(const key of ['localStorage','sessionStorage','location'])Reflect.deleteProperty(globalThis,key);
+  }
+}
+
+test('a single ear test keeps its return destination after scoring and does not take over a saved timer',()=>{
+  withSetlist(nav=>{
+    const blocks=plan(15);
+    const ear=blocks[3];
+    ear.href='ear.html?lesson=ear1';
+    const session={blocks,pos:3,finished:2,left:50,paused:true};
+    saveSession(session);
+    selectBlock(ear,3);
+    enterSetlist(ear.href);
+    finishSelection(ear.href);
+    assert.deepEqual(get(activeSetlist),{block:ear});
+    assert.deepEqual(readChecklist()[3],ear);
+    assert.equal(nav.href,'');
+    advanceSetlist();
+    assert.equal(nav.href,'./#setlist');
+    assert.deepEqual(readSession(),session);
+    enterSetlist('ear.html?lesson=ear2');
+    assert.equal(get(activeSetlist),undefined);
+  });
+});
+
+test('timer expiry and early finishes wait for confirmation and only count once',()=>{
+  withSetlist(nav=>{
+    const blocks=plan(15);
+    const ear=blocks[3],song=blocks[4];
+    ear.href='ear.html?lesson=ear1';
+    song.href='practice.html?starter=grace&part=melody';
+    saveSession({blocks,pos:3,finished:3,left:1,paused:false});
+    enterSetlist(ear.href);
+    tickSession();
+    assert.deepEqual(readChecklist()[3],ear);
+    assert.equal(readSession()?.left,0);
+    // Restoring an expired timer must not skip the next exercise.
+    enterSetlist(ear.href);
+    finishSelection(ear.href);
+    tickSession();
+    assert.equal(nav.href,'');
+    assert.equal(readSession()?.pos,3);
+    advanceSetlist();
+    assert.equal(nav.href,song.href);
+    tickSession();
+    assert.deepEqual(readSession(),{blocks,pos:4,finished:4,left:song.seconds,paused:false});
+    enterSetlist(song.href);
+    finishSelection(ear.href);
+    assert.equal(readChecklist()[4],null);
+    finishSelection(song.href);
+    finishSelection(song.href);
+    for(let i=0;i<song.seconds;i++)tickSession();
+    assert.equal(localStorage.getItem('fq.sessions'),'1');
+    assert.equal(nav.href,song.href);
+    advanceSetlist();
+    assert.equal(nav.href,'./#setlist');
+    assert.equal(readSession(),undefined);
+  });
+});
+
+test('skipping a paused setlist item leaves its check empty',()=>{
+  withSetlist(nav=>{
+    const blocks=plan(5);
+    saveSession({blocks,pos:0,finished:0,left:1,paused:true});
+    enterSetlist(blocks[0].href);
+    tickSession();
+    assert.equal(readSession()?.left,1);
+    advanceSetlist();
+    assert.equal(nav.href,blocks[1].href);
+    assert.equal(readSession()?.finished,0);
+    assert.equal(readChecklist()[0],null);
+  });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StrumHint from '../shared/StrumHint.svelte';
   import {scheduleClick} from '../audio/count-in.ts';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
@@ -15,8 +16,8 @@
   import { clearVoices, spoiled, strumSignal } from '../audio/test-signal.ts';
 
   import {Round,hardest,historyKey,readChanges,parsePairs,type Change} from './chord-round.ts';
-  import {completeBlock,finishSelection} from '../progress/setlist.ts';
-  import {currentSession,saveSession,sessionKey,nextBlock,runSession} from '../progress/training.ts';
+  import {activeSetlist,advanceSetlist,endSetlist,finishSelection,updateSession} from '../progress/setlist.ts';
+  import {setlistAction} from '../shell/setlist-action.ts';
 
 
   import {onMount} from 'svelte';
@@ -34,7 +35,7 @@
   const query=new URLSearchParams(location.search);
   const series=parsePairs(query.get('rounds'));
   let inSeries=$state(series.length>0);
-  let plan=$state(series.length?currentSession():undefined);
+  const plan=$derived($activeSetlist?.session);
   let minute=$state(0);
   let previousResult=$state('');
   const pair=query.get('pair')?.split(',');
@@ -139,19 +140,8 @@
     }else if(mode!=='single' && previous===a) name=b;
     return chordTarget(name,board,anchor);
   }
-  function leaveBlock(completed:boolean){
-    if(!plan)return;
-    if(completed&&!bus)completeBlock(plan.blocks[plan.pos],plan.pos);
-    const next=nextBlock(plan,completed);
-    if(next){
-      silence();
-      judge=undefined;
-      runSession(next);
-    }
-  }
   function exitSeries(){
-    if(plan)sessionStorage.removeItem(sessionKey);
-    plan=undefined;
+    endSetlist();
     inSeries=false;
     window.history.replaceState(null,'','chords.html?pair='+first+','+second);
     reset();
@@ -210,19 +200,12 @@
       previousResult=a+' ↔ '+b+' · '+result;
       if(minute+1<series.length){
         minute++;
-        if(plan){
-          plan.left=(series.length-minute)*60;
-          saveSession(plan);
-        }
+        if(plan)updateSession({...plan,left:(series.length-minute)*60});
         reset();
         return;
       }
-      if(plan){
-        leaveBlock(true);
-        return;
-      }
       if(!bus&&round.hits)finishSelection('chords.html'+location.search);
-      inSeries=false;
+      if(!$setlistAction)inSeries=false;
     }
     feedback(result,'hit');
     publish();
@@ -317,6 +300,7 @@
   }
 
   function advanceRound(){
+    if($setlistAction)return advanceSetlist();
     const choices=mode==='review'?changes.map(c=>c.from+'/'+c.to):
       mode==='pair'?names.filter(n=>n!==first):names;
     const current=mode==='review'?review:mode==='pair'?second:first;
@@ -339,7 +323,7 @@
   let configuring=$state(false);
 </script>
 
-<svelte:window onpageshow={e=>{if(e.persisted){if(inSeries)plan=currentSession();reset();}}}/>
+<svelte:window onpageshow={e=>{if(e.persisted)reset();}}/>
 <svelte:document onvisibilitychange={()=>{if(inSeries&&document.hidden)pause()}}/>
 <ExerciseNav title={tr('Practice chords')} microphone={()=>start(false)}
   restart={!ended&&queue.length?reset:undefined}
@@ -352,7 +336,7 @@
         <div class="seriesTop">
           <strong>{plan?(plan.pos+1)+'/'+plan.blocks.length+' · ':''}{tr('Chord changes')} · {tr('Round')} {minute+1}/{series.length}</strong>
           <div>
-            {#if plan}<button onclick={()=>leaveBlock(false)}>{ui('Skip block','Block überspringen')} ›</button>{/if}
+            {#if plan&&!ended}<button onclick={advanceSetlist}>{plan.completed?$setlistAction?.label:ui('Skip block','Block überspringen')+' ›'}</button>{/if}
             <button onclick={exitSeries}>{plan?ui('End plan','Plan beenden'):ui('End series','Serie beenden')}</button>
           </div>
         </div>
@@ -361,7 +345,7 @@
             <li aria-current={i===minute?'step':undefined}><i class="stepCheck">{i<minute?'✓':''}</i>{change.join(' ↔ ')}</li>
           {/each}
         </ol>
-        {#if previousResult&&!stats.hits}<small>{previousResult}</small>{/if}
+        {#if previousResult&&!stats.hits&&!ended}<small>{previousResult}</small>{/if}
       </section>
     {:else}
     <button class="roundSetup" aria-expanded={configuring} onclick={()=>configuring=!configuring}>
@@ -410,10 +394,12 @@
     </section>
     <div id="feedback" role="status" class={kind}>{message}</div>
     {#if ended}<Result hits={stats.hits} errors={stats.errors} detail={stats.score+tr(' Points')+' · '+stats.bpm+' BPM'}/>{/if}
+    {#if ended&&$setlistAction}<p>{$setlistAction.detail}</p>{/if}
     <div class="finishButtons"  id="roundActions" hidden={!ended}>
-      {#if changes.some(c=>c.errors)}<button onclick={()=>{mode='review';updateHistory(true);reset()}}>{ui('Review mistakes','Fehler üben')}</button>{/if}
+      {#if !inSeries&&changes.some(c=>c.errors)}<button onclick={()=>{mode='review';updateHistory(true);reset()}}>{ui('Review mistakes','Fehler üben')}</button>{/if}
       <button id="again"  onclick={reset}>{tr('Repeat')}</button>
-      <button id="advance" bind:this={advance} onclick={advanceRound}>{tr('Next')}</button>
+      <button id="advance" bind:this={advance} onclick={advanceRound}>{$setlistAction?.label??tr('Next')}</button>
+      <StrumHint/>
     </div>
     <p class="key"><FingerKey/><br>{tr('○ open · × mute · The same number on several strings indicates a barre.')}</p>
     <details><summary>{tr("Rules and fingering")}</summary>

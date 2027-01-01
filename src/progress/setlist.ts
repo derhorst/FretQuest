@@ -1,6 +1,7 @@
 import {read,save} from './storage.ts';
 import {dayKey} from './daily-goals.ts';
-import {planSteps,validBlock,type Block,type Slot} from './training.ts';
+import {get,writable} from 'svelte/store';
+import {currentSession,nextBlock,runSession,saveSession,sessionKey,planSteps,validBlock,type Session,type Block,type Slot} from './training.ts';
 
 const storageId='setlist';
 export const checklistKey='fq.'+storageId;
@@ -61,12 +62,74 @@ export function selectBlock(block?:Block,pos?:number){
   } catch {}
 }
 
-export function finishSelection(href:string){
+function selectionFor(href:string){
   try {
     const selected:Selection=JSON.parse(sessionStorage.getItem(selectionKey)??'null');
-    if(selected?.day===dayKey() && selected.block.href===href){
-      completeBlock(selected.block,selected.pos);
-      selectBlock();
-    }
+    if(selected?.day===dayKey() && selected.block.href===href && validBlock(selected.block))return selected;
   } catch {}
+}
+
+// Keep the destination available on the result screen after consuming a single
+// selection. A tapped row takes priority over a resumable timer for the same URL.
+type Item={block:Block;session?:Session};
+export const activeSetlist=writable<Item|undefined>();
+export const setlistHome='./#setlist';
+export function enterSetlist(href:string){
+  const selection=selectionFor(href);
+  const session=selection?undefined:currentSession(href);
+  activeSetlist.set(selection?{block:selection.block}:session?{block:session.blocks[session.pos],session}:undefined);
+}
+
+export function updateSession(session:Session){
+  saveSession(session);
+  activeSetlist.set({block:session.blocks[session.pos],session});
+}
+
+function completeTimedBlock(session:Session){
+  completeBlock(session.blocks[session.pos],session.pos);
+  updateSession({...session,completed:true});
+  if(session.finished+1===session.blocks.length)save('sessions',read('sessions',0)+1);
+}
+
+export function finishSelection(href:string){
+  const session=get(activeSetlist)?.session;
+  if(session){
+    if(session.blocks[session.pos].href===href&&!session.completed)completeTimedBlock(session);
+    return;
+  }
+  const selected=selectionFor(href);
+  if(selected){
+    completeBlock(selected.block,selected.pos);
+    selectBlock();
+  }
+}
+
+export function tickSession(){
+  const session=get(activeSetlist)?.session;
+  if(!session||session.paused||!session.left)return;
+  const next={...session,left:Math.max(0,session.left-1)};
+  if(!next.left&&!next.completed)completeTimedBlock(next);
+  else updateSession(next);
+}
+
+export function endSetlist(){
+  if(get(activeSetlist)?.session)sessionStorage.removeItem(sessionKey);
+  selectBlock();
+  activeSetlist.set(undefined);
+}
+
+// Only a deliberate action (button or strum) changes the page.
+export function advanceSetlist(){
+  const item=get(activeSetlist);
+  if(!item)return;
+  const session=item.session;
+  const next=session&&nextBlock(session,!!session.completed);
+  if(next){
+    // Stop the old clock before a slow page load can overwrite the next block.
+    activeSetlist.set(undefined);
+    runSession(next);
+  }else {
+    endSetlist();
+    location.assign(setlistHome);
+  }
 }

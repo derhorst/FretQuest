@@ -1,4 +1,7 @@
 <script lang="ts">
+  import StrumHint from '../shared/StrumHint.svelte';
+  import {setlistAction} from '../shell/setlist-action.ts';
+  import {advanceSetlist} from '../progress/setlist.ts';
   import Sections from './Sections.svelte';
   import MicButton from '../shared/MicButton.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
@@ -46,7 +49,10 @@
  {/if}
  {#if $exerciseDone&&$performanceResult}<Result {...$performanceResult}/>{/if}
 <div class="finishButtons"  hidden={!$exerciseDone} id="exerciseEnd">
-  <button id="repeatExercise" onclick={()=> $actions.repeatExercise()}>Repeat</button><button id="advance" title={scales?tr("Next root note"):tr("My songs")} onclick={()=> $actions.advance()}>Next</button>
+  <button id="repeatExercise" onclick={()=> $actions.repeatExercise()}>Repeat</button>
+  <button id="advance" title={$setlistAction?.detail??(scales?tr("Next root note"):tr("My songs"))}
+    onclick={()=> $setlistAction?advanceSetlist():$actions.advance()}>{$setlistAction?.label??tr('Next')}</button>
+  <StrumHint/>
 </div>
 <details class="scalesOnly" id="patternPanel" open><summary>Show or hide scale pattern</summary><div id="scalePattern"></div></details>
 <style>

@@ -55,6 +55,7 @@
  }
  onMount(()=>{
    void reload();
+   if(location.hash==='#setlist')document.getElementById('setlist')?.scrollIntoView();
    const timer=setInterval(()=>{if(today!==dayKey())refresh();},15000);
    return ()=>clearInterval(timer);
  });
@@ -98,7 +99,7 @@
 </script>
 <svelte:window onstorage={e=>{if(!e.key||e.key===checklistKey)refreshChecklist()}} onpageshow={e=>{if(e.persisted)void reload()}}/>
 <div class="desk">
- <section class="plan">
+ <section class="plan" id="setlist">
    <div class="row"><h2>{ui('Today’s setlist','Heutige Setlist')}</h2>
    <div class="times" role="group" aria-label={ui('Duration in minutes','Dauer in Minuten')}>{#each planLengths as m}<button aria-pressed={minutes===m} onclick={()=>{minutes=m;save('minutes',m)}}>{m}</button>{/each} min</div></div>
    <ol>{#each blocks as entry,i (entry.slot)}
@@ -143,6 +144,7 @@
  </aside>
 </div>
 <style>
+ .plan{scroll-margin-top:18px}
  .desk{display:grid;grid-template-columns:59% 34%;justify-content:space-between;padding:clamp(25px,4vw,47px) 0}
  .row,.label,.recent,.week{display:flex;align-items:center;justify-content:space-between;gap:8px}
  .row{flex-wrap:wrap}
