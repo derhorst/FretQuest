@@ -118,32 +118,66 @@ test('a video the user had muted stays muted after the count-in',async t=>{
   assert.ok(muted());
 });
 
-test('YouTube retries a lost start after count-in once and waits for playback',async t=>{
-  const {video,emit,advance,commands,active}=await waitingPlayer(t);
+test('a paused seek restores sound before the first resume and tolerates a delayed acknowledgement',async t=>{
+  const {video,emit,advance,commands,active,muted}=await waitingPlayer(t);
   const started=video.play();
   emit(2);
-  advance(200);
+  assert.equal(muted(),false);
   assert.equal(commands(),1);
+  advance(120);
+  assert.equal(commands(),2);
   assert.equal(video.starting,true);
   assert.equal(active(),false);
   advance(500);
-  advance(1000);
   assert.equal(commands(),2);
+  advance(1000);
+  advance(1000);
+  assert.equal(commands(),3);
+  assert.equal(video.starting,true);
+  assert.equal(video.needsGesture,false);
   emit(1);
   await started;
   assert.equal(video.starting,false);
   assert.ok(active());
 });
 
+test('a user pause during a paused seek cancels the pending resume',async t=>{
+  const {video,emit,commands,advance,active}=await waitingPlayer(t);
+  const pending=video.play();
+  emit(2);
+  advance(150);
+  video.pause();
+  await assert.rejects(pending,{name:'AbortError'});
+  advance(4000);
+  assert.equal(commands(),2);
+  assert.equal(active(),false);
+  assert.equal(video.starting,false);
+});
+
 test('YouTube does not reissue Play while buffering and accepts a missed playing event',async t=>{
   const {video,emit,advance,commands,silentPlay,active}=await waitingPlayer(t);
   const started=video.play();
   emit(3);
-  advance(3000);
+  advance(16000);
   assert.equal(commands(),1);
   assert.equal(active(),false);
   silentPlay();
   advance(40);
+  await started;
+  assert.ok(active());
+});
+
+test('a seek that finishes paused after a long buffer can still resume',async t=>{
+  const {video,emit,advance,commands,active}=await waitingPlayer(t);
+  const started=video.play();
+  emit(3);
+  advance(16000);
+  emit(2);
+  advance(40);
+  assert.equal(commands(),2);
+  assert.equal(video.starting,true);
+  assert.equal(active(),false);
+  emit(1);
   await started;
   assert.ok(active());
 });
@@ -154,8 +188,9 @@ test('a persistently paused iframe releases Play after one retry',async t=>{
   emit(2);
   advance(650);
   advance(1400);
+  advance(10000);
   await assert.rejects(pending);
-  assert.equal(commands(),2);
+  assert.equal(commands(),3);
   assert.equal(video.starting,false);
   assert.equal(video.needsGesture,true);
   video.currentTime=10;
@@ -172,7 +207,7 @@ test('a blocked or stalled YouTube start allows a direct click without a second 
   assert.equal(video.needsGesture,true);
   const stalled=video.play();
   emit(3);
-  advance(13000);
+  advance(61000);
   await assert.rejects(stalled,/did not start in time/);
   assert.equal(video.buffering,false);
   assert.equal(video.starting,false);
@@ -224,6 +259,7 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   let time=0, rate=1, duration=0, active=false, ended=false, destroyed=false;
   let now=0;
   t.mock.method(performance,'now',()=>now);
+  t.mock.timers.enable({apis:['setTimeout']});
   let handlers!:{onReady(e:{target:Player}):void;onStateChange(e:{data:number}):void;onPlaybackRateChange(e:{data:number}):void;onAutoplayBlocked():void};
   const seeks:number[]=[],pendingRates:number[]=[];
   let delayed=false;
@@ -235,6 +271,7 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
     unMute(){muted=false;}
     isMuted(){return muted;}
     getDuration(){return 188;}
+    getPlayerState(){return loading?3:1;}
     getCurrentTime(){return time;}
     getPlaybackRate(){return rate;}
     getAvailablePlaybackRates(){return [.5,1];}
@@ -272,7 +309,9 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   assert.equal(time,0);
   let ready=false;
   const prepared=video.prepare(new AbortController().signal,3).then(()=>ready=true);
-  now+=2000;
+  // The target may be preceded by a full 15-second pre-roll.
+  now+=16500;
+  t.mock.timers.tick(16500);
   tick();
   await Promise.resolve();
   assert.equal(ready,false);

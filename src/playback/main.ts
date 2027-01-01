@@ -756,7 +756,7 @@ function openVideo(id:string) {
     state(active,ended){
       videoLoading.set(video.starting?'starting':video.buffering);
       recordingState(active);
-      if(video.starting)listenLabel.set(tr('Starting…'));
+      if(video.starting)listenLabel.set('■ '+tr('Starting…'));
       updateRecording();
       if(ended&&resumeFinalLoop())return;
       if(ended) { stopAuto(); if(mode!=='wait') showExerciseEnd(); }
@@ -1840,6 +1840,12 @@ function restart(){
 }
 
 function play(){
+  if(editor.video?.starting){
+    pausePlayback();
+    stopAuto();
+    if(mode==='rank' && atStart()){ranking.abort();renderRanking();}
+    return;
+  }
   if(get(videoLoading))return;
   directPlay.set(false);
   if(cancelCount) return cancelCount();

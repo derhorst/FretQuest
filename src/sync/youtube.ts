@@ -64,6 +64,21 @@ interface CountIn {
   detach:()=>void;
 }
 
+// A pre-roll or slow network can keep a cued video waiting well past 15 s.
+// Both waits are cancellable. A reported autoplay block ends them immediately.
+const videoWaitMs=60000;
+const startWaitMs=12000;
+
+interface StartRequest {
+  at:number;
+  idleSince:number;
+  plays:number;
+  lastPlay:number;
+  roll?:CountIn;
+  resolve:()=>void;
+  reject:(error:Error)=>void;
+}
+
 /** The iframe owns both audio and video. Poll only its public playback clock. */
 export class Youtube {
   private player?:Player;
@@ -75,7 +90,7 @@ export class Youtube {
   private cued=false;
   private warmed=false;
   private preparing?:CountIn;
-  private startRequest?:{at:number;retried:boolean;roll?:CountIn;resolve:()=>void;reject:(error:Error)=>void};
+  private startRequest?:StartRequest;
   private retry=false;
   get starting(){return !!this.startRequest;}
   get needsGesture(){return this.retry;}
@@ -158,10 +173,10 @@ export class Youtube {
     if(this.preparing)return this.preparing.step(data);
     if(this.startRequest){
       const {roll}=this.startRequest;
-      if(roll && (data===3 || data===1)){
+      if(roll && (data===3 || data===2 || data===1)){
         if(!this.atTarget(roll))return;
-        // The iframe can report the new position while buffering, hundreds
-        // of milliseconds before PLAYING. Restore sound for the first attack.
+        // A seek can land in PAUSED as well as BUFFERING. Restore the user's
+        // sound setting before requesting a resume at that position.
         if(roll.restoreSound){
           roll.restoreSound=false;
           this.player!.unMute();
@@ -219,7 +234,7 @@ export class Youtube {
       };
       const step=(state?:number)=>{
         if(state===0 || (roll.running && state===2))return abort();
-        if(!roll.running && state===1){
+        if(!roll.running && (state===1 || (state===undefined && player.getPlayerState()===1))){
           clearTimeout(timeout);
           roll.running=true;
           this.cued=false;
@@ -232,7 +247,7 @@ export class Youtube {
           player.seekTo(0,true);
         }
       };
-      const timeout=setTimeout(abort,15000);
+      const timeout=setTimeout(abort,videoWaitMs);
       const roll:CountIn={target,restoreSound:!muted,running:false,step,abort,detach};
       this.preparing=roll;
       signal.addEventListener('abort',abort,{once:true});
@@ -354,7 +369,8 @@ export class Youtube {
     roll?.detach();
     this.retry=false;
     return new Promise<void>((resolve,reject)=>{
-      this.startRequest={at:performance.now(),retried:false,roll,resolve,reject};
+      const at=performance.now();
+      this.startRequest={at,idleSince:at,plays:roll?0:1,lastPlay:at,roll,resolve,reject};
       this.callbacks.state(false,false);
       try{
         if(roll){
@@ -369,26 +385,35 @@ export class Youtube {
   }
   private checkStart(){
     const request=this.startRequest!;
-    const elapsed=performance.now()-request.at;
+    const now=performance.now(),elapsed=now-request.at;
     if(!request.roll && elapsed<600)return;
-    const state=this.player!.getPlayerState();
-    if(state===1 && (!request.roll || this.atTarget(request.roll)))return this.handleState(state);
-    if(state===3 && request.roll?.restoreSound && this.atTarget(request.roll)){
+    const player=this.player!;
+    const state=player.getPlayerState();
+    if(state===1 || ((state===2 || state===3) && request.roll?.restoreSound)){
       this.handleState(state);
-      if(!this.startRequest)return;
+      if(this.startRequest!==request)return;
     }
-    const idle=state===2||state===5||state===-1;
-    if(elapsed>=12000 || (idle && request.retried && elapsed>=2000)){
+    // A long buffer can finish in PAUSED. Give the resume time to take
+    // effect while keeping a hard limit on the whole start request.
+    if(state===3)request.idleSince=now;
+    if(elapsed>=videoWaitMs || now-request.idleSince>=startWaitMs){
       this.startFailed();
-      this.player!.pauseVideo();
+      if(!request.roll)player.pauseVideo();
       return;
     }
-    // Retry an ignored command once. Never restart buffering or retry a
-    // browser-blocked start without another user gesture.
-    if(!request.retried && idle && elapsed>=600){
-      request.retried=true;
-      try{this.player!.playVideo();}catch{this.startFailed();}
-    }
+    // seekTo is not a play command. If the iframe pauses at the destination,
+    // explicitly resume it, then allow one retry just as for a direct start.
+    // Never restart a buffering or playing video.
+    if(state!==2 && state!==5 && state!==-1)return;
+    const landed=request.roll && this.atTarget(request.roll);
+    const delay=request.plays===0 && state===2 && landed?100:600;
+    if(request.plays>=2 || now-request.lastPlay<delay)return;
+    request.lastPlay=now;
+    request.plays++;
+    try{
+      if(request.roll && !landed)player.seekTo(request.roll.target,true);
+      if(this.startRequest===request)player.playVideo();
+    }catch{this.startFailed();}
   }
   private startFailed(blocked=false){
     if(!this.startRequest)return;
