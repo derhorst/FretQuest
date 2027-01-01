@@ -1,4 +1,4 @@
--- Optional future D1 service. Only reviewed synchronization proposals are discoverable.
+-- Optional D1 service. Only reviewed synchronization proposals are discoverable.
 -- No scores, recording bytes, file names or practice history.
 PRAGMA foreign_keys = ON;
 CREATE TABLE works (

@@ -53,10 +53,14 @@ spectrum.validate();
 await writeFile(outdir+'/spectrum.wasm',spectrum.toBinary({}).buffer);
 spectrum.destroy();
 
+const origin=process.env.FRETTED_COMMUNITY_ORIGIN??'';
+if(origin&&(new URL(origin).origin!==origin||!origin.startsWith('https://')))
+  throw Error('FRETTED_COMMUNITY_ORIGIN must be an HTTPS origin without a path.');
 const browser={outdir,bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true};
 await build({...browser,entryPoints:{'sync-worker':'src/sync/analysis-worker.ts'}});
 await build({
   ...browser,
+  define:{COMMUNITY_ORIGIN:JSON.stringify(origin)},
   entryPoints:(await readdir('src/entries')).filter(file=>file.endsWith('.ts')).map(file=>'src/entries/'+file),
   splitting:true,chunkNames:'chunks/[hash]',external:['@coderline/alphatab'],
   plugins:[{

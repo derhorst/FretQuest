@@ -1,26 +1,12 @@
-import {cleanTiming,isHash} from '../studio/transfer.ts';
-import type {Candidate,CommunityProvider,Profile} from './matching.ts';
+import {cleanAnchors} from './anchors.ts';
+import {pair,submission,validDuration,validId,reportReasons,type Action,type ReportReason} from './community-wire.ts';
+import type {Candidate,CommunityProvider} from './matching.ts';
+export {submission} from './community-wire.ts';
 
-// Wire contract for a future Worker. Never post a Profile or a local project.
-type Pair=Pick<Profile,'scoreId'|'recordingId'>;
-export type Transport=(action:'find'|'submit'|'vote',body:object)=>Promise<unknown>;
-function pair(source:Pair){
-  const {scoreId,recordingId}=source;
-  if(!isHash(scoreId)||typeof recordingId!=='string'||(!isHash(recordingId)&&!/^youtube\.[\w-]{11}$/.test(recordingId)))
-    throw Error('Unsupported source');
-  return {version:1,scoreId,recordingId};
-}
-const validId=(s:unknown):s is string=>typeof s==='string'&&/^[\w-]{1,80}$/.test(s);
-const validDuration=(n:number)=>Number.isFinite(n)&&n>0&&n<=86400;
-export function submission(source:Omit<Candidate,'votes'|'id'>){
-  const {anchors}=cleanTiming({anchors:source.anchors});
-  if(!validDuration(source.duration)||anchors.length<2||anchors.at(-1)!.seconds>source.duration)
-    throw Error('Invalid timeline');
-  return {...pair(source),duration:source.duration,anchors};
-}
+export type Transport=(action:Action,body:object)=>Promise<unknown>;
 
 // Inject only after opt-in. The host can revoke consent while a request is pending.
-export function community(send:Transport,consent:()=>boolean):CommunityProvider{
+export function community(send:Transport,consent:()=>boolean){
   const request=async(action:Parameters<Transport>[0],payload:object)=>{
     if(!consent())throw Error('Community access disabled');
     const data=await send(action,payload);
@@ -37,8 +23,10 @@ export function community(send:Transport,consent:()=>boolean):CommunityProvider{
         try{
           if(row?.version!==1||!validId(row.id)||row.scoreId!==profile.scoreId||row.recordingId!==profile.recordingId||
             !validDuration(row.duration)||!Number.isSafeInteger(row.up)||row.up<0||!Number.isSafeInteger(row.down)||row.down<0)continue;
-          const {anchors}=cleanTiming({anchors:row.anchors});
-          if(anchors.length<2||anchors.length>profile.structure.length/2+1||anchors.at(-1)!.seconds>row.duration)continue;
+          const anchors=cleanAnchors(row.anchors);
+          const last=anchors.at(-1);
+          if(anchors.length<2||!last||last.bar>profile.structure.length/2||
+            last.seconds>Math.min(row.duration,profile.duration))continue;
           result.push({...profile,id:row.id,duration:row.duration,anchors,votes:{up:row.up,down:row.down},origin:'community'});
         }catch{ /* A malformed response must not suppress other suggestions. */ }
       }
@@ -49,9 +37,20 @@ export function community(send:Transport,consent:()=>boolean):CommunityProvider{
       if(!validId(id))throw Error('Invalid submission ID');
       return id;
     },
+    async report(id:string,reason:ReportReason){
+      if(!validId(id)||!reportReasons.includes(reason))throw Error('Invalid report');
+      await request('report',{version:1,id,reason});
+    },
+    async withdraw(id:string){
+      if(!validId(id))throw Error('Invalid proposal');
+      await request('withdraw',{version:1,id});
+    },
     async vote(id,rating){
       if(!validId(id)||(rating!==1&&rating!==-1))throw Error('Invalid vote');
       await request('vote',{version:1,id,rating});
     }
+  } satisfies CommunityProvider & {
+    report(id:string,reason:ReportReason):Promise<void>;
+    withdraw(id:string):Promise<void>;
   };
 }

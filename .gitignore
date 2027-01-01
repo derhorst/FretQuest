@@ -38,3 +38,8 @@ test-audio/
 .vscode/
 *.swp
 CLAUDE.md
+
+# Local Cloudflare Worker state, D1 data and development secrets
+.wrangler/
+.dev.vars
+.dev.vars.*

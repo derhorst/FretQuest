@@ -1,0 +1,23 @@
+export interface Anchor {
+  bar: number;
+  seconds: number;
+  /** Absent on manual anchors, including those from previous versions. */
+  confidence?: number;
+  /** Recording time at the printed bar line before the first score drag. */
+  scoreOrigin?: number;
+  /** The repeated phrase had to be fitted to an incompatible time span. */
+  uncertain?:boolean;
+}
+
+export const time=(x:number)=>Number.isFinite(x)&&x>=0&&x<=86400;
+export const bar=(x:number)=>Number.isInteger(x)&&x>=0&&x<=50000;
+export function cleanAnchors(anchors:Anchor[]):Anchor[]{
+  if(!Array.isArray(anchors)||anchors.length>50001)throw Error('Invalid anchors');
+  return anchors.map((a,i)=>{
+    const prev=anchors[i-1];
+    if(!a||!bar(a.bar)||!time(a.seconds)||(prev&&(a.bar<=prev.bar||a.seconds<=prev.seconds))||
+      (a.confidence!==undefined&&(!Number.isFinite(a.confidence)||a.confidence<0||a.confidence>1))||
+      (a.scoreOrigin!==undefined&&!time(a.scoreOrigin)))throw Error('Invalid anchor');
+    return {bar:a.bar,seconds:a.seconds,confidence:a.confidence,scoreOrigin:a.scoreOrigin,uncertain:a.uncertain===true||undefined};
+  });
+}

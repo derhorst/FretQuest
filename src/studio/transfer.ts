@@ -1,3 +1,6 @@
+import {cleanAnchors,time,bar} from '../sync/anchors.ts';
+import {isHash} from '../sync/community-wire.ts';
+export {isHash} from '../sync/community-wire.ts';
 import {tr} from '../i18n/i18n.ts';
 import {records} from '../progress/shared.ts';
 import {read,save} from '../progress/storage.ts';
@@ -20,26 +23,16 @@ export function identity(song:Song):Identity{
 export function syncKey(id:Identity){
   return id.recordingId?'guitar-detect.sync.v1.'+id.scoreId+'.'+id.recordingId:'';
 }
-export const isHash=(value:string)=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 export const validId=(id:Identity)=>id&&isHash(id.scoreId)&&typeof id.recordingId==='string'&&
   (!id.recordingId||isHash(id.recordingId)||/^youtube\.[\w-]{11}$/.test(id.recordingId))&&
   Number.isSafeInteger(id.track)&&id.track>=0&&id.track<1024;
 function invalid():never{throw Error(tr('Invalid project data.'));}
-const time=(x:number)=>Number.isFinite(x)&&x>=0&&x<=86400;
-const bar=(x:number)=>Number.isInteger(x)&&x>=0&&x<=50000;
-
 // Reconstruct only fields that are part of the transfer protocol. Never transmit
 // a local Profile, storage keys, filenames, reports, audio prints or device settings.
 export function cleanTiming(t:Timing):Timing{
-  if(!Array.isArray(t?.anchors)||t.anchors.length>50001||
-    (t.meter!==undefined&&!['3/4','4/4','6/8'].includes(t.meter)))invalid();
-  const anchors=t.anchors.map((a,i)=>{
-    const prev=t.anchors[i-1];
-    if(!a||!bar(a.bar)||!time(a.seconds)||(prev&&(a.bar<=prev.bar||a.seconds<=prev.seconds))||
-      (a.confidence!==undefined&&(!Number.isFinite(a.confidence)||a.confidence<0||a.confidence>1))||
-      (a.scoreOrigin!==undefined&&!time(a.scoreOrigin)))invalid();
-    return {bar:a.bar,seconds:a.seconds,confidence:a.confidence,scoreOrigin:a.scoreOrigin,uncertain:a.uncertain===true||undefined};
-  });
+  if(t?.meter!==undefined&&!['3/4','4/4','6/8'].includes(t.meter))invalid();
+  let anchors:Anchor[];
+  try{anchors=cleanAnchors(t?.anchors);}catch{invalid();}
   const result:Timing={anchors,meter:t.meter};
   const r=t.repeat;
   if(r==='original')result.repeat=r;

@@ -1,16 +1,9 @@
+import type {Anchor} from './anchors.ts';
+export type {Anchor} from './anchors.ts';
+
 export interface Bar {
   label: string;
   time: number;
-}
-export interface Anchor {
-  bar: number;
-  seconds: number;
-  /** Absent on manual anchors, including those from previous versions. */
-  confidence?: number;
-  /** Recording time at the printed bar line before the first score drag. */
-  scoreOrigin?: number;
-  /** The repeated phrase had to be fitted to an incompatible time span. */
-  uncertain?:boolean;
 }
 
 /** Fixed bar starts in performance order. Unpinned beats follow the score's tempo map. */

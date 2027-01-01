@@ -514,9 +514,13 @@ reflects marker coverage, density and confidence.
 The IndexedDB database `guitar-detect.songs` retains its original name for compatibility.
 Version 2 stores library entries, files, records, sync maps and the search index.
 Existing localStorage values are migrated on startup. The analysis cache is separate.
-Community access is disabled. See the [future service contract](community/README.md)
-and [proposed D1 schema](community/0001.sql) for opt-in metadata exchange. The
-static app sends no song data to a community server.
+
+The optional [community sync Worker](community/README.md) runs locally with D1.
+In **Edit → Community sync**, allow a lookup for one pair and select **Find markers**.
+The lookup sends exact identifiers that can reveal the song. Sharing markers requires
+separate confirmation. Files and practice history stay private. Community suggestions
+are applied manually. The Fretted Pages workflow uses the production Worker.
+Forks have no configured public endpoint by default.
 
 ## Detection library
 
@@ -750,10 +754,10 @@ browser data.
 
 Library storage is abstracted by `LibraryProvider` in `song-store.ts`. `RecordProvider`
 in `shared.ts` supplies scores and sync maps through `initRecords`. `MatchProvider.find`
-in `matching.ts` returns versioned match candidates. `Editor.matchProviders` currently
-uses local data. `CommunityProvider` defines submission and voting interfaces for a
-future service. Any such service should require consent, validate responses and votes,
-limit results and keep original files, filenames and personal records private.
+in `matching.ts` returns versioned match candidates. `Editor.matchProviders` searches
+local data automatically. `CommunitySync.svelte` initiates community queries on user
+request and uses the same ranking logic. The browser and Worker validate the protocol
+with `src/sync/community-wire.ts`. See [local setup and review](community/README.md).
 
 ### Dev Container and GitHub Pages
 

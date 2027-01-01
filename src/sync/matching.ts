@@ -70,22 +70,22 @@ export function match(query:Profile,bars:Bar[],candidate:Candidate):Match|undefi
   if(![up,down].every(n=>Number.isSafeInteger(n) && n>=0)) return;
   const trust=(up+2)/(up+down+4);
   const rank=(exact?4:similarity<.82?1:sameScore?3:2)+.4*quality+.25*similarity+.2*structure+.15*trust;
-  // Community contributions are review-only until publishing and moderation exist.
+  // A reviewed contribution still requires the player to choose it explicitly.
   const automatic=candidate.origin!=='community' && sameScore && similarity>=.97 && offset===0 && Math.abs(candidate.duration-query.duration)<.15 &&
     quality>=.8 && !map.anchors.some(a=>a.uncertain) && !map.firstTempoAnomaly() && trust>=.5;
   return {candidate,reason,quality,rank,automatic,anchors:map.anchors,offset};
 }
 export async function bestMatches(query:Profile,bars:Bar[],providers:MatchProvider[]){
   const results=await Promise.allSettled(providers.map(p=>p.find(query)));
+  return rankMatches(query,bars,results.flatMap(result=>result.status==='fulfilled'?result.value:[]));
+}
+export function rankMatches(query:Profile,bars:Bar[],candidates:Candidate[]){
   const matches:Match[]=[];
-  for(const result of results){
-    if(result.status==='rejected') continue;
-    for(const entry of result.value){
-      try{
-        const proposal=match(query,bars,entry);
-        if(proposal) matches.push(proposal);
-      }catch{ /* Ignore invalid versions without losing other proposals. */ }
-    }
+  for(const entry of candidates){
+    try{
+      const proposal=match(query,bars,entry);
+      if(proposal) matches.push(proposal);
+    }catch{ /* Ignore invalid versions without losing other proposals. */ }
   }
   matches.sort((a,b)=>b.rank-a.rank || a.candidate.id.localeCompare(b.candidate.id));
   const top=matches[0];

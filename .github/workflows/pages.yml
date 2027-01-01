@@ -20,9 +20,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            community/package-lock.json
       - run: npm ci
       - run: npm test
+        env:
+          FRETTED_COMMUNITY_ORIGIN: ${{ vars.FRETTED_COMMUNITY_ORIGIN || (github.repository == 'derhorst/Fretted' && 'https://fretted-community.der-horst.workers.dev' || '') }}
       - run: npm run typecheck
+      - run: npm --prefix community ci
+      - run: npm --prefix community test
+        env:
+          WRANGLER_SEND_METRICS: 'false'
       - uses: actions/upload-pages-artifact@v5
         with:
           path: pages-dist

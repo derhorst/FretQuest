@@ -8,6 +8,8 @@ import {tr} from '../i18n/i18n.ts';
 import {fileId} from '../library/file-id.ts';
 import {scorePrint} from './fingerprint.ts';
 import {RecordingAudio} from './recording-audio.ts';
+import {isHash} from './community-wire.ts';
+import {communityTarget} from './community-client.ts';
 import {bestMatches,type Match,type Profile,type MatchProvider} from './matching.ts';
 import {indexMatch,localMatches} from './match-store.ts';
 import {records,storeRecord} from '../progress/shared.ts';
@@ -431,6 +433,7 @@ export class Editor {
         catch { /* Older recordings can still be identified by their hash. */ }
       }
       this.repeats.update(this.map,events);
+      communityTarget.set(undefined);
       this.profile=undefined;
       this.pendingProfile={first,profile:{version:1,scoreId,recordingId:id,duration,
         title:get(scoreName),structure:scorePrint(bars,events),sound:new Int8Array()}};
@@ -455,7 +458,15 @@ export class Editor {
     if(sound)profile.sound=sound;
     this.profile=profile;
     this.indexCurrent();
-    void this.suggest(profile,this.original?.map??this.map,first);
+    const map=this.original?.map??this.map;
+    const available=()=>this.profile===profile&&this.map===map&&!this.original&&!this.preparing&&
+      !this.worker&&document.body.dataset.mode!=='rank';
+    if(isHash(profile.scoreId))communityTarget.set({
+      profile,bars:map.bars,
+      markers:()=>available()?map.anchors:undefined,
+      apply:proposal=>available()&&this.applyMatch(proposal,map)
+    });
+    void this.suggest(profile,map,first);
   }
 
   private indexCurrent(){
@@ -465,21 +476,24 @@ export class Editor {
     });
   }
 
+  private applyMatch(proposal:Match,map:TimeMap){
+    if(this.map!==map || this.original || this.preparing || document.body.dataset.mode==='rank')return false;
+    if(map.anchors.some(a=>a.confidence===undefined) &&
+      !confirm(tr('Replace your pinned bar markers with the suggestion?')))return false;
+    map.restore(proposal.anchors);
+    this.active=undefined;
+    this.save();
+    if(proposal.candidate.origin!=='community')
+      matchMessage.set(tr('Applied · ')+proposal.reason+' · '+map.anchors.length+tr(' markers'));
+    return true;
+  }
+
   private async suggest(profile:Profile,map:TimeMap,first:boolean){
     const revision=++this.matchRevision;
     matchOptions.set([]);
     matchMessage.set(tr('Searching library…'));
     const matches=await bestMatches(profile,map.bars,this.matchProviders);
     if(revision!==this.matchRevision || (this.map!==map && this.original?.map!==map)) return;
-    const apply=(proposal:Match)=>{
-      if(this.map!==map || this.original || this.preparing || document.body.dataset.mode==='rank') return;
-      if(map.anchors.some(a=>a.confidence===undefined) &&
-         !confirm(tr('Replace your pinned bar markers with the suggestion?'))) return;
-      map.restore(proposal.anchors);
-      this.active=undefined;
-      this.save();
-      matchMessage.set(tr('Applied · ')+proposal.reason+' · '+map.anchors.length+tr(' markers'));
-    };
     if(matches.length){
       matchOptions.set(matches.map((m,i)=>{
         const id=m.candidate.recordingId;
@@ -487,7 +501,7 @@ export class Editor {
           records.getItem('guitar-detect.sync.v1.'+m.candidate.id+'.label') || id.slice(0,19);
         const labelText=(i===0?'★ ':'')+label+' · '+m.reason+tr(' · Quality ')+Math.round(m.quality*100)+' %'+
           (m.offset?tr(' · Offset ')+m.offset.toFixed(1)+' s':'');
-        return {label:labelText,apply:()=>apply(m)};
+        return {label:labelText,apply:()=>this.applyMatch(m,map)};
       }));
     }
     if(!first){
@@ -495,7 +509,7 @@ export class Editor {
       return;
     }
     if(this.video && matches[0]?.automatic && document.body.dataset.mode!=='rank'){
-      apply(matches[0]);
+      this.applyMatch(matches[0],map);
       return;
     }
     matchMessage.set(matches.length?tr('Review suggestion'):tr('No matching reference found'));
@@ -505,6 +519,7 @@ export class Editor {
   close() {
     matchOptions.set([]);
     matchMessage.set('');
+    communityTarget.set(undefined);
     this.profile=undefined;
     this.pendingProfile=undefined;
     this.matchRevision++;

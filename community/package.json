@@ -1,0 +1,20 @@
+{
+  "name": "fretted-community",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "admin": "node admin.mjs",
+    "migrate": "wrangler d1 migrations apply DB --local",
+    "dev": "npm run migrate && wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "migrate:production": "wrangler d1 migrations apply DB --env production --remote",
+    "deploy:production": "npm test && wrangler deploy --env production --strict",
+    "smoke": "node smoke.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run typecheck && node --test worker.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261229.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.177.0"
+  }
+}

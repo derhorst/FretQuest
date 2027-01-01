@@ -9,7 +9,10 @@
   "remoteUser": "node",
   "updateRemoteUserUID": true,
   "postCreateCommand": "git --version && npm ci && npm run build",
-  "forwardPorts": [4173],
-  "portsAttributes": { "4173": { "label": "Fretted", "onAutoForward": "notify" } },
+  "forwardPorts": [4173, 8787],
+  "portsAttributes": {
+    "4173": { "label": "Fretted", "onAutoForward": "notify" },
+    "8787": { "label": "Fretted community", "onAutoForward": "silent" }
+  },
   "customizations": { "vscode": { "extensions": ["svelte.svelte-vscode"] } }
 }
