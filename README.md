@@ -382,8 +382,8 @@ The score cannot fall below zero. Rankings depend on the song, note sequence,
 track, speed and input type. Simulated input has its own leaderboard.
 
 **Playback settings** includes count-in, metronome, track muting and latency compensation.
-With an external recording or video, starting from the beginning gives a one-bar
-count-in when enabled. Resuming from pause starts immediately. Synthesized backing
+With an external recording or video, enabling the count-in gives you one bar
+before starting or resuming from pause. Synthesized backing
 track options apply to MIDI playback. Opening a menu pauses playback.
 
 ### Import formats
@@ -466,9 +466,11 @@ Choose an embeddable video with a fixed duration. Loading it connects to the
 [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference).
 The player ignores start times in links so saved markers share a common clock.
 Song and section controls wait for the requested video and its duration.
-With count-in enabled, a cold start or a jump first buffers the video silently,
-pauses it at the requested position and then starts the clicks. You can cancel
-while buffering. Scoring follows the video clock once playback starts.
+During the count-in the video stays at the start or the paused position.
+Fretted requests playback after the last beat. The first start may take a
+moment to buffer. The cursor and scoring follow the video clock once YouTube
+confirms playback. Use the same button to cancel while waiting. If the browser
+blocks playback, press Play again to start without repeating the count-in.
 
 In the sync assistant, choose the score timeline or a saved local recording of
 the same score. The score timeline scales repeats and tempo changes to the video

@@ -470,16 +470,11 @@ function beginCount(start:()=>void){
   // Unlock the synth during the original gesture, before the count-in delay.
   if(!editor.map)api.player?.output.activate();
   const ctx=new AudioContext({latencyHint:'interactive'});
-  const video=editor.video;
-  const preparation=new AbortController();
   let silence: (()=>void) | undefined;
   // A direct link may load before the browser permits audio playback. Leave
   // Play available for the first user gesture instead of hanging at 0 / 4.
   const activation=window.setTimeout(()=>{
-    if(ctxIsActive()&&ctx.state==='suspended'){
-      cancel();
-      if(video)setMessage(tr('Press Play to enable audio and start the count-in.'));
-    }
+    if(ctxIsActive()&&ctx.state==='suspended')cancelActivation();
   },400);
   const clear=()=>{
     clearTimeout(activation);
@@ -491,35 +486,32 @@ function beginCount(start:()=>void){
     listenLabel.set(tr('Listen'));
   };
   const cancel=()=>{
-    preparation.abort();
     clear();
     stopAuto();
     if(mode==='rank' && atStart()) {ranking.abort();renderRanking();}
   };
+  function cancelActivation(){
+    cancel();
+    if(editor.video)setMessage(tr('Press Play to enable audio and start the count-in.'));
+  }
   cancelCount=cancel;
   const display=(beat:number)=>{
     const label=countLabel(beat,pattern.beats);
     countProgress.set(label);
     if(editor.map)listenLabel.set('■ '+label);
   };
-  if(video?.needsBuffer){
-    countProgress.set(tr('Buffering…'));
-    listenLabel.set('■ '+tr('Buffering…'));
-  }else display(0);
-  void Promise.all([ctx.resume(),video?.prepare(preparation.signal,pattern.beats*pattern.interval)]).then(()=>{
+  // The iframe is already cued. Leave its clock and sound untouched for
+  // the full count-in, including when resuming from a paused position.
+  display(0);
+  void ctx.resume().then(()=>{
     if(!ctxIsActive()) return;
-    display(0);
     silence=countIn(ctx,pattern,display,()=>{
       clear();
       start();
     },prefs.clickVolume);
   }).catch(()=>{
     if(!ctxIsActive()) return;
-    if(video){
-      cancel();
-      setMessage(tr('YouTube is not ready. Press Play to try again.'));
-      return;
-    }
+    if(editor.video)return cancelActivation();
     clear();
     start();
   });
@@ -762,7 +754,6 @@ function openVideo(id:string) {
       if(ended) { stopAuto(); if(mode!=='wait') showExerciseEnd(); }
       if(ended && tempo && listener) for(const event of tempo.end(clock.speed)) handleTempo(event);
     },
-    countStopped(){cancelCount?.();},
     seek(seconds){
       if(mode==='rank')ranking.abort();
       reposition(seconds);
