@@ -2,25 +2,28 @@
   import PageHeader from '../shared/PageHeader.svelte';
   import {ui} from '../progress/profile.ts';
   import type {Song} from '../library/song-store.ts';
+  import {endpoint} from '../sync/community-session.ts';
+  import type {CatalogSong} from '../sync/community-catalog.ts';
   import ImportSongs from './ImportSongs.svelte';
   import ProjectExport from './ProjectExport.svelte';
   import Arrange from './Arrange.svelte';
-  let {rows,hash,dropped,refresh}:{rows:Song[];hash:string;dropped:File[];refresh:()=>Promise<void>}=$props();
+  let {rows,hash,dropped,refresh,contribution,origin}:{rows:Song[];contribution?:CatalogSong;origin:string;hash:string;dropped:File[];refresh:()=>Promise<void>}=$props();
   const song=$derived(rows.find(s=>s.key===hash.split('=')[1]));
   const editing=$derived(hash.startsWith('#arrange='));
   const title=$derived(hash==='#add'||hash==='#paste'?ui('Add songs','Songs hinzufügen'):
     hash==='#create'?ui('Create song','Song erstellen'):editing?ui('Edit arrangement','Arrangement bearbeiten'):ui('Export project','Projekt exportieren'));
 </script>
 <main class="pageFrame">
-  <PageHeader {title} eyebrow={ui('My songs','Meine Songs')} back="#saved"/>
+  <PageHeader {title} eyebrow={ui('My songs','Meine Songs')} back={contribution?origin:'#saved'}/>
   <div class="studio pageBody">
   {#if hash==='#add'||hash==='#paste'}
     <nav class="sectionTabs" aria-label={title}>
       <a href="#add" aria-current={hash==='#add'?'page':undefined}>{ui('Import files','Dateien importieren')}</a>
       <a href="#paste" aria-current={hash==='#paste'?'page':undefined}>{ui('Paste tabs or chords','Tabs oder Akkorde einfügen')}</a>
+      {#if endpoint}<a href="#community">{ui('Search community','Community durchsuchen')}</a>{/if}
       <a href="#create">+ {ui('Create song','Song erstellen')}</a>
     </nav>
-    <ImportSongs {rows} {refresh} {dropped} paste={hash==='#paste'}/>
+    <ImportSongs {contribution} {origin} {rows} {refresh} {dropped} paste={hash==='#paste'}/>
   {:else if hash==='#create'||(editing&&song)}
     <Arrange {song} {refresh}/>
   {:else if song}

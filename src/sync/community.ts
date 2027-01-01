@@ -1,3 +1,4 @@
+import {publicName,type Listing} from './community-catalog.ts';
 import {cleanAnchors} from './anchors.ts';
 import {tabSource} from './tab-source.ts';
 import {relatedVideos} from './video-id.ts';
@@ -37,10 +38,12 @@ export function community(send:Transport,consent:()=>boolean){
       }
       return result;
     },
-    async submit(source,link?:string){
+    async submit(source,link?:string,metadata?:Listing){
+      const listing=publicName(metadata);
+      if(metadata&&!listing)throw Error('Invalid public title');
       const tabUrl=tabSource(link);
       if(link&&!tabUrl)throw Error('Invalid source URL');
-      const id=await request('submit',{...submission(source),tabUrl});
+      const id=await request('submit',{...submission(source),tabUrl,...(listing?{listing}:{})});
       if(!validId(id))throw Error('Invalid submission ID');
       return id;
     },

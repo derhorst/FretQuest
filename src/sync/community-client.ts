@@ -24,12 +24,12 @@ export class CommunityError extends Error {
   constructor(status:number){super('Community request failed');this.status=status;}
 }
 
-type AccountAction='providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'video'|'admin-list'|'admin-change';
+type AccountAction='providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'search'|'listing'|'video'|'admin-list'|'admin-change';
 export function transport(origin:string,token:string,signal:AbortSignal,send=fetch){
   return async(action:Action|AccountAction,payload:object)=>{
     if(!origin||signal.aborted)throw new CommunityError(0);
     const headers:Record<string,string>={'Content-Type':'application/json'};
-    if(!['find','sources','providers','login','exchange'].includes(action)){
+    if(!['find','sources','search','providers','login','exchange'].includes(action)){
       if(!/^[a-f0-9]{64}$/.test(token))throw new CommunityError(401);
       headers.Authorization='Bearer '+token;
     }

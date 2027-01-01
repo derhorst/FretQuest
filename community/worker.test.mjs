@@ -145,3 +145,62 @@ test('the production configuration accepts Pages and rejects development origins
     }
   }finally{await production.close();}
 });
+
+test('the public catalog finds labelled songs and existing tab URLs without disclosing account or timing data',async()=>{
+  const listing={title:'Crème brûlée',artist:'Südstraße'};
+  const id=await post('submit',{...proposal,listing},author,201);
+  const search=(query,page=0)=>post('search',{version:1,query,page});
+  const result=await search('sudstrasse CREME');
+  assert.equal(result.more,false);
+  assert.deepEqual(result.items,[{scoreId:pair.scoreId,recordingId:pair.recordingId,listing,tabUrl:null,id,
+    duration:12,standing:'new',up:0,down:0}]);
+  assert.deepEqual((await post('mine',{version:1},author)).items[0].listing,listing);
+  await post('listing',{version:1,id,listing:null},voter,404);
+  await post('listing',{version:1,id,listing:{title:'  '}},author,400);
+  await post('listing',{version:1,id,listing:{...listing,path:'private'}},author,400);
+  await post('listing',{version:1,id,listing:null},author);
+  assert.equal((await search('')).items.length,0);
+  await post('source',{version:1,id,tabUrl:'https://example.org/tabs/second-song_42'},author);
+  assert.equal((await search('song second')).items[0].id,id);
+  await post('video',{version:1,id,videoId:'1234-abcd_2',remove:false},author);
+  assert.equal((await search('https://youtu.be/1234-abcd_2')).items[0].id,id);
+  await post('source',{version:1,id,tabUrl:null},author);
+  assert.equal((await search('1234-abcd_2')).items[0].id,id);
+  await post('video',{version:1,id,videoId:'1234-abcd_2',remove:true},author);
+  assert.deepEqual((await search('')).items,[]);
+  await post('listing',{version:1,id,listing:{title:'New Name'}},author);
+  assert.equal((await search('new')).items[0].listing.title,'New Name');
+  await post('withdraw',{version:1,id},author);
+  assert.deepEqual(await search(''),{items:[],more:false});
+  for(const payload of [{query:'%'},{query:'hi',page:-1},{query:'x'.repeat(161)},{query:'a',author:'someone'}])
+    await post('search',{version:1,...payload},null,400);
+});
+
+test('catalog results are unique by pair, ranked, paginated and limited to visible revisions',async()=>{
+  const listing={title:'Quiet evening',artist:'Example'};
+  const data={...proposal,listing,recordingId:'youtube.abcdefghijk'};
+  const byId=id=>post('find',{...pair,recordingId:data.recordingId,id});
+  const first=await post('submit',data,author,201);
+  const second=await post('submit',data,voter,201);
+  const search=async(query='',page=0)=>(await post('search',{version:1,query,page})).items;
+  await post('vote',{version:1,id:first,rating:1},voter);
+  assert.deepEqual((await search('abcdefghijk')).map(row=>row.id),[first]);
+  assert.deepEqual((await byId(second)).map(row=>row.id),[second]);
+  assert.deepEqual(await post('find',{...pair,id:second}),[]);
+  await post('find',{...pair,id:''},null,400);
+  await db.prepare("UPDATE proposals SET down=5 WHERE id=?").bind(first).run();
+  assert.deepEqual((await search()).map(row=>row.id),[second]);
+  await db.prepare("UPDATE members SET disabled=1 WHERE id='voter'").run();
+  assert.deepEqual(await search(),[]);
+  await db.prepare("UPDATE members SET disabled=0 WHERE id='voter'").run();
+  const next=await post('submit',{...data,anchors:[{bar:0,seconds:0},{bar:4,seconds:10}]},voter,201);
+  assert.deepEqual((await search()).map(row=>row.id),[next]);
+  assert.deepEqual(await byId(second),[]);
+  for(let i=0;i<15;i++)await post('submit',{...data,recordingId:'youtube.'+String(i).padStart(11,'0')},others[i],201);
+  const page=await post('search',{version:1,query:'quiet'});
+  assert.ok(page.more);
+  assert.equal(page.items.length,15);
+  const last=await search('quiet',1);
+  assert.equal(last.length,1);
+  assert.ok(!page.items.some(item=>item.id===last[0].id));
+});

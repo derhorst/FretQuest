@@ -14,5 +14,8 @@ export function songDetails(tuning:readonly number[],capo:number,beats:number,ba
 export function synced(song:Song){
   if(!song.backing)return false;
   const id=(song.backing.kind==='youtube'?'youtube.':'')+song.backing.id;
-  try{return !!records.getItem('guitar-detect.sync.v1.'+song.scoreId+'.'+id);}catch{return false;}
+  try{
+    const markers=records.getItem('guitar-detect.sync.v1.'+song.scoreId+'.'+id);
+    return !!markers&&markers!=='[]';
+  }catch{return false;}
 }

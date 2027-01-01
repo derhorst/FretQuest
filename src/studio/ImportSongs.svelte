@@ -1,10 +1,10 @@
 <script lang="ts">
-  import {onDestroy} from 'svelte';
+  import {onDestroy,onMount} from 'svelte';
   import {ui} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
   import {inspectSong,prepareSong,selectTrack,type ParsedSong} from '../library/song-form.ts';
   import {saveSong,readSong,songKey,type Song} from '../library/song-store.ts';
-  import {findSource,sources,withSource} from '../library/song-sources.ts';
+  import {findSource,sources,withSource,sourceLink} from '../library/song-sources.ts';
   import {splitFiles} from '../library/file-drop.ts';
   import {fileId} from '../library/file-id.ts';
   import {listTracks} from '../notation/score.ts';
@@ -15,16 +15,29 @@
   import {timingRecords,restorePractice,cleanTiming,type Timing} from './transfer.ts';
   import Preview from './Preview.svelte';
   import FindTabs from './FindTabs.svelte';
+  import ContributionSummary from './ContributionSummary.svelte';
+  import {exactSource,fetchMarkers,libraryScore,videosFor} from './community-import.ts';
+  import {transport} from '../sync/community-client.ts';
+  import type {CatalogSong} from '../sync/community-catalog.ts';
+  import {songInfo} from '../library/song-meta.ts';
+  import {synced} from '../library/song-stats.ts';
   import {endpoint} from '../sync/community-session.ts';
 
-  let {rows,paste,dropped,refresh}:{rows:Song[];paste:boolean;dropped:File[];refresh:()=>Promise<void>}=$props();
+  let {rows,paste,dropped,refresh,contribution,origin}:{rows:Song[];contribution?:CatalogSong;origin:string;paste:boolean;dropped:File[];refresh:()=>Promise<void>}=$props();
   type Row={file:File;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
     title:string;artist:string;audio?:File;audioId?:string;link:string;project?:Manifest;
     suggested?:{title:string;artist:string};album?:string;duration?:number;timing?:Timing;manual?:boolean;error:string;busy:boolean;version:number;complete?:boolean};
   let items=$state<Row[]>([]),audio=$state<File[]>([]),selected=$state(0),text=$state(''),status=$state(''),issue=$state('');
   let saving=$state(false),analysis=$state.raw<AbortController>(),analysisText=$state('');
   let timer:number|undefined;
+  const available=$derived(contribution&&libraryScore(rows,contribution));
+  const videos=$derived(contribution?videosFor(contribution):[]);
+  const controller=new AbortController();
+  let useMarkers=$state(true);
   const row=$derived(items[selected]);
+  function exact(r:Row){
+    return !!(contribution&&!r.project&&r.parsed&&exactSource(contribution,r.parsed.scoreId,r.audioId,r.link));
+  }
   const summary=$derived(row?.score&&row.parsed?summarize(row.score,row.parsed.track):undefined);
   const ready=$derived(items.filter(canSave));
   const detached=$derived(audio.filter(f=>!items.some(r=>r.audio===f)));
@@ -35,9 +48,16 @@
     const id=videoId(r.link);
     return r.parsed?songKey(r.parsed.scoreId,r.audioId?{kind:'local',id:r.audioId,name:''}:id?{kind:'youtube',id}:undefined):'';
   }
+  function existingSong(r:Row){
+    // When the contribution still needs its recording, the preloaded score
+    // alone should not create a second, silent copy in the library.
+    if(available&&!r.project&&r.parsed?.scoreId===available.scoreId&&!r.audio&&!r.link)
+      return rows.find(s=>s.key===available.key);
+    return findSource(rows,key(r));
+  }
   function duplicate(r:Row){
     const k=key(r);
-    return !!k&&(!!findSource(rows,k)||items.slice(0,items.indexOf(r)).some(s=>key(s)===k));
+    return !!k&&(!!existingSong(r)||items.slice(0,items.indexOf(r)).some(s=>key(s)===k));
   }
   function canSave(r:Row){
     return !r.complete&&!r.busy&&!r.error&&r.parsed&&r.title.trim()&&(!r.link||videoId(r.link))&&!duplicate(r);
@@ -45,7 +65,16 @@
   function stop(){
     analysis?.abort();analysis=undefined;analysisText='';
   }
-  onDestroy(()=>{clearTimeout(timer);stop();});
+  onDestroy(()=>{clearTimeout(timer);stop();controller.abort();});
+  onMount(()=>{
+    const saved=available;
+    if(!saved||paste||dropped.length)return;
+    void readSong(saved).then(async([score,sound])=>{
+      if(controller.signal.aborted||items.length)return;
+      if(sound)audio.push(sound);
+      await inspect(add(score,sound));
+    }).catch(()=>{issue=ui('Choose the score file again.','Wähle die Partiturdatei erneut aus.');});
+  });
   async function inspect(r:Row,keep=false){
     const version=++r.version;
     r.busy=true;r.error='';r.timing=undefined;r.audioId=undefined;
@@ -53,12 +82,17 @@
       const data=await inspectSong(r.file,r.audio,paste);
       if(version!==r.version)return;
       if(!data.parsed||!data.score)throw Error(data.message||tr('No playable guitar track found.'));
-      const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??data.parsed.track;
+      const match=!r.project&&contribution?.scoreId===data.parsed.scoreId;
+      const saved=match?available:undefined;
+      const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??saved?.track??data.parsed.track;
       r.score=data.score;r.album=data.album;r.duration=data.duration;
       r.parsed=selectTrack(r.file,data.parsed.scoreId,r.score,track);
-      if(!keep||r.title===r.suggested?.title)r.title=r.project?.title??data.info.title;
-      if(!keep||r.artist===r.suggested?.artist)r.artist=r.project?.artist??data.info.artist;
-      r.suggested=data.info;
+      const suggested=saved?songInfo(saved):match&&contribution?.listing?contribution.listing:data.info;
+      if(!keep||r.title===r.suggested?.title)r.title=r.project?.title??suggested.title;
+      if(!keep||r.artist===r.suggested?.artist)r.artist=r.project?.artist??suggested.artist;
+      r.suggested=suggested;
+      if(match&&!r.audio&&!keep&&!r.link&&contribution?.recordingId.startsWith('youtube.'))
+        r.link='https://youtu.be/'+contribution.recordingId.slice(8);
       const audioId=r.audio?await fileId(await r.audio.arrayBuffer()):undefined;
       if(version!==r.version)return;
       r.audioId=audioId;
@@ -142,7 +176,7 @@
     items=[];selected=0;
     if(text.trim())timer=window.setTimeout(()=>{
       const r=add(new File([text],'Tablature.txt'),previous?.audio??audio[0]);
-      r.link=previous?.link??'';
+      if(!contribution||previous?.manual)r.link=previous?.link??'';
       void inspect(r);
     },320);
   }
@@ -166,6 +200,28 @@
     }catch(e){issue=errorText(e);}
     finally{saving=false;}
   }
+  async function sharedTiming(r:Row){
+    if(!contribution||!r.score||!exact(r))return;
+    const timing=await fetchMarkers(transport(endpoint,'',controller.signal),contribution);
+    checkTimeline(r.score,timing,r.duration??contribution.duration);
+    return timing;
+  }
+  function failedMarkers(){
+    useMarkers=false;
+    issue=ui('Cannot import these markers. Try again or save the song without them.',
+      'Marker konnten nicht importiert werden. Versuche es erneut oder speichere den Song ohne Marker.');
+  }
+  async function fillMarkers(r:Row,existing:Song){
+    if(saving||!exact(r))return;
+    saving=true;
+    try{
+      const timing=await sharedTiming(r);
+      if(!timing||!exact(r))return;
+      await saveSong(existing,r.file,r.audio,true,timingRecords(existing,timing));
+      location.assign('practice.html?song='+encodeURIComponent(existing.key));
+    }catch{failedMarkers();}
+    finally{saving=false;}
+  }
   async function commit(batch:Row[]){
     if(saving||analysis)return;
     if(detached.length&&batch.some(r=>!r.audio&&!r.link&&!r.project)&&
@@ -176,9 +232,22 @@
       for(const r of batch){
         if(!canSave(r))continue;
         try{
+          let timing=r.timing;
+          if(exact(r)&&useMarkers&&!timing){
+            try{timing=await sharedTiming(r);}
+            catch{failedMarkers();return;}
+            if(!exact(r)||!canSave(r))return;
+          }
           const {entry,file,sound}=await prepareSong({title:r.title.trim(),artist:r.artist.trim()},undefined,r.parsed,r.audio,r.link,r.audioId);
-          const settings=r.project?.settings??{timing:r.timing};
+          const settings=r.project?.settings??{timing};
           const song:Song={...$state.snapshot(entry),workId:r.project?.workId??entry.scoreId,parentScoreId:r.project?.parentScoreId};
+          const savedInfo=available&&songInfo(available);
+          if(available&&available.scoreId===song.scoreId&&song.backing?.kind==='youtube'&&!r.project&&
+            available.track===song.track&&savedInfo?.title===song.title&&savedInfo.artist===song.artist){
+            song.key=available.key;
+            song.workId=available.workId;
+            song.parentScoreId=available.parentScoreId;
+          }
           await saveSong(song,file,sound,false,timingRecords(song,settings.timing));
           r.complete=true;count++;
           if(!restorePractice(entry,settings)){issue=ui('Song saved. Practice preferences could not be saved.','Song gespeichert. Übungseinstellungen konnten nicht gespeichert werden.');continue;}
@@ -191,7 +260,8 @@
   }
 </script>
 
-<div class="stack">
+<div class="stack" inert={saving}>
+  {#if contribution}<ContributionSummary item={contribution} {origin} needScore={!items.length}/>{/if}
   {#if paste}
     <label>{ui('ASCII tab, chord sheet or ChordPro','ASCII-Tab, Akkordblatt oder ChordPro')}
       <textarea id="songText" rows="6" wrap="off" maxlength="500000" bind:value={text} oninput={changed}
@@ -206,7 +276,7 @@
       <label class="file">{ui('Choose files','Dateien wählen')}<input id="newGP" type="file" multiple {accept} disabled={saving} onchange={e=>pick(e.currentTarget)}/></label>
     </div>
   {/if}
-  {#if endpoint&&!pending&&!paste}
+  {#if endpoint&&!pending&&!paste&&!contribution}
     <FindTabs {audio} add={enqueue} scoreIds={items.flatMap(r=>r.parsed?[r.parsed.scoreId]:[])}/>
   {/if}
   {#if pending}
@@ -267,7 +337,21 @@
                     {#each audio as sound}<option value={sound}>{sound.name}</option>{/each}
                   </select>
                 </label>
-                {#if !row.audio}<label>YouTube<input type="url" placeholder="https://youtu.be/…" bind:value={row.link}/></label>{/if}
+                {#if contribution&&videos.length&&row.parsed.scoreId===contribution.scoreId}
+                  <label>{ui('Community video','Community-Video')}
+                    <select value={videoId(row.link)??''} onchange={e=>{
+                      const id=e.currentTarget.value;
+                      if(current.audio)attach(current);
+                      current.link=id?'https://youtu.be/'+id:'';
+                    }}>
+                      <option value="">{ui('None','Keins')}</option>
+                      {#each videos as id}
+                        <option value={id}>{contribution.recordingId==='youtube.'+id?ui('Original','Original'):ui('Related','Verknüpft')} · {id}</option>
+                      {/each}
+                    </select>
+                  </label>
+                {/if}
+                {#if !row.audio}<label>YouTube<input type="url" placeholder="https://youtu.be/…" bind:value={row.link} oninput={()=>current.manual=true}/></label>{/if}
               {:else}
                 <small>{row.link||row.audio?.name||tr('No recording')}</small>
               {/if}
@@ -291,6 +375,18 @@
               <small>{summary.parts.slice(0,10).map(p=>p.name).join(' → ')}{summary.parts.length>10?' …':''}</small>
             </div>
             <Preview score={row.score} track={row.parsed.track}/>
+            {#if contribution&&!row.project}
+              {#if row.parsed.scoreId!==contribution.scoreId}
+                <small>{ui('Different score. Shared markers will not be imported.','Andere Partitur. Geteilte Marker werden nicht übernommen.')}</small>
+              {:else if !exact(row)}
+                <small>{ui('Score matches. Choose the original recording for the shared markers.','Partitur passt. Wähle die Originalaufnahme für die geteilten Marker.')}</small>
+              {:else if !duplicate(row)&&!row.timing}
+                <label class="check">
+                  <input type="checkbox" bind:checked={useMarkers}/>
+                  {ui('Import matching community markers · Keep existing sync','Passende Community-Marker übernehmen · Vorhandene Sync bleibt erhalten')}
+                </label>
+              {/if}
+            {/if}
             {#if row.timing}
               {let anchors=$derived(row.timing.anchors)}
               <p>{anchors.length} {ui('markers','Marker')} · {anchors.filter(a=>a.uncertain||(a.confidence??1)<.68).length} {ui('to review','zu prüfen')} {row.timing.meter??''}</p>
@@ -306,12 +402,19 @@
             {/if}
             {#if duplicate(row)}
               <p>{ui('Already in the library or import list. No files will be overwritten.','Bereits in Bibliothek oder Importliste. Keine Dateien werden überschrieben.')}</p>
-              {let existing=$derived(findSource(rows,key(row)))}
+              {let existing=$derived(existingSong(row))}
               {#if existing}
+                {#if exact(row)}
+                  {#if synced(existing)}
+                    <small>{ui('Your saved markers take priority.','Deine gespeicherten Marker haben Vorrang.')}</small>
+                  {:else}
+                    <button class="primary" disabled={saving} onclick={()=>fillMarkers(current,existing!)}>{ui('Import markers & open','Marker übernehmen und öffnen')}</button>
+                  {/if}
+                {/if}
                 {#if row.project&&(row.timing||row.project.settings.practice)}
                   <button disabled={saving} onclick={()=>merge(current,existing!)}>{ui('Fill missing settings & open','Fehlende Einstellungen ergänzen und öffnen')}</button>
                 {/if}
-                <a href={'practice.html?song='+key(row)}>{ui('Open saved song','Gespeicherten Song öffnen')}</a>
+                <a href={sourceLink(existing)}>{ui('Open saved song','Gespeicherten Song öffnen')}</a>
               {/if}
             {:else}
               <button id="saveEntry" class="primary" disabled={!canSave(row)||saving||!!analysis} onclick={()=>commit([current])}>{tr('Save & open')}</button>

@@ -1,3 +1,4 @@
+import {publicName,type Listing} from './community-catalog.ts';
 import {pair,validDuration,validId} from './community-wire.ts';
 import {validFeedback,type Feedback} from './community-rating.ts';
 import {relatedVideos} from './video-id.ts';
@@ -15,7 +16,7 @@ export const pageSize=20;
 export type Cursor={createdAt:number;id:string};
 export type Contribution=Cursor & Feedback & {
   scoreId:string;recordingId:string;duration:number;markers:number;
-  tabUrl?:string|null;
+  tabUrl?:string|null;listing?:Listing;
   videoIds?:string[];
   status:'pending'|'published'|'hidden'|'revoked'|'superseded';
 };
@@ -44,6 +45,7 @@ export function contributions(data:Contributions):Contributions{
       !validFeedback(item)||!Number.isSafeInteger(item.markers)||
       item.markers<2||item.markers>50001)throw Error('Invalid contribution');
     ids.add(item.id);
+    if(item.listing)item.listing=publicName(item.listing);
     if(item.videoIds)item.videoIds=relatedVideos(item.videoIds);
   }
   return data;

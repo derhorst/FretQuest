@@ -60,7 +60,7 @@ Set the corresponding variables in the ignored `community/.dev.vars` file and
 restart Wrangler. Integration tests supply synthetic credentials and mock both
 provider APIs, so they require no external accounts.
 
-For production, apply migrations through `0006.sql` before updating the Worker. Deploy the
+For production, apply migrations through `0007.sql` before updating the Worker. Deploy the
 Pages callback files and set the following [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 from `community/` using the interactive prompts. Each command publishes a Worker
 version. Never put client secrets into Pages, a URL, a chat or a commit.
@@ -155,6 +155,28 @@ of the recording the markers cover (60%) and how densely the bars are marked
 (40%). The Worker ranks all visible results before selecting the top ten.
 The editor preselects the best local fit. **Apply markers** is always explicit.
 
+## Search and import
+
+**My songs → Community** opens the public catalog without signing in. The
+Worker returns visible contributions with a public name, tab link or YouTube
+ID. It selects the highest-ranked matching revision for each score and recording
+pair. Enter title or artist words in any order, a tab URL, or a YouTube link
+or ID. The browser removes query parameters from pasted page links and extracts
+video IDs from YouTube URLs. An empty query browses the catalog.
+
+Choose **Import** to reuse a matching local score or select a file and recording.
+You can also paste tabs. The app checks the score and recording IDs and looks up
+the selected revision again before importing markers. Existing sync maps take
+priority. Related videos need separate timing. The catalog serves links and
+metadata only. It never fetches the linked pages, tabs or recordings.
+
+Authors can opt into **Share title and artist in community search** when
+publishing, or add, edit and remove the public name under **My contributions**.
+A public name requires a title and allows an optional artist, up to 200 characters
+each. Removing the name keeps any shared links searchable. Migration `0007.sql`
+leaves existing names empty. Personal searches in **My contributions** also
+match local song names and IDs. Those search terms stay in the browser.
+
 ## Tab sources
 
 **My songs → Add song → Find tabs for a recording** works without signing in.
@@ -185,8 +207,8 @@ of these public links.
 The editor requires consent for each pair. A lookup sends a score SHA-256 hash and
 a recording SHA-256 hash or `youtube.VIDEO_ID`. These IDs can reveal the song.
 A submission also includes recording duration, marker data and any optional
-tab link after separate confirmation. The client excludes files, file names, labels, acoustic fingerprints,
-practice history and high scores. Closing **Community sync** or revoking consent
+tab link or public song name after confirmation. The client excludes files,
+acoustic fingerprints, practice history and high scores. Closing **Community sync** or revoking consent
 cancels pending editor requests. Account sign-out is separate. Neither action can
 undo a completed write.
 
@@ -197,7 +219,8 @@ do not establish identity. The Worker rate limits requests per IP and writes per
 
 | Path | Additional fields | Result |
 | --- | --- | --- |
-| `/v1/find` | `scoreId`, `recordingId` | Up to ten ranked suggestions with votes and optional tab links |
+| `/v1/find` | `scoreId`, `recordingId`, optional revision `id` | Up to ten ranked suggestions or the selected visible revision |
+| `/v1/search` | `query` (up to 160 characters and 16 terms), optional zero-based `page` | Up to 15 public matches and a `more` flag |
 | `/v1/sources` | `recordingId` | Up to ten distinct tab links with score IDs and votes |
 | `/v1/providers` | None | List of configured providers |
 | `/v1/login` | `provider`, `challenge` | Authorization URL and single-use state |
@@ -207,7 +230,8 @@ do not establish identity. The Worker rate limits requests per IP and writes per
 | `/v1/mine` | Optional `cursor` with `createdAt` and `id` | Up to 20 of the member's submissions, newest first, with status and votes |
 | `/v1/admin-list` | `view` of `contributions`, `members` or `history`, optional `query` and zero-based `page` | Up to 20 rows for the authorized owner |
 | `/v1/admin-change` | `action` of `block`, `unblock`, `remove` or `restore`, target `id`, `reason` | Apply and log one authorized change |
-| `/v1/submit` | Both IDs, `duration`, `anchors`, optional `tabUrl` | Published revision ID |
+| `/v1/submit` | Both IDs, `duration`, `anchors`, optional `tabUrl` and `listing` | Published revision ID |
+| `/v1/listing` | `id`, `listing` (title and optional artist, or null) | Set or clear the public name of the author's visible revision |
 | `/v1/source` | `id`, `tabUrl` (HTTPS link or null) | Set or clear the source on the author's visible revision |
 | `/v1/video` | `id`, `videoId`, boolean `remove` | Add or remove a related YouTube video on the author's contribution |
 | `/v1/vote` | `id`, `rating` of 1 or -1 | One changeable vote per member, excluding the author |

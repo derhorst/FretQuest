@@ -25,7 +25,7 @@ export interface MatchProvider {
   find(query:Profile):Promise<Candidate[]>;
 }
 export interface CommunityProvider extends MatchProvider {
-  submit(candidate:Omit<Candidate,'votes'|'id'>,tabUrl?:string):Promise<string>;
+  submit(candidate:Omit<Candidate,'votes'|'id'>,tabUrl?:string,metadata?:import('./community-catalog.ts').Listing):Promise<string>;
   vote(id:string,rating:1|-1):Promise<void>;
 }
 export interface Match {

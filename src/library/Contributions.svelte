@@ -2,7 +2,7 @@
   import {onDestroy} from 'svelte';
   import {ui} from '../progress/profile.ts';
   import {identity} from '../studio/transfer.ts';
-  import {contributions,type Contribution} from '../sync/community-account.ts';
+  import {contributions,pageSize,type Contribution} from '../sync/community-account.ts';
   import {CommunityError,transport} from '../sync/community-client.ts';
   import {clearSession,endpoint,session} from '../sync/community-session.ts';
   import CommunityAccount from '../sync/CommunityAccount.svelte';
@@ -12,11 +12,13 @@
   import TabSourceField from '../sync/TabSourceField.svelte';
   import {tabSource} from '../sync/tab-source.ts';
   import {feedbackText,standingLabel,trustHint} from '../sync/community-labels.ts';
-  import {displaySong} from './song-meta.ts';
+  import {publicName,searchText,terms,type CatalogSong} from '../sync/community-catalog.ts';
+  import ListingFields from '../sync/ListingFields.svelte';
+  import {displaySong,songInfo} from './song-meta.ts';
   import type {Song} from './song-store.ts';
-  import {sources} from './song-sources.ts';
+  import {sources,sourceLink,withSource} from './song-sources.ts';
 
-  let {songs}:{songs:Song[]}=$props();
+  let {songs,choose}:{songs:Song[];choose:(item:CatalogSong)=>void}=$props();
   const titles={
     pending:ui('Not shared','Nicht veröffentlicht'),published:ui('Published','Veröffentlicht'),
     hidden:ui('Hidden','Ausgeblendet'),revoked:ui('Withdrawn','Zurückgezogen'),
@@ -25,11 +27,19 @@
   const date=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'});
   const library=$derived(new Map(songs.flatMap(song=>sources(song).map(backing=>{
     const {scoreId,recordingId}=identity({...song,backing});
-    return [scoreId+'.'+recordingId,song] as const;
+    return [scoreId+'.'+recordingId,withSource(song,backing)] as const;
   }))));
   let items=$state.raw<Contribution[]>([]),more=$state(false),busy=$state(false),error=$state('');
   let admin=$state(false);
-  let editId=$state(''),link=$state(''),video=$state(false);
+  let editId=$state(''),link=$state(''),editor=$state<'source'|'video'|'listing'>('source');
+  let name=$state({title:'',artist:''}),query=$state('');
+  const words=$derived(terms(query));
+  const filtered=$derived(items.filter(item=>{
+    const song=library.get(item.scoreId+'.'+item.recordingId);
+    const text=searchText([song?.title,song?.artist,item.listing?.title,item.listing?.artist,item.tabUrl,
+      item.recordingId,item.scoreId,item.id,...(item.videoIds??[])].join(' '));
+    return words.every(w=>text.includes(w));
+  }));
   const parsedVideo=$derived(videoId(link));
   let pending:AbortController|undefined;
   onDestroy(()=>pending?.abort());
@@ -38,11 +48,20 @@
     pending?.abort();
     pending=undefined;
     items=[];more=busy=admin=false;
-    editId=link='';
+    query=editId=link='';
     if(token){error='';void load(token);}
   });
 
-  async function request(token:string,action:'mine'|'withdraw'|'source'|'video',body:object,apply:(data:any)=>void){
+  // Keep the search terms on the device so private library names are searchable.
+  // Read additional pages only while there are fewer than a page of matches.
+  $effect(()=>{
+    const token=$session?.token,last=items.at(-1);
+    if(!token||!last||!words.length||!more||busy||error||editId||filtered.length>=pageSize)return;
+    const timer=setTimeout(()=>void load(token,last),400);
+    return ()=>clearTimeout(timer);
+  });
+
+  async function request(token:string,action:'mine'|'withdraw'|'source'|'video'|'listing',body:object,apply:(data:any)=>void){
     const controller=pending=new AbortController();
     busy=true;
     error='';
@@ -65,6 +84,15 @@
       const videoIds=remove?current.filter(v=>v!==id):[...current,id];
       items=items.map(row=>row.id===item.id?{...row,videoIds}:row);
       editId=link='';
+    });
+  }
+  function saveName(token:string,id:string,remove=false){
+    const listing=remove?undefined:publicName(name);
+    if(!remove&&!listing)return;
+    void request(token,'listing',{id,listing:listing??null},ok=>{
+      if(ok!==true)throw Error('Title update failed');
+      items=items.map(row=>row.id===id?{...row,listing}:row);
+      editId='';
     });
   }
   function saveLink(token:string,id:string){
@@ -98,6 +126,7 @@
 <section aria-labelledby="mineTitle">
   <div class="top">
     <h2 id="mineTitle">{ui('My contributions','Meine Beiträge')}</h2>
+    <a href="#community">{ui('Search community songs','Community-Songs suchen')} →</a>
     {#if $session&&admin}<a class="admin" href="#admin">{ui('Administration','Verwaltung')} →</a>{/if}
     {#if $session}<button disabled={busy} onclick={()=>load($session!.token)}>{ui('Refresh','Aktualisieren')}</button>{/if}
   </div>
@@ -114,14 +143,21 @@
         'Noch keine Beiträge. Öffne einen Song mit Aufnahme und gehe zu Bearbeiten → Community-Synchronisation.')}</p>
       <a href="#saved">{ui('Choose a song','Song auswählen')} →</a>
     {:else if items.length}
-      <p>{ui('Titles come from your library on this device.','Die Titel stammen aus der Bibliothek auf diesem Gerät.')} {trustHint}</p>
+      <input class="filter" type="search" bind:value={query} oninput={()=>editId=''}
+        aria-label={ui('Search my contributions','Meine Beiträge durchsuchen')}
+        placeholder={ui('Title, artist, link or ID…','Titel, Interpret, Link oder ID…')}/>
+      <p>{ui('Search your contributions and local song names.','Durchsuche deine Beiträge und lokalen Songnamen.')} {trustHint}</p>
+      {#if !filtered.length&&!more&&!busy}<p role="status">{ui('No matching contributions.','Keine passenden Beiträge.')}</p>{/if}
     {/if}
-    {#each items as item (item.id)}
+    {#each filtered as item (item.id)}
       {let song=$derived(library.get(item.scoreId+'.'+item.recordingId))}
-      {let title=$derived(song?displaySong(song):ui('Score','Partitur')+' '+item.scoreId.slice(0,8)+' · '+(item.recordingId.startsWith('youtube.')?'YouTube '+item.recordingId.slice(8):ui('Recording','Aufnahme')+' '+item.recordingId.slice(0,8)))}
+      {let title=$derived(song?displaySong(song):item.listing?displaySong(item.listing):ui('Score','Partitur')+' '+item.scoreId.slice(0,8)+' · '+(item.recordingId.startsWith('youtube.')?'YouTube '+item.recordingId.slice(8):ui('Recording','Aufnahme')+' '+item.recordingId.slice(0,8)))}
       <article>
         <div class="info">
-          {#if song}<a href={'practice.html?song='+encodeURIComponent(song.key)}>{title}</a>{:else}<strong>{title}</strong>{/if}
+          {#if song}<a href={sourceLink(song)}>{title}</a>{:else}<strong>{title}</strong>{/if}
+          {#if item.listing}
+            <div>{ui('Public name','Öffentlicher Name')} · {displaySong(item.listing)}</div>
+          {/if}
           <div>{date.format(item.createdAt*1000)} · {item.markers} {ui('markers','Marker')} · {Math.floor(item.duration/60)}:{String(Math.floor(item.duration)%60).padStart(2,'0')}</div>
           {#if item.status==='published'||item.up+item.down}
             <div>{feedbackText(item)}</div>
@@ -134,11 +170,18 @@
           {item.status==='published'?(item.standing==='trusted'?standingLabel.trusted:titles.published):item.status==='hidden'&&item.standing==='low'?standingLabel.low:titles[item.status]}
         </strong>
         {#if item.status==='published'&&editId!==item.id}
-          <button disabled={busy} onclick={()=>{editId=item.id;video=false;link=item.tabUrl??''}}>
+          {#if !song}
+            <button disabled={busy} onclick={()=>choose(item)}>{ui('Import','Importieren')}</button>
+          {/if}
+          <button disabled={busy} onclick={()=>{
+            editId=item.id;editor='listing';
+            name=item.listing?{...item.listing}:song?songInfo(song):{title:'',artist:''};
+          }}>{item.listing?ui('Edit public name','Öffentlichen Namen ändern'):ui('Share song name','Songnamen teilen')}</button>
+          <button disabled={busy} onclick={()=>{editId=item.id;editor='source';link=item.tabUrl??''}}>
             {item.tabUrl?ui('Edit source','Quelle ändern'):ui('Add source','Quelle hinzufügen')}
           </button>
           {#if (item.videoIds?.length??0)<maxRelatedVideos}
-            <button disabled={busy} onclick={()=>{editId=item.id;video=true;link=''}}>
+            <button disabled={busy} onclick={()=>{editId=item.id;editor='video';link=''}}>
               {ui('Add YouTube link','YouTube-Link hinzufügen')}
             </button>
           {/if}
@@ -148,7 +191,13 @@
         {/if}
         {#if item.status==='published'&&editId===item.id}
           <div class="edit">
-            {#if video}
+            {#if editor==='listing'}
+              <ListingFields bind:value={name} disabled={busy}/>
+              <button disabled={busy||!publicName(name)} onclick={()=>saveName($session!.token,item.id)}>{ui('Publish name','Namen veröffentlichen')}</button>
+              {#if item.listing}
+                <button disabled={busy} onclick={()=>saveName($session!.token,item.id,true)}>{ui('Remove public name','Öffentlichen Namen entfernen')}</button>
+              {/if}
+            {:else if editor==='video'}
               {let duplicate=$derived(parsedVideo&&(item.videoIds?.includes(parsedVideo)||item.recordingId==='youtube.'+parsedVideo))}
               <label>{ui('YouTube link','YouTube-Link')}
                 <input type="url" disabled={busy} bind:value={link} placeholder="https://youtu.be/…"/>
@@ -180,6 +229,8 @@
 </section>
 
 <style>
+  .filter{width:min(100%,560px);margin-top:16px;box-sizing:border-box}
+  .top a{color:var(--accent);font-weight:600}
   .admin{color:var(--accent);font-weight:650;margin-left:auto}
   section{padding:clamp(12px,3vw,26px);border:1px solid var(--line);border-radius:8px;background:var(--panel)}
   .top,article{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;justify-content:space-between}

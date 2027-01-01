@@ -1,7 +1,8 @@
 import {isRecording,maxRequest,maxResponse,pair,submission,readJson,validId} from '../src/sync/community-wire.ts';
 import {tabSource} from '../src/sync/tab-source.ts';
 import {isVideoId,maxRelatedVideos} from '../src/sync/video-id.ts';
-import {find,listProposals,sources,submit} from './proposals.ts';
+import {publicName,queryLimit,terms} from '../src/sync/community-catalog.ts';
+import {find,listProposals,nameFields,searchCatalog,sources,submit} from './proposals.ts';
 import {timingIssue} from '../src/sync/community-rating.ts';
 import {isProvider,providers,validCursor} from '../src/sync/community-account.ts';
 import {beginLogin,configured,finishLogin,isOwner,issueSession,member,type AuthEnv} from './auth.ts';
@@ -15,8 +16,9 @@ interface Env extends AuthEnv {
 }
 
 const fields={
-  find:['scoreId','recordingId'],
-  submit:['scoreId','recordingId','duration','anchors','tabUrl'],
+  find:['scoreId','recordingId','id'],
+  submit:['scoreId','recordingId','duration','anchors','tabUrl','listing'],
+  search:['query','page'],listing:['id','listing'],
   sources:['recordingId'],source:['id','tabUrl'],
   video:['id','videoId','remove'],
   'admin-list':['view','query','page'],'admin-change':['action','id','reason'],
@@ -53,14 +55,14 @@ export default {
       const key=request.headers.get('CF-Connecting-IP')??'local';
       if(!(await env.REQUESTS.limit({key})).success)return reply(null,429);
       const db=env.DB;
-      const needsMember=!['find','sources','providers','login','exchange'].includes(action);
+      const needsMember=!['find','sources','search','providers','login','exchange'].includes(action);
       const actor=needsMember?await member(request,db):undefined;
       if(needsMember&&!actor)return reply(null,401);
       const author=actor?.id;
       if(action==='admin-list'||action==='admin-change'){
         if(!actor||!await isOwner(env,actor)||actor.githubUntil<=Date.now()/1000)return reply(null,403);
       }
-      if(!['find','sources','providers','mine','logout','admin-list'].includes(action)&&
+      if(!['find','sources','search','providers','mine','logout','admin-list'].includes(action)&&
         !(await env.WRITES.limit({key:author??'login:'+key})).success)return reply(null,429);
 
       let data;
@@ -100,6 +102,13 @@ export default {
           !reason.trim()||reason.length>reasonLimit||/[\x00-\x1f\x7f]/.test(reason))return reply(null,400);
         return await adminChange(db,actor!,change,id,reason.trim())?reply(true):reply(null,409);
       }
+      if(action==='search'){
+        const {query,page=0}=data;
+        if(typeof query!=='string'||query.length>queryLimit||!Number.isSafeInteger(page)||page<0||page>100000)return reply(null,400);
+        const words=terms(query);
+        if((query.trim()&&!words.length)||words.length>16)return reply(null,400);
+        return reply(await searchCatalog(db,words,page));
+      }
       if(action==='sources'){
         if(!isRecording(data.recordingId))return reply(null,400);
         return reply(await sources(db,data.recordingId));
@@ -107,7 +116,8 @@ export default {
       if(action==='find'){
         let source;
         try{source=pair(data);}catch{return reply(null,400);}
-        return reply(await find(db,source));
+        if(data.id!==undefined&&!validId(data.id))return reply(null,400);
+        return reply(await find(db,source,data.id));
       }
       if(action==='submit'){
         let proposal;
@@ -122,13 +132,21 @@ export default {
         if(timingIssue(proposal.anchors,proposal.duration))return reply(null,422);
         const url=tabSource(data.tabUrl);
         if(data.tabUrl!==undefined&&!url)return reply(null,400);
-        const id=await submit(db,author!,proposal,url);
+        const listing=publicName(data.listing);
+        if(data.listing!==undefined&&!listing)return reply(null,400);
+        const id=await submit(db,author!,proposal,url,listing);
         return id?reply(id,201):reply(null,409);
       }
 
       if(!validId(data.id))return reply(null,400);
       let stmt:D1PreparedStatement;
-      if(action==='video'){
+      if(action==='listing'){
+        const listing=publicName(data.listing);
+        if(data.listing!==null&&!listing)return reply(null,400);
+        stmt=db.prepare(`UPDATE proposals SET public_title=?,public_artist=?,search_name=?
+          WHERE id=? AND author_id=? AND id IN (SELECT id FROM community_visible WHERE id=?)`)
+          .bind(...nameFields(listing),data.id,author,data.id);
+      }else if(action==='video'){
         if(!isVideoId(data.videoId)||typeof data.remove!=='boolean')return reply(null,400);
         if(data.remove){
           stmt=db.prepare(`DELETE FROM proposal_videos WHERE proposal_id=? AND video_id=?

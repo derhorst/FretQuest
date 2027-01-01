@@ -7,6 +7,9 @@
   import MarkerTimes from './MarkerTimes.svelte';
   import TabLink from './TabLink.svelte';
   import VideoLinks from './VideoLinks.svelte';
+  import {scoreDetails} from '../playback/practice-state.ts';
+  import ListingFields from './ListingFields.svelte';
+  import {publicName} from './community-catalog.ts';
   import TabSourceField from './TabSourceField.svelte';
   import {tabSource} from './tab-source.ts';
   import CommunityAccount from './CommunityAccount.svelte';
@@ -17,7 +20,8 @@
   let enabled=$state(false),busy=$state(false),message=$state(''),login=$state(false);
   let matches=$state.raw<Match[]>([]),index=$state(0);
   let link=$state('');
-  $effect(()=>{if(!$session)link='';});
+  let publishName=$state(false),name=$state({title:'',artist:''});
+  $effect(()=>{if(!$session){link='';publishName=false;}});
   const current=$derived(matches[index]);
   const paceError=ui('Check marker spacing. Each bar must average between 0.1 and 60 seconds between markers.',
     'Prüfe die Markerabstände. Zwischen zwei Markern muss ein Takt im Schnitt 0,1 bis 60 Sekunden dauern.');
@@ -26,7 +30,7 @@
   function disconnect(){
     pending?.abort();
     pending=undefined;
-    enabled=busy=false;
+    publishName=enabled=busy=false;
     matches=[];
     login=false;
     message=link='';
@@ -47,7 +51,7 @@
       const code=error instanceof CommunityError?error.status:0;
       if(code===401&&token){clearSession(token);login=true;}
       message=code===401?ui('Session expired. Sign in again.','Sitzung abgelaufen. Melde dich erneut an.'):
-        code===409?ui('Already shared. Edit the link in My contributions.','Bereits geteilt. Ändere den Link unter Meine Beiträge.'):
+        code===409?ui('Already shared. Edit the name or link in My contributions.','Bereits geteilt. Ändere den Namen oder Link unter Meine Beiträge.'):
         code===422?paceError:
         code===404?ui('This action is unavailable. You cannot vote on your own submissions.',
           'Diese Aktion ist nicht verfügbar. Eigene Beiträge kannst du nicht bewerten.'):
@@ -85,11 +89,15 @@
       message=issue==='pace'?paceError:ui('Check the original marker position.','Prüfe die ursprüngliche Markerposition.');
       return;
     }
+    const listing=publishName?publicName(name):undefined;
+    if(publishName&&!listing)return;
+    const label=listing?'\n'+ui('Public song','Öffentlicher Song')+' · '+[listing.title,listing.artist].filter(Boolean).join(' – '):'';
     const source=url?'\n'+ui('Public tab source','Öffentliche Tab-Quelle')+' · '+url:'';
     if(!confirm(ui('Publish the two IDs, duration and '+anchors.length+' markers immediately? This replaces your previous suggestion for this pair.',
-        'Beide Kennungen, Dauer und '+anchors.length+' Marker sofort veröffentlichen? Dies ersetzt deinen bisherigen Vorschlag für dieses Paar.')+source))return;
+        'Beide Kennungen, Dauer und '+anchors.length+' Marker sofort veröffentlichen? Dies ersetzt deinen bisherigen Vorschlag für dieses Paar.')+label+source))return;
     void run(async service=>{
-      await service.submit({...target.profile,anchors},url);
+      await service.submit({...target.profile,anchors},url,listing);
+      publishName=false;
       link='';
       matches=[];
       return ui('Published. Track votes in My contributions.','Veröffentlicht. Bewertungen findest du unter Meine Beiträge.');
@@ -159,9 +167,17 @@
     </div>
     {#if $session||login}<CommunityAccount disabled={busy}/>{/if}
     {#if $session}
+      <label class="controls">
+        <input type="checkbox" disabled={busy} checked={publishName} onchange={e=>{
+          publishName=e.currentTarget.checked;
+          if(publishName)name={...$scoreDetails};
+        }}/>
+        {ui('Share title and artist in community search','Titel und Interpret für die Community-Suche freigeben')}
+      </label>
+      {#if publishName}<ListingFields bind:value={name} disabled={busy}/>{/if}
       <TabSourceField bind:value={link} disabled={busy}/>
       <div class="controls">
-        <button id="communitySubmit" disabled={busy||!!link.trim()&&!tabSource(link.trim())} onclick={share}>{ui('Publish markers','Marker veröffentlichen')}</button>
+        <button id="communitySubmit" disabled={busy||publishName&&!publicName(name)||!!link.trim()&&!tabSource(link.trim())} onclick={share}>{ui('Publish markers','Marker veröffentlichen')}</button>
       </div>
     {/if}
     <div role="status">{message}</div>

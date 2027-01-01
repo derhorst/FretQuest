@@ -12,6 +12,8 @@
   import {starters} from './starter-songs.ts';
   import SongForm from './SongForm.svelte';
   import AddYouTube from './AddYouTube.svelte';
+  import CommunitySongs from './CommunitySongs.svelte';
+  import type {CatalogPage,CatalogSong} from '../sync/community-catalog.ts';
   import Contributions from './Contributions.svelte';
   import {endpoint} from '../sync/community-session.ts';
 
@@ -26,6 +28,15 @@
   let revision=0;
   let ready=$state(false);
   const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
+  const showCommunity=$derived(!!endpoint&&hash==='#community');
+  let results=$state.raw<CatalogPage & {query:string;page:number}>();
+  let contribution=$state.raw<CatalogSong>();
+  let origin=$state('#community');
+  function choose(item:CatalogSong){
+    contribution=item;
+    origin=hash;
+    location.hash='#add';
+  }
   const showContributions=$derived(!!endpoint&&hash==='#contributions');
 
   let query=$state(''),sort=$state('last'),favorites=$state(false),tuning=$state(''),capo=$state('');
@@ -96,9 +107,20 @@
   function source(backing?:Backing){
     return !backing?tr('No recording'):backing.kind==='youtube'?'YouTube · '+backing.id:backing.name;
   }
+  function navigate(){
+    menu=undefined;
+    hash=location.hash;
+    if(hash!=='#add'&&hash!=='#paste')contribution=undefined;
+    if(hash!=='#add')dropped=[];
+    // Returning from import keeps the search. Editing a contribution can
+    // change the public results, so refresh on the next visit.
+    if(showContributions||hash==='#admin')results=undefined;
+    if(!studio)void refresh();
+    window.scrollTo(0,0);
+  }
 </script>
 
-<svelte:window onhashchange={()=>{menu=undefined;hash=location.hash;if(hash!=='#add')dropped=[];if(!studio)void refresh();window.scrollTo(0,0)}} onpageshow={event=>{if(event.persisted)void refresh();}}
+<svelte:window onhashchange={navigate} onpageshow={event=>{if(event.persisted)void refresh();}}
   onpointerdown={dismissOutside} onfocusin={dismissOutside} onkeydown={e=>{if(menu&&e.key==='Escape')closeMenu()}}/>
 {#if endpoint&&hash==='#admin'}
   {#await import('./Administration.svelte')}
@@ -113,7 +135,7 @@
     {#await import('../studio/Studio.svelte')}
       <main>{tr('Loading…')}</main>
     {:then module}
-      {#key hash}<module.default {rows} {hash} {dropped} {refresh}/>{/key}
+      {#key hash}<module.default {rows} {hash} {dropped} {refresh} {contribution} {origin}/>{/key}
     {:catch error}
       <main role="alert">{String(error)}</main>
     {/await}
@@ -129,12 +151,15 @@
   </PageHeader>
   <div class="pageBody">
   <nav class="sectionTabs" aria-label={ui('Collections','Sammlungen')}>
-    <a href="#saved" aria-current={!showStarters&&!showContributions?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
+    <a href="#saved" aria-current={!showStarters&&!showContributions&&!showCommunity?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
     <a href="#starters" aria-current={showStarters?'page':undefined}>{ui('Starter Songs','Starter-Songs')} <span>{starters.length}</span></a>
-    {#if endpoint}<a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
+    {#if endpoint}<a href="#community" aria-current={showCommunity?'page':undefined}>{ui('Community','Community')}</a>
+      <a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
   </nav>
-  {#if showContributions}
-    <Contributions songs={rows}/>
+  {#if showCommunity}
+    <CommunitySongs songs={rows} {choose} bind:results/>
+  {:else if showContributions}
+    <Contributions songs={rows} {choose}/>
   {:else if showStarters}
     <StarterSongs/>
   {:else}

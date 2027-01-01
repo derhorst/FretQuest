@@ -537,6 +537,18 @@ Votes and marker coverage rank the suggestions. Select **Apply markers** to use 
 The Fretted Pages workflow uses the production Worker.
 Forks have no configured public endpoint by default.
 
+Open **My songs → Community** to browse contributions without signing in.
+Search by title, artist, tab link or YouTube ID. Select **Import** and choose
+the matching score file or paste the tab. Fretted reuses an existing score
+when possible and fills in the original YouTube link. For local audio, choose
+your own recording. The import checks both IDs before offering shared markers.
+Your saved timing takes priority. No score or audio files are downloaded.
+
+To make a contribution searchable by name, select **Share title and artist
+in community search** when publishing, or **Share song name** under **My
+contributions**. Both fields are optional for submissions. You can also search
+your own contributions by local song name or ID on this device.
+
 If you only have the recording, open **My songs → Add song → Find tabs for a recording**.
 Choose an audio file or paste a YouTube link and select **Find tabs**. Open a
 community link and import the tab to check if it matches the shared score.

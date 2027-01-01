@@ -34,8 +34,15 @@ export function findSource(rows:Song[],key:string){
   }
 }
 
-export function findSong(rows:Song[],key:string){
-  return rows.find(s=>s.key===key)??findSource(rows,key);
+// A library key can refer to a different active recording. A link from
+// community results explicitly requests the recording shown in the result.
+export function sourceLink(song:Song){
+  return 'practice.html?'+new URLSearchParams({song:song.key,source:songKey(song.scoreId,song.backing)});
+}
+
+export function findSong(rows:Song[],key:string,source?:string|null){
+  const song=rows.find(s=>s.key===key)??findSource(rows,key);
+  return song&&source?findSource([song],source):song;
 }
 
 function scoreIdentity(song:Song){

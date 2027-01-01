@@ -1965,7 +1965,7 @@ if (scalePage) {
   } else if(!key)loadExample();
   else {
     try{
-      const song=findSong(await listSongs(),key);
+      const song=findSong(await listSongs(),key,new URLSearchParams(location.search).get('source'));
       if(!song)throw Error('Missing library entry');
       const [file,audio]=await readSong(song);
       await openScore(file,song,audio);

@@ -1,3 +1,4 @@
+import {catalogSize,searchText,type Listing,type CatalogSong} from '../src/sync/community-catalog.ts';
 import {pageSize,type Cursor,type Contribution} from '../src/sync/community-account.ts';
 import {maxRequest,pair,submission,validId} from '../src/sync/community-wire.ts';
 import {timingIssue,timingQuality,type Feedback} from '../src/sync/community-rating.ts';
@@ -11,28 +12,61 @@ function videoFields(json:string){
   return videoIds.length?{videoIds}:{};
 }
 
+type PublicFields={public_title:string|null;public_artist:string|null;videos:string};
+function publicFields<T extends PublicFields>({public_title,public_artist,videos,...item}:T){
+  return {...item,...(public_title?{listing:{title:public_title,artist:public_artist??''}}:{}),...videoFields(videos)};
+}
+
+export function nameFields(listing?:Listing){
+  return [listing?.title??null,listing?.artist??null,listing?searchText(listing.title+' '+listing.artist):null];
+}
+
+export async function searchCatalog(db:D1Database,words:string[],page:number){
+  // Match whole sets of words in any order. Keep the returned page independent
+  // of private account data and large marker arrays. Only one result per pair.
+  const filters=words.map(()=>'instr(haystack,?)>0').join(' AND ')||'1';
+  const {results}=await db.prepare(`
+    WITH searchable AS (
+      SELECT id,score_id AS scoreId,recording_id AS recordingId,duration,public_title,public_artist,
+        tab_url AS tabUrl,up,down,standing,created_at,0.8*trust+0.2*quality AS rank,${videoList},
+        coalesce(search_name,'')||' '||lower(coalesce(tab_url,''))||' '||
+        CASE WHEN recording_id LIKE 'youtube.%' THEN lower(substr(recording_id,9)) ELSE '' END||' '||
+        coalesce((SELECT lower(group_concat(video_id,' ')) FROM proposal_videos v WHERE v.proposal_id=p.id),'') AS haystack
+      FROM community_visible p WHERE version=1 AND
+        (public_title IS NOT NULL OR tab_url IS NOT NULL OR recording_id LIKE 'youtube.%'
+          OR EXISTS(SELECT 1 FROM proposal_videos v WHERE v.proposal_id=p.id))
+    ), ranked AS (
+      SELECT *,row_number() OVER (PARTITION BY scoreId,recordingId ORDER BY rank DESC,id) AS position
+      FROM searchable WHERE ${filters}
+    )
+    SELECT id,scoreId,recordingId,duration,public_title,public_artist,tabUrl,up,down,standing,videos
+    FROM ranked WHERE position=1 ORDER BY rank DESC,created_at DESC,id LIMIT ? OFFSET ?`)
+    .bind(...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields>();
+  return {items:results.slice(0,catalogSize).map(publicFields),more:results.length>catalogSize};
+}
+
 export async function listProposals(db:D1Database,author:string,cursor?:Cursor){
   const {results}=await db.prepare(`
     SELECT id,score_id AS scoreId,recording_id AS recordingId,created_at AS createdAt,
       CASE WHEN status='revoked' THEN 'revoked' WHEN superseded=1 THEN 'superseded'
         WHEN standing='low' THEN 'hidden' ELSE status END AS status,
-      duration,json_array_length(anchors) AS markers,up,down,standing,tab_url AS tabUrl,${videoList}
+      public_title,public_artist,duration,json_array_length(anchors) AS markers,up,down,standing,tab_url AS tabUrl,${videoList}
     FROM community_scores p WHERE author_id=?
       AND (created_at,id)<(?,?)
     ORDER BY created_at DESC,id DESC LIMIT ?`)
-    .bind(author,cursor?.createdAt??Number.MAX_SAFE_INTEGER,cursor?.id??'',pageSize+1).all<Contribution & {videos:string}>();
-  const items=results.slice(0,pageSize).map(({videos,...item})=>({...item,...videoFields(videos)}));
+    .bind(author,cursor?.createdAt??Number.MAX_SAFE_INTEGER,cursor?.id??'',pageSize+1).all<Contribution & PublicFields>();
+  const items=results.slice(0,pageSize).map(publicFields);
   return {items,more:results.length>pageSize};
 }
 
-export async function find(db:D1Database,source:ReturnType<typeof pair>){
+export async function find(db:D1Database,source:ReturnType<typeof pair>,id?:string){
   // Rank the whole pair before limiting the response, so new uploads cannot
   // displace established suggestions by pushing them out of the newest ten.
   const rows=await db.prepare(`
     SELECT id,duration,anchors,up,down,standing,tab_url AS tabUrl,${videoList} FROM community_visible p
-    WHERE score_id=? AND recording_id=? AND version=1 AND length(anchors)<=?
+    WHERE score_id=? AND recording_id=? AND version=1 AND length(anchors)<=? AND (? IS NULL OR id=?)
     ORDER BY (0.8*trust+0.2*quality) DESC, id LIMIT 10`)
-    .bind(source.scoreId,source.recordingId,maxRequest).all<Row>();
+    .bind(source.scoreId,source.recordingId,maxRequest,id??null,id??null).all<Row>();
   return rows.results.flatMap(({id,duration,anchors,up,down,standing,tabUrl,videos})=>{
     try{
       if(!validId(id))return [];
@@ -58,7 +92,7 @@ export async function sources(db:D1Database,recordingId:string){
   return readTabSources(results.map(row=>({...row,related:row.related===1})));
 }
 
-export async function submit(db:D1Database,author:string,proposal:ReturnType<typeof submission>,tabUrl?:string){
+export async function submit(db:D1Database,author:string,proposal:ReturnType<typeof submission>,tabUrl?:string,listing?:Listing){
   const {scoreId,recordingId,duration,anchors}=proposal;
   const id=crypto.randomUUID();
   const timeline=anchors.map(a=>[a.bar,Math.round(a.seconds*1000)]);
@@ -68,12 +102,12 @@ export async function submit(db:D1Database,author:string,proposal:ReturnType<typ
     db.prepare('INSERT OR IGNORE INTO arrangements(score_id) VALUES (?)').bind(scoreId),
     db.prepare('INSERT OR IGNORE INTO recordings(id) VALUES (?)').bind(recordingId),
     db.prepare(`INSERT INTO proposals
-      (id,score_id,recording_id,author_id,version,duration,anchors,status,quality,timing_id,tab_url,previous_id)
-      VALUES (?,?,?,?,1,?,?,'published',?,?,?,(SELECT id FROM proposals WHERE score_id=? AND recording_id=?
+      (id,score_id,recording_id,author_id,version,duration,anchors,status,quality,timing_id,tab_url,public_title,public_artist,search_name,previous_id)
+      VALUES (?,?,?,?,1,?,?,'published',?,?,?,?,?,?,(SELECT id FROM proposals WHERE score_id=? AND recording_id=?
         AND author_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1))
       ON CONFLICT DO NOTHING`)
       .bind(id,scoreId,recordingId,author,duration,JSON.stringify(anchors),
-        timingQuality(anchors,duration),timingId,tabUrl??null,scoreId,recordingId,author)
+        timingQuality(anchors,duration),timingId,tabUrl??null,...nameFields(listing),scoreId,recordingId,author)
   ]);
   return results[2].meta.changes?id:undefined;
 }
