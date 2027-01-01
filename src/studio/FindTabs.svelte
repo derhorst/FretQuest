@@ -6,12 +6,14 @@
   import {endpoint} from '../sync/community-session.ts';
   import {transport} from '../sync/community-client.ts';
   import {readTabSources,type TabSource} from '../sync/tab-source.ts';
+  import type {TabChoice} from './tab-import.ts';
   import {feedbackText} from '../sync/community-labels.ts';
   import TabLink from '../sync/TabLink.svelte';
 
-  let {audio,add,scoreIds}:{audio:File[];add:(files:File[])=>Promise<void>;scoreIds:string[]}=$props();
+  let {audio,add,scoreIds,importSource}:{audio:File[];importSource:(selection:TabChoice)=>void;add:(files:File[])=>Promise<void>;scoreIds:string[]}=$props();
   let selected=$state.raw<File>(),video=$state(''),message=$state(''),busy=$state(false);
   let rows=$state.raw<TabSource[]>([]);
+  let recording=$state.raw<Pick<TabChoice,'video'|'audio'>>({});
   let pending:AbortController|undefined;
   const file=$derived(selected??(audio.length===1&&!video?audio[0]:undefined));
   function reset(){
@@ -30,13 +32,14 @@
     busy=true;
     const controller=pending=new AbortController();
     try{
+      recording=file?{audio:file}:{video:id!};
       const recordingId=file?await fileId(await file.arrayBuffer()):'youtube.'+id;
       if(controller.signal.aborted)return;
       const data=await transport(endpoint,'',controller.signal)('sources',{version:1,recordingId});
       if(controller.signal.aborted)return;
       rows=readTabSources(data);
-      message=rows.length?ui('Community links open in a new tab. Import your tab file here to check for a match.',
-        'Community-Links öffnen sich in einem neuen Tab. Importiere deine Tab-Datei hier, um sie abzugleichen.'):
+      message=rows.length?ui('Choose a tab to import with this recording.',
+        'Wähle einen Tab für den Import mit dieser Aufnahme.'):
         ui('No tab sources shared for this recording yet.','Für diese Aufnahme gibt es noch keine Tab-Quellen.');
     }catch{if(!controller.signal.aborted)message=ui('Could not search for tabs. Please try again.','Tab-Suche fehlgeschlagen. Versuche es erneut.');}
     finally{if(controller===pending){pending=undefined;busy=false;}}
@@ -73,7 +76,14 @@
     {#if message}<small role="status">{message}</small>{/if}
     {#each rows as row}
       <div>
-        <TabLink url={row.tabUrl}/>
+        <div class="line">
+          <TabLink url={row.tabUrl}/>
+          {#if !scoreIds.length}
+            <button onclick={()=>importSource({source:row,origin:'#add',...recording})}>
+              {ui('Import','Importieren')} →
+            </button>
+          {/if}
+        </div>
         {#if row.related}
           <small>{ui('Linked video. The shared timing belongs to a different recording.',
             'Verknüpftes Video. Die geteilten Marker gehören zu einer anderen Aufnahme.')}</small>

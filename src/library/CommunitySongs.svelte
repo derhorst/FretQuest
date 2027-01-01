@@ -9,6 +9,7 @@
   import {displaySong} from './song-meta.ts';
   import {sourceLink} from './song-sources.ts';
   import {synced} from './song-stats.ts';
+  import {tabInfo} from '../studio/tab-import.ts';
   import {libraryScore} from '../studio/community-import.ts';
   import type {Song} from './song-store.ts';
 
@@ -77,9 +78,10 @@
       {let song=$derived(libraryScore(songs,item))}
       {let original=$derived(item.recordingId.startsWith('youtube.')?item.recordingId.slice(8):'')}
       {let saved=$derived(song?.backing)}
+      {let info=$derived(item.listing??song??tabInfo(item.tabUrl))}
       <article>
         <div class="info">
-          <h2>{item.listing?displaySong(item.listing):song?displaySong(song):sourceLabel(item)}</h2>
+          <h2>{info?displaySong(info):sourceLabel(item)}</h2>
           <div class="meta">
             <span>{Math.floor(item.duration/60)}:{String(Math.floor(item.duration)%60).padStart(2,'0')}</span>
             <span>{feedbackText(item)}</span>
@@ -91,7 +93,9 @@
           {:else}
             <span>{ui('Local recording','Lokale Aufnahme')}</span>
           {/if}
-          {#if item.videoIds?.length} · {item.videoIds.length} {ui('related videos','weitere Videos')}{/if}
+          {#if item.videoIds?.length}
+            · {item.videoIds.length} {item.videoIds.length===1?ui('linked video','verknüpftes Video'):ui('linked videos','verknüpfte Videos')}
+          {/if}
         </div>
         <div class="actions">
           {#if saved&&song}

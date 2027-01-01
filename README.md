@@ -247,7 +247,8 @@ recordings or a single Fretted project. For a batch, give each score and recordi
 a matching base name. Fretted ignores case, separators and common labels like
 “tabs” and “official audio”. Review the recording for each row and choose any
 ambiguous pairs yourself. Identical pairs are marked as duplicates. **Paste tabs
-or chords** accepts ASCII tabs, chord sheets and ChordPro.
+or chords** accepts ASCII tabs, chord sheets and ChordPro on the same screen.
+Editing the pasted text leaves other files in the import list intact.
 
 Review title, artist, guitar track, tuning, capo, time signature, difficulty,
 sections and chord names. The preview plays a short synthesized sample of the
@@ -538,11 +539,18 @@ The Fretted Pages workflow uses the production Worker.
 Forks have no configured public endpoint by default.
 
 Open **My songs → Community** to browse contributions without signing in.
-Search by title, artist, tab link or YouTube ID. Select **Import** and choose
-the matching score file or paste the tab. Fretted reuses an existing score
-when possible and fills in the original YouTube link. For local audio, choose
-your own recording. The import checks both IDs before offering shared markers.
-Your saved timing takes priority. No score or audio files are downloaded.
+Search by title, artist, tab link or YouTube ID. Select **Import**. Fretted
+reuses a saved score when available. The same screen always offers a file
+picker, drag and drop, and a text box for pasting tabs. Use **Open source** to
+visit a linked tab. The import fills in shared details and selects the original
+YouTube video, a linked video if needed, or the linked video you searched for.
+Use **Edit song details and recording** to change the selection. For older
+entries without a name, Fretted can suggest one from an Ultimate Guitar link.
+
+Editing the tab keeps your changes to the song details. Shared timing requires
+an exact score and recording match. The importer can recover the original line
+endings and final newline of a pasted tab. Other differences leave the timing
+unassigned. Your saved timing takes priority. No scores or audio are downloaded.
 
 To make a contribution searchable by name, select **Share title and artist
 in community search** when publishing, or **Share song name** under **My

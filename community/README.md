@@ -164,8 +164,10 @@ pair. Enter title or artist words in any order, a tab URL, or a YouTube link
 or ID. The browser removes query parameters from pasted page links and extracts
 video IDs from YouTube URLs. An empty query browses the catalog.
 
-Choose **Import** to reuse a matching local score or select a file and recording.
-You can also paste tabs. The app checks the score and recording IDs and looks up
+Choose **Import** to reuse a matching local score. The import screen always
+offers both file selection and a text box. Shared song details and a linked
+video are prefilled even if a single score differs from the original. You can
+edit these suggestions. The app checks the score and recording IDs and looks up
 the selected revision again before importing markers. Existing sync maps take
 priority. Related videos need separate timing. The catalog serves links and
 metadata only. It never fetches the linked pages, tabs or recordings.
@@ -182,9 +184,9 @@ match local song names and IDs. Those search terms stay in the browser.
 **My songs → Add song → Find tabs for a recording** works without signing in.
 Choose a file or enter a YouTube link. **Find tabs** sends only the recording
 hash or video ID. The results include up to ten distinct public links, their
-score hashes and the votes on the corresponding timing suggestions. Import
-the tab to check for an exact score match. Different encodings of the same
-recording have different hashes.
+score hashes and the votes on the corresponding timing suggestions. Choose
+**Import** on a result to keep your recording selected for either file or
+text import. Different encodings of the same recording have different hashes.
 
 Share only public HTTPS pages. The full URL, including any query string, is
 public. The Worker checks the URL format without fetching the page. Links

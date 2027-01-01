@@ -13,6 +13,8 @@
   import SongForm from './SongForm.svelte';
   import AddYouTube from './AddYouTube.svelte';
   import CommunitySongs from './CommunitySongs.svelte';
+  import {libraryScore} from '../studio/community-import.ts';
+  import {selectedVideo,type TabChoice} from '../studio/tab-import.ts';
   import type {CatalogPage,CatalogSong} from '../sync/community-catalog.ts';
   import Contributions from './Contributions.svelte';
   import {endpoint} from '../sync/community-session.ts';
@@ -20,7 +22,7 @@
   import {mountDrop} from './file-drop.ts';
   let dropped=$state.raw<File[]>([]);
   let hash=$state(location.hash);
-  const studio=$derived(/^#(add$|paste$|create$|arrange=|export=)/.test(hash));
+  const studio=$derived(/^#(add$|import$|paste$|create$|arrange=|export=)/.test(hash));
   let form=$state<SongForm>()!;
   let video=$state<AddYouTube>()!;
   let rows=$state.raw<Song[]>([]);
@@ -30,12 +32,18 @@
   const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
   const showCommunity=$derived(!!endpoint&&hash==='#community');
   let results=$state.raw<CatalogPage & {query:string;page:number}>();
-  let contribution=$state.raw<CatalogSong>();
-  let origin=$state('#community');
+  let choice=$state.raw<TabChoice>();
   function choose(item:CatalogSong){
-    contribution=item;
-    origin=hash;
-    location.hash='#add';
+    const query=hash==='#community'?results?.query:'';
+    const saved=libraryScore(rows,item);
+    const moreVideos=!!(saved&&synced(saved)&&item.videoIds?.length);
+    const video=saved?.backing?.kind==='local'&&!moreVideos?undefined:selectedVideo(item,query,moreVideos);
+    importSource({source:item,origin:hash,video});
+  }
+  function importSource(selection:TabChoice){
+    dropped=[];
+    choice=selection;
+    location.hash='#import';
   }
   const showContributions=$derived(!!endpoint&&hash==='#contributions');
 
@@ -54,9 +62,10 @@
   onMount(()=>{
     void initRecords().then(refresh);
     return mountDrop(undefined,files=>{
-      if(studio&&hash!=='#add'&&!confirm(ui('Switch to file import?','Zum Dateiimport wechseln?')))return;
+      const importing=hash==='#add'||hash==='#paste'||hash==='#import';
+      if(studio&&!importing&&!confirm(ui('Switch to file import?','Zum Dateiimport wechseln?')))return;
       dropped=files;
-      location.hash='#add';
+      if(!importing)location.hash='#add';
     });
   });
   const player=(song:Song)=>'practice.html?song='+encodeURIComponent(song.key);
@@ -110,7 +119,7 @@
   function navigate(){
     menu=undefined;
     hash=location.hash;
-    if(hash!=='#add'&&hash!=='#paste')contribution=undefined;
+    if(hash!=='#import')choice=undefined;
     if(hash!=='#add')dropped=[];
     // Returning from import keeps the search. Editing a contribution can
     // change the public results, so refresh on the next visit.
@@ -135,7 +144,7 @@
     {#await import('../studio/Studio.svelte')}
       <main>{tr('Loading…')}</main>
     {:then module}
-      {#key hash}<module.default {rows} {hash} {dropped} {refresh} {contribution} {origin}/>{/key}
+      {#key hash}<module.default {rows} {hash} {dropped} {refresh} {choice} {importSource}/>{/key}
     {:catch error}
       <main role="alert">{String(error)}</main>
     {/await}

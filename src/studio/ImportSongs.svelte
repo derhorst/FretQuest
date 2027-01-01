@@ -18,18 +18,20 @@
   import ContributionSummary from './ContributionSummary.svelte';
   import {exactSource,fetchMarkers,libraryScore,videosFor} from './community-import.ts';
   import {transport} from '../sync/community-client.ts';
-  import type {CatalogSong} from '../sync/community-catalog.ts';
+  import {importInfo,pastedTab,type TabChoice} from './tab-import.ts';
   import {songInfo} from '../library/song-meta.ts';
   import {synced} from '../library/song-stats.ts';
   import {endpoint} from '../sync/community-session.ts';
 
-  let {rows,paste,dropped,refresh,contribution,origin}:{rows:Song[];contribution?:CatalogSong;origin:string;paste:boolean;dropped:File[];refresh:()=>Promise<void>}=$props();
-  type Row={file:File;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
+  let {rows,dropped,refresh,choice,importSource}:{rows:Song[];choice?:TabChoice;importSource:(selection:TabChoice)=>void;dropped:File[];refresh:()=>Promise<void>}=$props();
+  type Row={file:File;pasted?:boolean;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
     title:string;artist:string;audio?:File;audioId?:string;link:string;project?:Manifest;
     suggested?:{title:string;artist:string};album?:string;duration?:number;timing?:Timing;manual?:boolean;error:string;busy:boolean;version:number;complete?:boolean};
   let items=$state<Row[]>([]),audio=$state<File[]>([]),selected=$state(0),text=$state(''),status=$state(''),issue=$state('');
   let saving=$state(false),analysis=$state.raw<AbortController>(),analysisText=$state('');
   let timer:number|undefined;
+  const source=$derived(choice?.source);
+  const contribution=$derived(source&&'recordingId' in source?source:undefined);
   const available=$derived(contribution&&libraryScore(rows,contribution));
   const videos=$derived(contribution?videosFor(contribution):[]);
   const controller=new AbortController();
@@ -67,32 +69,36 @@
   }
   onDestroy(()=>{clearTimeout(timer);stop();controller.abort();});
   onMount(()=>{
+    if(choice?.audio)audio.push(choice.audio);
     const saved=available;
-    if(!saved||paste||dropped.length)return;
+    if(!saved||dropped.length)return;
     void readSong(saved).then(async([score,sound])=>{
       if(controller.signal.aborted||items.length)return;
       if(sound)audio.push(sound);
-      await inspect(add(score,sound));
+      await inspect(add(score,choice?.video?undefined:sound));
     }).catch(()=>{issue=ui('Choose the score file again.','Wähle die Partiturdatei erneut aus.');});
   });
   async function inspect(r:Row,keep=false){
     const version=++r.version;
     r.busy=true;r.error='';r.timing=undefined;r.audioId=undefined;
     try{
-      const data=await inspectSong(r.file,r.audio,paste);
+      const data=await inspectSong(r.file,r.audio,!!r.pasted);
       if(version!==r.version)return;
       if(!data.parsed||!data.score)throw Error(data.message||tr('No playable guitar track found.'));
-      const match=!r.project&&contribution?.scoreId===data.parsed.scoreId;
+      const match=!r.project&&source?.scoreId===data.parsed.scoreId;
+      // A single score can be a different export of the selected song.
+      // For a batch, only associate the entry with a matching file.
+      const selectedSource=!r.project&&(match||items.length===1)?source:undefined;
       const saved=match?available:undefined;
       const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??saved?.track??data.parsed.track;
       r.score=data.score;r.album=data.album;r.duration=data.duration;
       r.parsed=selectTrack(r.file,data.parsed.scoreId,r.score,track);
-      const suggested=saved?songInfo(saved):match&&contribution?.listing?contribution.listing:data.info;
+      const suggested=saved?songInfo(saved):selectedSource?importInfo(selectedSource,data.score,data.info):data.info;
       if(!keep||r.title===r.suggested?.title)r.title=r.project?.title??suggested.title;
       if(!keep||r.artist===r.suggested?.artist)r.artist=r.project?.artist??suggested.artist;
       r.suggested=suggested;
-      if(match&&!r.audio&&!keep&&!r.link&&contribution?.recordingId.startsWith('youtube.'))
-        r.link='https://youtu.be/'+contribution.recordingId.slice(8);
+      if(selectedSource&&!r.audio&&!r.manual&&choice?.video)
+        r.link='https://youtu.be/'+choice.video;
       const audioId=r.audio?await fileId(await r.audio.arrayBuffer()):undefined;
       if(version!==r.version)return;
       r.audioId=audioId;
@@ -113,6 +119,7 @@
   }
   function attach(r:Row,file?:File){
     stop();r.audio=file;r.manual=true;r.link='';
+    if(!file&&choice?.video&&(items.length===1||source?.scoreId===r.parsed?.scoreId))r.link='https://youtu.be/'+choice.video;
     void inspect(r,true);
   }
   let pending=$state.raw<Awaited<ReturnType<typeof unpack>>>();
@@ -162,7 +169,10 @@
       const batch=items.filter(r=>!r.project&&!r.complete);
       const pairs=pairFiles(batch.map(r=>r.file),audio);
       for(const [i,r] of batch.entries()){
-        if(!r.manual&&!r.link&&!r.audio&&pairs[i])r.audio=pairs[i];
+        if(!r.manual&&!r.link&&!r.audio&&pairs[i]){
+          r.audio=pairs[i];
+          if(r.pasted&&r.busy&&!r.parsed)continue;
+        }
         else if(r.version)continue;
         await inspect(r,!!r.parsed);
       }
@@ -170,15 +180,47 @@
   }
   $effect(()=>{const files=dropped;if(files.length)queueMicrotask(()=>void enqueue(files));});
   function pick(input:HTMLInputElement){void enqueue(Array.from(input.files??[]));input.value='';}
-  function changed(){
+  // The text box owns one row in the batch. Editing it must never replace
+  // a selected file, its metadata or its sync settings.
+  let draft:Row|undefined;
+  function removeRow(index:number,keepDraft=false){
+    stop();
+    const [removed]=items.splice(index,1);
+    removed.version++;
+    if(removed===draft){
+      clearTimeout(timer);
+      if(!keepDraft){draft=undefined;text='';}
+    }
+    selected=Math.max(0,selected>index?selected-1:Math.min(selected,items.length-1));
+  }
+  function changed(value:string){
     stop();clearTimeout(timer);
-    const previous=items[0];
-    items=[];selected=0;
-    if(text.trim())timer=window.setTimeout(()=>{
-      const r=add(new File([text],'Tablature.txt'),previous?.audio??audio[0]);
-      if(!contribution||previous?.manual)r.link=previous?.link??'';
-      void inspect(r);
-    },320);
+    issue=status='';
+    if(!value.trim()){
+      const index=draft?items.indexOf(draft):-1;
+      if(index!==-1)removeRow(index,true);
+      return;
+    }
+    if(!draft||draft.complete){
+      const sound=detached.length===1?detached[0]:undefined;
+      draft=add(new File([],'Tablature.txt'),sound);
+      draft.pasted=true;
+    }else if(!items.includes(draft))items.push(draft);
+    const r=draft;
+    selected=items.indexOf(r);
+    const version=++r.version;
+    r.busy=true;
+    r.score=r.parsed=r.timing=undefined;
+    timer=window.setTimeout(async()=>{
+      try{
+        const file=await pastedTab(value,source?.scoreId);
+        if(controller.signal.aborted||version!==r.version)return;
+        r.file=file;
+        await inspect(r,!!r.suggested);
+      }catch(e){
+        if(version===r.version){r.error=errorText(e);r.busy=false;}
+      }
+    },250);
   }
   async function check(r:Row){
     if(!r.score||!r.audio)return;
@@ -261,23 +303,25 @@
 </script>
 
 <div class="stack" inert={saving}>
-  {#if contribution}<ContributionSummary item={contribution} {origin} needScore={!items.length}/>{/if}
-  {#if paste}
-    <label>{ui('ASCII tab, chord sheet or ChordPro','ASCII-Tab, Akkordblatt oder ChordPro')}
-      <textarea id="songText" rows="6" wrap="off" maxlength="500000" bind:value={text} oninput={changed}
-        placeholder={ui('Paste six strings or group chords with bar lines','Sechs Saiten einfügen oder Akkorde mit Taktstrichen gruppieren')}></textarea>
-    </label>
-  {:else}
+  {#if choice}
+    <ContributionSummary {choice} info={row?.parsed?row:undefined}
+      audio={row?row.audio:choice.audio} video={row?.parsed?videoId(row.link):choice.video}/>
+  {/if}
+  <div class="inputs">
     <div class="drop">
-      <div>
-        <strong>{ui('Drop scores, recordings or a .fretted project here','Noten, Aufnahmen oder ein .fretted-Projekt hier ablegen')}</strong>
-        <small>Guitar Pro · MusicXML · MIDI · ChordPro · ASCII · MP3 · FLAC · OGG · YouTube</small>
-      </div>
+      <strong>{ui('Import files','Dateien importieren')}</strong>
+      <small>{ui('Drop Guitar Pro, MusicXML, MIDI, audio or a Fretted project here.',
+        'Guitar Pro, MusicXML, MIDI, Audio oder ein Fretted-Projekt hier ablegen.')}</small>
       <label class="file">{ui('Choose files','Dateien wählen')}<input id="newGP" type="file" multiple {accept} disabled={saving} onchange={e=>pick(e.currentTarget)}/></label>
     </div>
-  {/if}
-  {#if endpoint&&!pending&&!paste&&!contribution}
-    <FindTabs {audio} add={enqueue} scoreIds={items.flatMap(r=>r.parsed?[r.parsed.scoreId]:[])}/>
+    <label class="paste">
+      <strong>{ui('Paste tabs or chords','Tabs oder Akkorde einfügen')}</strong>
+      <textarea id="songText" rows="4" wrap="off" maxlength="500000" bind:value={text} oninput={e=>changed(e.currentTarget.value)}
+        placeholder={ui('Paste an ASCII tab, chord sheet or ChordPro…','ASCII-Tab, Akkordblatt oder ChordPro einfügen …')}></textarea>
+    </label>
+  </div>
+  {#if endpoint&&!pending&&!choice}
+    <FindTabs {audio} {importSource} add={enqueue} scoreIds={items.flatMap(r=>r.parsed?[r.parsed.scoreId]:[])}/>
   {/if}
   {#if pending}
     <section class="box">
@@ -289,7 +333,7 @@
   {/if}
   {#if issue}<p role="alert">{issue}</p>{/if}
   {#if status}<p class="ok" role="status">{status}</p>{/if}
-  {#if detached.length}
+  {#if detached.length&&(!choice||items.length)}
     <small>{ui('Unassigned recordings','Nicht zugeordnete Aufnahmen')} · {detached.map(f=>f.name).join(' · ')}</small>
   {/if}
   {#if items.length}
@@ -309,75 +353,83 @@
       {/if}
       {#if row}
         <section class="box">
-          <div class="line">
-            <h2>{row.project?'Fretted':row.file.name}</h2>
-            <button disabled={saving} onclick={()=>{stop();items.splice(selected,1);selected=Math.max(0,selected-1)}}>{tr('Remove')}</button>
-          </div>
+          {#if !row.pasted||items.length>1}
+            <div class="line">
+              <h2>{row.project?'Fretted':row.pasted?ui('Pasted tab','Eingefügter Tab'):row.file.name}</h2>
+              <button disabled={saving} onclick={()=>removeRow(selected)}>{tr('Remove')}</button>
+            </div>
+          {/if}
           {#if row.busy}<p role="status">{tr('Reading files…')}</p>
           {:else if row.error}<p role="alert">{row.error}</p>
           {:else if row.complete}<p class="ok">✓ {tr('Saved locally')}</p>
           {:else if row.score&&row.parsed&&summary}
             {let current=$derived(row)}
-            <div class="pair">
-              <label>{tr('Title')}<input id="newTitle" maxlength="200" bind:value={row.title}/></label>
-              <label>{tr('Artist')}<input id="newArtist" maxlength="200" bind:value={row.artist}/></label>
-            </div>
-            <div class="pair">
-              <label>{tr('Track')}
-                <select disabled={!!row.project} value={row.parsed.track} onchange={e=>{
-                  current.parsed=selectTrack(current.file,current.parsed!.scoreId,current.score!,Number(e.currentTarget.value));
-                }}>
-                  {#each playable(row) as t}<option value={t.index}>{t.name} · {t.strings}</option>{/each}
-                </select>
-              </label>
-              {#if !row.project}
-                <label>{tr('Recording')}
-                  <select value={row.audio} onchange={e=>attach(current,audio[e.currentTarget.selectedIndex-1])}>
-                    <option value={undefined}>{tr('No recording')}</option>
-                    {#each audio as sound}<option value={sound}>{sound.name}</option>{/each}
-                  </select>
-                </label>
-                {#if contribution&&videos.length&&row.parsed.scoreId===contribution.scoreId}
-                  <label>{ui('Community video','Community-Video')}
-                    <select value={videoId(row.link)??''} onchange={e=>{
-                      const id=e.currentTarget.value;
-                      if(current.audio)attach(current);
-                      current.link=id?'https://youtu.be/'+id:'';
+            {#snippet fields()}
+              <div class="pair">
+                <label>{tr('Title')}<input id="newTitle" maxlength="200" bind:value={row.title}/></label>
+                <label>{tr('Artist')}<input id="newArtist" maxlength="200" bind:value={row.artist}/></label>
+              </div>
+              <div class="pair">
+                {#if !row.pasted}
+                  <label>{tr('Track')}
+                    <select disabled={!!row.project} value={row.parsed!.track} onchange={e=>{
+                      current.parsed=selectTrack(current.file,current.parsed!.scoreId,current.score!,Number(e.currentTarget.value));
                     }}>
-                      <option value="">{ui('None','Keins')}</option>
-                      {#each videos as id}
-                        <option value={id}>{contribution.recordingId==='youtube.'+id?ui('Original','Original'):ui('Related','Verknüpft')} · {id}</option>
-                      {/each}
+                      {#each playable(current) as t}<option value={t.index}>{t.name} · {t.strings}</option>{/each}
                     </select>
                   </label>
                 {/if}
-                {#if !row.audio}<label>YouTube<input type="url" placeholder="https://youtu.be/…" bind:value={row.link} oninput={()=>current.manual=true}/></label>{/if}
-              {:else}
-                <small>{row.link||row.audio?.name||tr('No recording')}</small>
-              {/if}
-            </div>
-            {#if !row.project}
-              <div class="line">
-                <label class="file">+ {tr('Recording')}<input type="file" accept="audio/*,.ogg,.flac" onchange={e=>{
-                  const f=e.currentTarget.files?.[0];if(f){audio.push(f);attach(current,f);}
-                }}/></label>
-                {#if row.link&&!videoId(row.link)}<span role="alert">{ui('Check the YouTube link','YouTube-Link prüfen')}</span>{/if}
+                {#if !row.project}
+                  {#if audio.length}
+                    <label>{ui('Audio file','Audiodatei')}
+                      <select value={row.audio} onchange={e=>attach(current,audio[e.currentTarget.selectedIndex-1])}>
+                        <option value={undefined}>{tr('No recording')}</option>
+                        {#each audio as sound}<option value={sound}>{sound.name}</option>{/each}
+                      </select>
+                    </label>
+                  {/if}
+                  {#if contribution&&(videos.length>1||(videos.length===1&&row.audio))&&(items.length===1||row.parsed!.scoreId===contribution.scoreId)}
+                    <label>{ui('Community video','Community-Video')}
+                      <select value={videoId(row.link)??''} onchange={e=>{
+                        const id=e.currentTarget.value;
+                        if(current.audio)attach(current);
+                        current.manual=true;
+                        current.link=id?'https://youtu.be/'+id:'';
+                      }}>
+                        <option value="">{ui('None','Keins')}</option>
+                        {#each videos as id}
+                          <option value={id}>{contribution.recordingId==='youtube.'+id?ui('Original','Original'):ui('Related','Verknüpft')} · {id}</option>
+                        {/each}
+                      </select>
+                    </label>
+                  {/if}
+                  {#if !row.audio}<label>YouTube<input type="url" placeholder="https://youtu.be/…" bind:value={row.link} oninput={()=>current.manual=true}/></label>{/if}
+                {:else}
+                  <small>{row.link||row.audio?.name||tr('No recording')}</small>
+                {/if}
               </div>
+              {#if !row.project}
+                <div class="line">
+                  <label class="file">+ {tr('Recording')}<input type="file" accept="audio/*,.ogg,.flac" onchange={e=>{
+                    const f=e.currentTarget.files?.[0];if(f){audio.push(f);attach(current,f);}
+                  }}/></label>
+                  {#if row.link&&!videoId(row.link)}<span role="alert">{ui('Check the YouTube link','YouTube-Link prüfen')}</span>{/if}
+                </div>
+              {/if}
+            {/snippet}
+            {#if choice&&row.pasted}
+              <details class="editDetails" open={!row.suggested?.artist||!row.suggested?.title}>
+                <summary>{ui('Edit song details and recording','Songdaten und Aufnahme bearbeiten')}</summary>
+                <div class="stack">{@render fields()}</div>
+              </details>
+            {:else}
+              {@render fields()}
             {/if}
-            <div class="facts">
-              <b>{summary.tempo} BPM · {summary.meter} · {summary.bars} {ui('bars','Takte')}</b>
-              <span>{row.parsed.details?.tuning} · Capo {row.parsed.details?.capo} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
-              {#if row.album}<small>Album · {row.album}</small>{/if}
-              {#if summary.key}<span>{ui('Key','Tonart')} · {summary.key}</span>{/if}
-              {#if row.duration}<small>{tr('Recording')} · {Math.round(row.duration)} s</small>{/if}
-              {#if summary.estimated}<small>{ui('Estimated rhythm','Geschätzter Rhythmus')}</small>{/if}
-              {#if summary.chords.length}<span>{summary.chords.slice(0,18).join(' · ')}{summary.chords.length>18?' …':''}</span>{/if}
-              <small>{summary.parts.slice(0,10).map(p=>p.name).join(' → ')}{summary.parts.length>10?' …':''}</small>
-            </div>
-            <Preview score={row.score} track={row.parsed.track}/>
             {#if contribution&&!row.project}
               {#if row.parsed.scoreId!==contribution.scoreId}
-                <small>{ui('Different score. Shared markers will not be imported.','Andere Partitur. Geteilte Marker werden nicht übernommen.')}</small>
+                <small>{row.pasted?ui('The pasted tab differs from the original. You can save it without the shared timing.',
+                  'Der eingefügte Tab weicht vom Original ab. Du kannst ihn ohne die geteilten Marker speichern.'):
+                  ui('Different score. Shared markers will not be imported.','Andere Partitur. Geteilte Marker werden nicht übernommen.')}</small>
               {:else if !exact(row)}
                 <small>{ui('Score matches. Choose the original recording for the shared markers.','Partitur passt. Wähle die Originalaufnahme für die geteilten Marker.')}</small>
               {:else if !duplicate(row)&&!row.timing}
@@ -419,6 +471,17 @@
             {:else}
               <button id="saveEntry" class="primary" disabled={!canSave(row)||saving||!!analysis} onclick={()=>commit([current])}>{tr('Save & open')}</button>
             {/if}
+            <div class="facts">
+              <b>{summary.tempo} BPM · {summary.meter} · {summary.bars} {ui('bars','Takte')}</b>
+              <span>{row.parsed.details?.tuning} · Capo {row.parsed.details?.capo} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
+              {#if row.album}<small>Album · {row.album}</small>{/if}
+              {#if summary.key}<span>{ui('Key','Tonart')} · {summary.key}</span>{/if}
+              {#if row.duration}<small>{tr('Recording')} · {Math.round(row.duration)} s</small>{/if}
+              {#if summary.estimated}<small>{ui('Estimated rhythm','Geschätzter Rhythmus')}</small>{/if}
+              {#if summary.chords.length}<span>{summary.chords.slice(0,18).join(' · ')}{summary.chords.length>18?' …':''}</span>{/if}
+              <small>{summary.parts.slice(0,10).map(p=>p.name).join(' → ')}{summary.parts.length>10?' …':''}</small>
+            </div>
+            <Preview score={row.score} track={row.parsed.track}/>
           {/if}
         </section>
       {/if}
@@ -426,9 +489,22 @@
   {/if}
 </div>
 <style>
-  .drop{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:clamp(16px,3vw,34px);border:1px dashed var(--accent);border-radius:8px;background:var(--tint)}
-  .drop strong{font:600 clamp(18px,3vw,23px) var(--serif)}
-  .drop small,.entry small{display:block;margin-top:5px}
+  .inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+  .drop,.paste{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;min-width:0;padding:16px 20px;border-radius:var(--radius)}
+  .drop{border:1px dashed var(--accent);background:var(--tint)}
+  .paste{border:1px solid var(--line);background:var(--panel)}
+  .inputs strong{font:600 20px/1.2 var(--serif);color:var(--text)}
+  .inputs textarea{flex:1;box-sizing:border-box;resize:vertical;min-height:84px}
+  .entry small{display:block;margin-top:5px}
+  @media(max-width:680px){
+    .inputs{grid-template-columns:minmax(0,1fr);gap:10px}
+    .drop,.paste{padding:14px}
+    .drop{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center}
+    .drop small{grid-column:1/-1}
+    .drop .file{grid-column:2;grid-row:1}
+  }
+  .editDetails summary{color:var(--accent);cursor:pointer;font-weight:600}
+  .editDetails .stack{margin-top:12px}
   .entry{text-align:left;overflow-wrap:anywhere;min-width:0;padding:12px}
   .facts{display:flex;gap:6px 22px;align-items:baseline;flex-wrap:wrap;padding:12px 0;border-block:1px solid var(--line);font-size:14px;overflow-wrap:anywhere}
   .facts small{width:100%}
