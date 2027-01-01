@@ -1,13 +1,13 @@
 import {read,save} from './storage.ts';
 import {dayKey} from './daily-goals.ts';
 import {get,writable} from 'svelte/store';
-import {currentSession,nextBlock,runSession,saveSession,sessionKey,planSteps,validBlock,type Session,type Block,type Slot} from './training.ts';
+import {currentSession,nextBlock,runSession,saveSession,sessionKey,planSteps,validBlock,validPlan,type Session,type Block,type Slot} from './training.ts';
 
 const storageId='setlist';
 export const checklistKey='fq.'+storageId;
 const selectionKey='Fretted.selection';
 type Done=(Block|null)[];
-type Selection={day:string;pos:number;block:Block};
+type Selection={day:string;pos:number;block:Block;blocks?:Block[]};
 
 // Preserve the original five storage positions. Extra activities have their
 // own slots, independent of which row is currently displayed or timed.
@@ -55,9 +55,9 @@ export function completeBlock(block:Block,pos:number){
 
 // A single launch is local to this tab. The same lesson may be offered in two
 // slots, so a URL alone cannot tell which one the player chose.
-export function selectBlock(block?:Block,pos?:number){
+export function selectBlock(block?:Block,pos?:number,blocks?:Block[]){
   try {
-    if(block)sessionStorage.setItem(selectionKey,JSON.stringify({day:dayKey(),block,pos}));
+    if(block)sessionStorage.setItem(selectionKey,JSON.stringify({day:dayKey(),block,pos,blocks}));
     else sessionStorage.removeItem(selectionKey);
   } catch {}
 }
@@ -65,19 +65,43 @@ export function selectBlock(block?:Block,pos?:number){
 function selectionFor(href:string){
   try {
     const selected:Selection=JSON.parse(sessionStorage.getItem(selectionKey)??'null');
-    if(selected?.day===dayKey() && selected.block.href===href && validBlock(selected.block))return selected;
+    if(selected?.day!==dayKey()||!validBlock(selected.block)||selected.block.href!==href)return;
+    const {blocks,pos,block}=selected;
+    if(!Number.isInteger(pos)||pos<0||pos>=slots.length)return;
+    if(blocks&&(!validPlan(blocks)||blocks[pos]?.href!==href||blocks[pos].slot!==block.slot))return;
+    return selected;
   } catch {}
 }
 
 // Keep the destination available on the result screen after consuming a single
 // selection. A tapped row takes priority over a resumable timer for the same URL.
-type Item={block:Block;session?:Session};
+type Item={block:Block;session?:Session;selection?:Selection;nextOpen?:Selection;complete?:boolean};
 export const activeSetlist=writable<Item|undefined>();
 export const setlistHome='./#setlist';
 export function enterSetlist(href:string){
   const selection=selectionFor(href);
-  const session=selection?undefined:currentSession(href);
-  activeSetlist.set(selection?{block:selection.block}:session?{block:session.blocks[session.pos],session}:undefined);
+  if(selection)return activeSetlist.set(singleItem(selection));
+  const session=currentSession(href);
+  activeSetlist.set(session?{block:session.blocks[session.pos],session}:undefined);
+}
+
+// Keep the original suggestions, but use the latest checks, including other tabs.
+// Start after the selected row and wrap once, without offering the current row again.
+function singleItem(selection:Selection):Item{
+  const {block,blocks,pos,day}=selection;
+  if(!blocks||day!==dayKey())return {block};
+  const done=readChecklist();
+  const checked=blocks.map(({slot,seconds},i)=>slot?checkedBlock(done,slot,seconds):done[i]);
+  for(let offset=1;offset<blocks.length;offset++){
+    const i=(pos+offset)%blocks.length;
+    if(!checked[i])return {block,selection,nextOpen:{day,blocks,pos:i,block:blocks[i]}};
+  }
+  return {block,selection,complete:!!checked[pos]};
+}
+
+export function refreshSelection(){
+  const item=get(activeSetlist);
+  if(item?.selection)activeSetlist.set(singleItem(item.selection));
 }
 
 export function updateSession(session:Session){
@@ -101,6 +125,7 @@ export function finishSelection(href:string){
   if(selected){
     completeBlock(selected.block,selected.pos);
     selectBlock();
+    refreshSelection();
   }
 }
 
@@ -122,6 +147,12 @@ export function endSetlist(){
 export function advanceSetlist(){
   const item=get(activeSetlist);
   if(!item)return;
+  const open=item.nextOpen;
+  if(open&&open.day===dayKey()){
+    selectBlock(open.block,open.pos,open.blocks);
+    location.assign(open.block.href);
+    return;
+  }
   const session=item.session;
   const next=session&&nextBlock(session,!!session.completed);
   if(next){

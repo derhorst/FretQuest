@@ -99,8 +99,11 @@ Choose a duration on **Home → Today’s setlist**. Longer plans add activities
 
 The play-along uses a favorite or recently played song. If you have no saved
 songs or practice history, the plan suggests a starter song for your level.
-Open an individual item to practice it and return to the setlist from its result
-screen. **Start setlist** runs the timed plan. Finishing an exercise or reaching
+After an individual item, choose **Next** to practice the next unchecked item
+or **Back to setlist** to choose another activity. At the end of the list,
+**Next** wraps to the first unfinished item. This keeps any saved timer separate.
+
+**Start setlist** runs the timed plan. Finishing an exercise or reaching
 the time limit checks off the item. The next activity is shown before you move
 on. Use the button or the strum shortcut on the result screen to continue.
 The timer pauses in hidden tabs and while dialogs are open. You can pause it

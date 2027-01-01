@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SetlistReturn from '../shared/SetlistReturn.svelte';
   import StrumHint from '../shared/StrumHint.svelte';
   import {setlistAction} from '../shell/setlist-action.ts';
   import {advanceSetlist,setlistHome} from '../progress/setlist.ts';
@@ -729,6 +730,7 @@
           <button id="again" onclick={()=>start(lesson,'repeat')}>{tr('Repeat')}</button>
           <button id="continueLesson" bind:this={continueButton} class="primary" onclick={advance}>{$setlistAction?.label??tr('Next')}</button>
           <StrumHint/>
+          <SetlistReturn/>
         </div>
       </div>
     </article>

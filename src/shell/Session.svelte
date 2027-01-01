@@ -1,5 +1,5 @@
 <script lang="ts">
- import {activeSetlist,advanceSetlist,endSetlist,enterSetlist,setlistHome,tickSession,updateSession} from '../progress/setlist.ts';
+ import {activeSetlist,advanceSetlist,checklistKey,endSetlist,enterSetlist,refreshSelection,setlistHome,tickSession,updateSession} from '../progress/setlist.ts';
  import {setlistAction} from './setlist-action.ts';
  import {ui} from '../progress/profile.ts';
 
@@ -21,7 +21,8 @@
    return ()=>clearInterval(timer);
  });
 </script>
-<svelte:window onpageshow={e=>{if(e.persisted)restore()}}/>
+<svelte:window onpageshow={e=>{if(e.persisted)$activeSetlist?.selection?refreshSelection():restore()}}
+ onstorage={e=>{if(!e.key||e.key===checklistKey)refreshSelection()}}/>
 {#if timed&&session&&current}
  <aside class="session">
    <a href={setlistHome}>{ui('Today’s setlist','Heutige Setlist')}</a>

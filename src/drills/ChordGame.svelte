@@ -1,4 +1,5 @@
 <script lang="ts">
+  import SetlistReturn from '../shared/SetlistReturn.svelte';
   import StrumHint from '../shared/StrumHint.svelte';
   import {scheduleClick} from '../audio/count-in.ts';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
@@ -400,6 +401,7 @@
       <button id="again"  onclick={reset}>{tr('Repeat')}</button>
       <button id="advance" bind:this={advance} onclick={advanceRound}>{$setlistAction?.label??tr('Next')}</button>
       <StrumHint/>
+      <SetlistReturn/>
     </div>
     <p class="key"><FingerKey/><br>{tr('○ open · × mute · The same number on several strings indicates a barre.')}</p>
     <details><summary>{tr("Rules and fingering")}</summary>

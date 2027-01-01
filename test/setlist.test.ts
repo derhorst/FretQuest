@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {get} from 'svelte/store';
-import {activeSetlist,enterSetlist,advanceSetlist,endSetlist,tickSession} from '../src/progress/setlist.ts';
+import {activeSetlist,enterSetlist,advanceSetlist,endSetlist,refreshSelection,tickSession} from '../src/progress/setlist.ts';
+import {setlistAction} from '../src/shell/setlist-action.ts';
 import {checkedBlock,checklistKey,completeBlock,finishSelection,readChecklist,selectBlock,updateChecklist} from '../src/progress/setlist.ts';
 import {dayKey} from '../src/progress/daily-goals.ts';
 import {nextBlock,planSeconds,planSteps,readSession,saveSession} from '../src/progress/training.ts';
@@ -146,6 +147,64 @@ test('a single ear test keeps its return destination after scoring and does not 
     assert.deepEqual(readSession(),session);
     enterSetlist('ear.html?lesson=ear2');
     assert.equal(get(activeSetlist),undefined);
+  });
+});
+
+test('individual items skip checked rows, wrap once and keep a saved timer separate',()=>{
+  withSetlist(nav=>{
+    const blocks=plan(15);
+    blocks[1].href='chords.html?rounds=Em%2CAm%7CC%2CG%7CD%2CA';
+    blocks[3].href='ear.html?lesson=ear1';
+    blocks[4].href='practice.html?starter=grace&part=melody';
+    const paused={blocks,pos:1,finished:1,left:120,paused:true};
+    saveSession(paused);
+    for(const i of [0,4])completeBlock(blocks[i],i);
+    selectBlock(blocks[3],3,blocks);
+    for(const [from,to] of [[3,1],[1,2],[2,-1]]){
+      enterSetlist(blocks[from].href);
+      assert.equal(get(activeSetlist)?.session,undefined);
+      finishSelection(blocks[from].href);
+      const action=get(setlistAction)!;
+      assert.equal(action.offerReturn,to>=0);
+      if(to>=0)assert.ok(action.detail.endsWith(blocks[to].label));
+      else assert.match(action.detail,/Setlist complete/);
+      advanceSetlist();
+      assert.equal(nav.href,blocks[to]?.href??'./#setlist');
+      assert.deepEqual(readSession(),paused);
+    }
+    assert.equal(readChecklist().filter(Boolean).length,5);
+  });
+});
+
+test('a single item uses the original plan length and picks up checks changed in another tab',()=>{
+  withSetlist(nav=>{
+    const blocks=plan(30);
+    completeBlock(plan(5)[1],1);
+    selectBlock(blocks[0],0,blocks);
+    enterSetlist(blocks[0].href);
+    finishSelection(blocks[0].href);
+    const unsubscribe=setlistAction.subscribe(()=>{});
+    try {
+      assert.ok(get(setlistAction)?.detail.endsWith('chords'));
+      for(const i of [1,2,3])completeBlock(blocks[i],i);
+      refreshSelection();
+      assert.ok(get(setlistAction)?.detail.endsWith('rhythm'));
+      advanceSetlist();
+      assert.equal(nav.href,blocks[4].href);
+      assert.equal(readSession(),undefined);
+    } finally {unsubscribe();}
+  });
+});
+
+test('a stored setlist cannot lead away from a practice page',()=>{
+  withSetlist(nav=>{
+    const blocks=plan(5);
+    blocks[1].href='https://example.invalid';
+    selectBlock(blocks[0],0,blocks);
+    enterSetlist(blocks[0].href);
+    assert.equal(get(setlistAction),undefined);
+    advanceSetlist();
+    assert.equal(nav.href,'');
   });
 });
 

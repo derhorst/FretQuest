@@ -54,19 +54,22 @@ export function validBlock(block:Block){
     typeof block.href==='string' && /^(learn|ear|practice|chords)\.html\?/.test(block.href) &&
     Number.isFinite(block.seconds) && block.seconds>0;
 }
+export function validPlan(blocks:Block[]){
+  return Array.isArray(blocks)&&blocks.every(validBlock)&&planLengths.some(n=>{
+    const steps=planSteps(n);
+    return steps.length===blocks.length && steps.every(({slot},i)=>blocks[i].slot===slot ||
+      (n===15 && blocks[i].slot===undefined));
+  });
+}
 export type Session={blocks:Block[];pos:number;left:number;paused:boolean;finished:number;completed?:boolean};
 // Keep existing timers resumable when the app updates in an open tab.
 export const sessionKey='FretQuest.training';
 export function readSession():Session|undefined{
   try {
     const s:Session=JSON.parse(sessionStorage.getItem(sessionKey)??'null');
-    if(!Array.isArray(s?.blocks)||!Number.isInteger(s.pos)||s.pos<0||s.pos>=s.blocks.length||
-      !Number.isFinite(s.left)||s.left<0||(s.left===0&&s.completed!==true)||!s.blocks.every(validBlock))return;
-    if(planLengths.some(n=>{
-      const steps=planSteps(n);
-      return steps.length===s.blocks.length && steps.every(({slot},i)=>s.blocks[i].slot===slot ||
-        (n===15 && s.blocks[i].slot===undefined));
-    }))return s;
+    if(!validPlan(s?.blocks)||!Number.isInteger(s.pos)||s.pos<0||s.pos>=s.blocks.length||
+      !Number.isFinite(s.left)||s.left<0||(s.left===0&&s.completed!==true))return;
+    return s;
   }catch{}
 }
 export function currentSession(href:string){

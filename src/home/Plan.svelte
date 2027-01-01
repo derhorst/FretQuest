@@ -108,7 +108,7 @@
          <input type="checkbox" checked={!!completed[i]} aria-label={entry.name+' · '+entry.label}
            onchange={e=>check(e.currentTarget.checked,i)}/>
        </label>
-       <a href={entry.href} onclick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)selectBlock(entry,i)}}>
+       <a href={entry.href} onclick={e=>{if(!e.ctrlKey&&!e.metaKey&&!e.shiftKey)selectBlock(entry,i,blocks)}}>
        <em>{String(i+1).padStart(2,'0')}</em>
        <strong>{entry.name}</strong><span>{entry.label}</span>
        <small>{entry.slot==='chords'&&entry.seconds>60?entry.seconds/60+' × 1:00':Math.floor(entry.seconds/60)+':'+String(entry.seconds%60).padStart(2,'0')}</small>
