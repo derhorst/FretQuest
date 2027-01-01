@@ -9,17 +9,22 @@
   import StarterSongs from './StarterSongs.svelte';
   import {starters} from './starter-songs.ts';
   import SongForm from './SongForm.svelte';
+  import AddYouTube from './AddYouTube.svelte';
+  import Contributions from './Contributions.svelte';
+  import {endpoint} from '../sync/community-session.ts';
 
   import {mountDrop} from './file-drop.ts';
   let dropped=$state.raw<File[]>([]);
   let hash=$state(location.hash);
   const studio=$derived(/^#(add$|paste$|create$|arrange=|export=)/.test(hash));
   let form=$state<SongForm>()!;
+  let video=$state<AddYouTube>()!;
   let rows=$state.raw<Song[]>([]);
   let message=$state(tr('Loading library…'));
   let revision=0;
   let ready=$state(false);
   const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
+  const showContributions=$derived(!!endpoint&&hash==='#contributions');
 
   let query=$state(''),sort=$state('last'),favorites=$state(false),tuning=$state(''),capo=$state('');
   const tunings=$derived([...new Set(rows.map(s=>s.details?.tuning).filter(Boolean))]);
@@ -47,7 +52,7 @@
   const more=ui('More actions','Weitere Aktionen');
   function toggleMenu(key:string,trigger:HTMLButtonElement){
     const rect=trigger.getBoundingClientRect();
-    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<205&&rect.top>205};
+    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<250&&rect.top>250};
   }
   function dismissOutside(event:Event){
     if(menu&&event.target instanceof Node&&!menu.trigger.parentElement?.contains(event.target))menu=undefined;
@@ -85,7 +90,15 @@
 
 <svelte:window onhashchange={()=>{menu=undefined;hash=location.hash;if(hash!=='#add')dropped=[];if(!studio)void refresh();window.scrollTo(0,0)}} onpageshow={event=>{if(event.persisted)void refresh();}}
   onpointerdown={dismissOutside} onfocusin={dismissOutside} onkeydown={e=>{if(menu&&e.key==='Escape')closeMenu()}}/>
-{#if studio}
+{#if endpoint&&hash==='#admin'}
+  {#await import('./Administration.svelte')}
+    <main>{tr('Loading…')}</main>
+  {:then module}
+    <main><module.default/></main>
+  {:catch}
+    <main role="alert">{ui('Could not load administration.','Verwaltung konnte nicht geladen werden.')}</main>
+  {/await}
+{:else if studio}
   {#if ready}
     {#await import('../studio/Studio.svelte')}
       <main>{tr('Loading…')}</main>
@@ -97,6 +110,7 @@
   {/if}
 {:else}
 <SongForm bind:this={form} done={refresh}/>
+<AddYouTube bind:this={video} {refresh}/>
 <main id="library">
 
   <div class="heading">
@@ -104,10 +118,13 @@
     <button class="primary" id="addSong" onclick={()=>location.hash='#add'}>+ {tr('Add song')}</button>
   </div>
   <nav class="shelves" aria-label={ui('Collections','Sammlungen')}>
-    <a href="#saved" aria-current={!showStarters?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
+    <a href="#saved" aria-current={!showStarters&&!showContributions?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
     <a href="#starters" aria-current={showStarters?'page':undefined}>{ui('Starter Songs','Starter-Songs')} <span>{starters.length}</span></a>
+    {#if endpoint}<a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
   </nav>
-  {#if showStarters}
+  {#if showContributions}
+    <Contributions songs={rows}/>
+  {:else if showStarters}
     <StarterSongs/>
   {:else}
   <p class="sub">{tr('Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.')}</p>
@@ -150,6 +167,7 @@
           {#if menu?.key===song.key}
             <div class={['options',{above:menu.above}]} role="group" aria-label={more}>
               <button onclick={()=>{closeMenu();form.open(song)}}>{tr('Edit')}</button>
+              <button onclick={()=>{closeMenu();void video.open(song)}}>{ui('Add YouTube link','YouTube-Link hinzufügen')}</button>
               <button onclick={()=>location.hash='#arrange='+song.key}>{ui('Edit arrangement','Arrangement bearbeiten')}</button>
               <button onclick={()=>location.hash='#export='+song.key}>{ui('Export project','Projekt exportieren')}</button>
               <button class="remove"  onclick={()=>{closeMenu();void remove(song)}}>{tr('Remove')}</button>
@@ -168,7 +186,7 @@
 
 <style>
   main{max-width:980px;margin:0 auto;padding:24px 4vw}
-  .shelves{display:flex;gap:clamp(10px,4vw,36px);border-bottom:1px solid var(--line);margin:10px 0 18px;font-size:clamp(13px,3.8vw,16px)}
+  .shelves{display:flex;align-items:end;gap:clamp(8px,3vw,36px);border-bottom:1px solid var(--line);margin:10px 0 18px;font-size:clamp(13px,3.4vw,16px)}
   .shelves a{padding:10px 0;color:var(--muted);text-decoration:none;font-weight:650;border-bottom:3px solid transparent}
   .shelves a[aria-current],.shelves a:hover{color:var(--accent);border-color:currentColor}
   .shelves span{display:inline-block;font-size:12px;background:var(--panel);padding:1px 6px;border-radius:5px}
@@ -201,5 +219,10 @@
     #songList .details{flex-basis:calc(100% - 90px)} .tools select{max-width:100%}
     #songList .play{flex:1;padding-inline:8px}
     .more,.play{min-height:42px}
+  }
+  @media(max-width:500px){
+    .shelves{justify-content:space-between;font-size:13px;gap:8px}
+    .shelves a{flex:1;align-self:stretch;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.3}
+    .shelves span{display:none}
   }
 </style>

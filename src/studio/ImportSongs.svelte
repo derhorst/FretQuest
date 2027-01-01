@@ -13,6 +13,8 @@
   import {unpack,type Manifest} from './project.ts';
   import {timingRecords,restorePractice,cleanTiming,type Timing} from './transfer.ts';
   import Preview from './Preview.svelte';
+  import FindTabs from './FindTabs.svelte';
+  import {endpoint} from '../sync/community-session.ts';
 
   let {rows,paste,dropped,refresh}:{rows:Song[];paste:boolean;dropped:File[];refresh:()=>Promise<void>}=$props();
   type Row={file:File;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
@@ -201,6 +203,9 @@
       </div>
       <label class="file">{ui('Choose files','Dateien wählen')}<input id="newGP" type="file" multiple {accept} disabled={saving} onchange={e=>pick(e.currentTarget)}/></label>
     </div>
+  {/if}
+  {#if endpoint&&!pending&&!paste}
+    <FindTabs {audio} add={enqueue} scoreIds={items.flatMap(r=>r.parsed?[r.parsed.scoreId]:[])}/>
   {/if}
   {#if pending}
     <section class="box">

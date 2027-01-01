@@ -1,6 +1,7 @@
 import {tr} from '../i18n/i18n.ts';
 import {compareAudio,compareScore} from './fingerprint.ts';
 import {TimeMap,type Anchor,type Bar} from './sync.ts';
+import {timingQuality,trust,type Standing} from './community-rating.ts';
 
 export interface Profile {
   version:1;
@@ -16,12 +17,15 @@ export interface Candidate extends Profile {
   id:string;
   anchors:Anchor[];
   votes?:{up:number;down:number};
+  standing?:Standing;
+  tabUrl?:string;
+  videoIds?:string[];
 }
 export interface MatchProvider {
   find(query:Profile):Promise<Candidate[]>;
 }
 export interface CommunityProvider extends MatchProvider {
-  submit(candidate:Omit<Candidate,'votes'|'id'>):Promise<string>;
+  submit(candidate:Omit<Candidate,'votes'|'id'>,tabUrl?:string):Promise<string>;
   vote(id:string,rating:1|-1):Promise<void>;
 }
 export interface Match {
@@ -68,11 +72,14 @@ export function match(query:Profile,bars:Bar[],candidate:Candidate):Match|undefi
     !sameScore?tr('Similar rhythm and chord sequence'): tr('Acoustic fingerprint');
   const up=candidate.votes?.up??0,down=candidate.votes?.down??0;
   if(![up,down].every(n=>Number.isSafeInteger(n) && n>=0)) return;
-  const trust=(up+2)/(up+down+4);
-  const rank=(exact?4:similarity<.82?1:sameScore?3:2)+.4*quality+.25*similarity+.2*structure+.15*trust;
-  // A reviewed contribution still requires the player to choose it explicitly.
+  const confidence=trust({up,down});
+  const base=(exact?4:similarity<.82?1:sameScore?3:2)+.25*similarity+.2*structure;
+  const rank=base+(candidate.origin==='community'
+    ? .55*(.8*confidence+.2*timingQuality(map.anchors,candidate.duration))
+    : .4*quality+.15*confidence);
+  // Preselect the best suggestion, but never silently overwrite a player's sync.
   const automatic=candidate.origin!=='community' && sameScore && similarity>=.97 && offset===0 && Math.abs(candidate.duration-query.duration)<.15 &&
-    quality>=.8 && !map.anchors.some(a=>a.uncertain) && !map.firstTempoAnomaly() && trust>=.5;
+    quality>=.8 && !map.anchors.some(a=>a.uncertain) && !map.firstTempoAnomaly() && confidence>=.5;
   return {candidate,reason,quality,rank,automatic,anchors:map.anchors,offset};
 }
 export async function bestMatches(query:Profile,bars:Bar[],providers:MatchProvider[]){
@@ -87,7 +94,7 @@ export function rankMatches(query:Profile,bars:Bar[],candidates:Candidate[]){
       if(proposal) matches.push(proposal);
     }catch{ /* Ignore invalid versions without losing other proposals. */ }
   }
-  matches.sort((a,b)=>b.rank-a.rank || a.candidate.id.localeCompare(b.candidate.id));
+  matches.sort((a,b)=>b.rank-a.rank || (a.candidate.id<b.candidate.id?-1:a.candidate.id>b.candidate.id?1:0));
   const top=matches[0];
   if(top && matches.slice(1).some(other=>other.automatic && top.rank-other.rank<.1 &&
     other.anchors.some(a=>top.anchors.some(b=>a.bar===b.bar && Math.abs(a.seconds-b.seconds)>.15)))) top.automatic=false;

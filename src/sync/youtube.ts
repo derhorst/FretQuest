@@ -1,18 +1,7 @@
 import {tr} from '../i18n/i18n.ts';
 import { offsetAt, type Replay } from './repeat.ts';
-/** Only pass a video ID to the official player, never arbitrary embed URLs. */
-export function videoId(value:string):string | null {
-  try {
-    const url=new URL(value.trim());
-    if (!['https:','http:'].includes(url.protocol)) return null;
-    const host=url.hostname.replace(/^(www|m|music)\./,'');
-    const [,path,part]=url.pathname.split('/');
-    const id=host==='youtu.be' ? path : host==='youtube.com' || host==='youtube-nocookie.com'
-      ? path==='watch' ? url.searchParams.get('v') : ['shorts','embed','live'].includes(path) ? part : null
-      : null;
-    return id && /^[\w-]{11}$/.test(id) ? id : null;
-  } catch { return null; }
-}
+import {videoId} from './video-id.ts';
+export {videoId};
 
 interface Player {
   playVideo():void;

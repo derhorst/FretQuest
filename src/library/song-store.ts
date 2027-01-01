@@ -1,6 +1,7 @@
 import {reflectRecords} from '../progress/shared.ts';
 import {tr} from '../i18n/i18n.ts';
 import {database,complete} from './database.ts';
+import {isVideoId} from '../sync/video-id.ts';
 export type Backing =
   | { kind: 'local'; id: string; name: string }
   | { kind: 'youtube'; id: string };
@@ -23,6 +24,12 @@ export interface Song {
 
 export function songKey(scoreId: string, backing?: Backing) {
   return [scoreId, backing?.kind ?? 'solo', backing?.id ?? ''].join('.');
+}
+
+export function videoVersion(song:Song,id:string):Song {
+  if(!isVideoId(id))throw Error(tr('Please include a valid YouTube video link.'));
+  const backing:Backing={kind:'youtube',id};
+  return {...song,backing,key:songKey(song.scoreId,backing),updated:Date.now()};
 }
 
 export function fileKeys(song: Song) {
@@ -67,7 +74,8 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
   }
   addOnce(song.scoreId, score);
   if (song.backing?.kind === 'local' && audio) addOnce(song.backing.id, audio);
-  if (song.backing) songs.delete(songKey(song.scoreId));
+  // Opening a linked video also saves its track. Keep the original solo version.
+  if (song.backing?.kind==='local') songs.delete(songKey(song.scoreId));
   if (preserveInfo) {
     const lookup = songs.get(song.key);
     lookup.onsuccess = () => {
@@ -85,6 +93,25 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
   } else songs.put(song);
   await complete(tx);
   reflectRecords(transferred);
+}
+
+// Link the stored score directly, even when it cannot be converted to an editable arrangement.
+async function localAddVideo(source:Song,id:string) {
+  const key=videoVersion(source,id).key;
+  const tx=(await database()).transaction(['songs','files'],'readwrite');
+  const songs=tx.objectStore('songs');
+  const original=songs.get(source.key);
+  const duplicate=songs.get(key);
+  const file=tx.objectStore('files').getKey(source.scoreId);
+  let added=false;
+  file.onsuccess=()=>{
+    if(file.result===undefined||!original.result||duplicate.result)return;
+    songs.add(videoVersion(original.result,id));
+    added=true;
+  };
+  await complete(tx);
+  if(file.result===undefined||!original.result)throw Error(tr('File missing'));
+  return {key,added};
 }
 
 async function localReadSong(song: Song) {
@@ -109,17 +136,20 @@ async function localRemoveSong(song: Song) {
 
 
 export interface LibraryProvider {
+  addVideo(song:Song,id:string):Promise<{key:string;added:boolean}>;
   listSongs(): Promise<Song[]>;
   readSong(song: Song): Promise<File[]>;
   saveSong(song: Song, score: File, audio?: File, preserveInfo?: boolean,timing?:ReadonlyMap<string,string>): Promise<void>;
   removeSong(song: Song): Promise<void>;
 }
 export const localLibrary:LibraryProvider={
+  addVideo:localAddVideo,
   listSongs:localListSongs, readSong:localReadSong, saveSong:localSaveSong, removeSong:localRemoveSong
 };
 let library=localLibrary;
 export function setLibraryProvider(provider:LibraryProvider){library=provider;}
 export const listSongs:LibraryProvider['listSongs']=()=>library.listSongs();
+export const addVideo:LibraryProvider['addVideo']=(song,id)=>library.addVideo(song,id);
 export const readSong:LibraryProvider['readSong']=song=>library.readSong(song);
 export const saveSong:LibraryProvider['saveSong']=(...args)=>library.saveSong(...args);
 export const removeSong:LibraryProvider['removeSong']=song=>library.removeSong(song);

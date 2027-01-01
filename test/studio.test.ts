@@ -104,7 +104,7 @@ test('project uses anonymous attachment names and strips private fields, even wi
   assert.throws(()=>cleanSettings({timing:{anchors:[{bar:1,seconds:2},{bar:2,seconds:1}]}}));
   assert.throws(()=>cleanSettings({practice:{order:[1],layout:[{start:5,name:'Bad'}],lead:true}}));
 });
-test('community protocol is opt-in, exact only, private by default and always reviewed',async()=>{
+test('community lookups are opt-in, exact only and never overwrite local markers',async()=>{
   const profile:Candidate={version:1,id:'local',...identity(song),duration:5,
     anchors:settings.timing!.anchors,title:'private',structure:new Uint16Array(4),sound:new Int8Array(50)};
   let enabled=false;

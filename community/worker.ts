@@ -1,7 +1,14 @@
-import {maxRequest,maxResponse,pair,submission,readJson,reportReasons,validId} from '../src/sync/community-wire.ts';
+import {isRecording,maxRequest,maxResponse,pair,submission,readJson,validId} from '../src/sync/community-wire.ts';
+import {tabSource} from '../src/sync/tab-source.ts';
+import {isVideoId,maxRelatedVideos} from '../src/sync/video-id.ts';
+import {find,listProposals,sources,submit} from './proposals.ts';
+import {timingIssue} from '../src/sync/community-rating.ts';
+import {isProvider,providers,validCursor} from '../src/sync/community-account.ts';
+import {beginLogin,configured,finishLogin,isOwner,issueSession,member,type AuthEnv} from './auth.ts';
+import {adminViews,adminActions,reasonLimit,searchLimit} from '../src/sync/admin-types.ts';
+import {adminList,adminChange} from './administration.ts';
 
-interface Env {
-  DB:D1Database;
+interface Env extends AuthEnv {
   APP_ORIGINS:string;
   REQUESTS:RateLimit;
   WRITES:RateLimit;
@@ -9,51 +16,16 @@ interface Env {
 
 const fields={
   find:['scoreId','recordingId'],
-  submit:['scoreId','recordingId','duration','anchors'],
-  vote:['id','rating'],report:['id','reason'],withdraw:['id']
+  submit:['scoreId','recordingId','duration','anchors','tabUrl'],
+  sources:['recordingId'],source:['id','tabUrl'],
+  video:['id','videoId','remove'],
+  'admin-list':['view','query','page'],'admin-change':['action','id','reason'],
+  vote:['id','rating'],withdraw:['id'],
+  providers:[],login:['provider','challenge'],exchange:['provider','state','code','verifier'],
+  key:[],logout:[],mine:['cursor']
 };
 type Action=keyof typeof fields;
-type Row={id:string;duration:number;anchors:string;up:number;down:number};
 const anchorKeys=['bar','seconds','confidence','scoreOrigin','uncertain'];
-
-async function member(request:Request,db:D1Database){
-  const token=/^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization')??'')?.[1];
-  if(!token)return;
-  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
-  const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
-  return db.prepare('SELECT id FROM members WHERE token_hash=? AND disabled=0').bind(hash).first<string>('id');
-}
-
-async function find(db:D1Database,source:ReturnType<typeof pair>){
-  const rows=await db.prepare(`
-    SELECT p.id,p.duration,p.anchors,
-      (SELECT COUNT(*) FROM votes WHERE proposal_id=p.id AND rating=1) AS up,
-      (SELECT COUNT(*) FROM votes WHERE proposal_id=p.id AND rating=-1) AS down
-    FROM proposals p WHERE score_id=? AND recording_id=? AND status='published' AND version=1
-      AND length(p.anchors)<=?
-    ORDER BY created_at DESC, rowid DESC LIMIT 10`).bind(source.scoreId,source.recordingId,maxRequest).all<Row>();
-  return rows.results.flatMap(({id,duration,anchors,up,down})=>{
-    try{
-      if(!validId(id))return [];
-      return [{...submission({...source,duration,anchors:JSON.parse(anchors)}),id,up,down}];
-    }catch{return [];}
-  });
-}
-
-async function submit(db:D1Database,author:string,proposal:ReturnType<typeof submission>){
-  const {scoreId,recordingId,duration,anchors}=proposal;
-  const id=crypto.randomUUID();
-  await db.batch([
-    db.prepare('INSERT OR IGNORE INTO arrangements(score_id) VALUES (?)').bind(scoreId),
-    db.prepare('INSERT OR IGNORE INTO recordings(id) VALUES (?)').bind(recordingId),
-    db.prepare(`INSERT INTO proposals
-      (id,score_id,recording_id,author_id,version,duration,anchors,previous_id)
-      VALUES (?,?,?,?,1,?,?,(SELECT id FROM proposals WHERE score_id=? AND recording_id=?
-        AND author_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1))`)
-      .bind(id,scoreId,recordingId,author,duration,JSON.stringify(anchors),scoreId,recordingId,author)
-  ]);
-  return id;
-}
 
 export default {
   async fetch(request:Request,env:Env):Promise<Response>{
@@ -81,14 +53,57 @@ export default {
       const key=request.headers.get('CF-Connecting-IP')??'local';
       if(!(await env.REQUESTS.limit({key})).success)return reply(null,429);
       const db=env.DB;
-      const author=action==='find'?null:await member(request,db);
-      if(action!=='find'&&!author)return reply(null,401);
-      if(author&&!(await env.WRITES.limit({key:author})).success)return reply(null,429);
+      const needsMember=!['find','sources','providers','login','exchange'].includes(action);
+      const actor=needsMember?await member(request,db):undefined;
+      if(needsMember&&!actor)return reply(null,401);
+      const author=actor?.id;
+      if(action==='admin-list'||action==='admin-change'){
+        if(!actor||!await isOwner(env,actor)||actor.githubUntil<=Date.now()/1000)return reply(null,403);
+      }
+      if(!['find','sources','providers','mine','logout','admin-list'].includes(action)&&
+        !(await env.WRITES.limit({key:author??'login:'+key})).success)return reply(null,429);
 
       let data;
       try{data=await readJson(request,maxRequest);}
       catch(error){return reply(null,error instanceof RangeError?413:400);}
-      if(data?.version!==1||Object.keys(data).some(k=>k!=='version'&&!fields[action].includes(k)))return reply(null,400);
+      const allowed:string[]=fields[action];
+      if(data?.version!==1||Object.keys(data).some(k=>k!=='version'&&!allowed.includes(k)))return reply(null,400);
+      if(action==='providers')return reply(providers.filter(p=>configured(env,p)));
+      if(action==='login'){
+        if(!isProvider(data.provider)||typeof data.challenge!=='string'||!/^[\w-]{43}$/.test(data.challenge))return reply(null,400);
+        if(!configured(env,data.provider))return reply(null,409);
+        return reply(await beginLogin(env,origin,data.provider,data.challenge));
+      }
+      if(action==='exchange'){
+        const session=await finishLogin(env,origin,data);
+        return session?reply(session):reply(null,401);
+      }
+      if(action==='key')return actor?.session===0?reply(await issueSession(db,actor.id,'key')):reply(null,401);
+      if(action==='logout'){
+        if(actor?.session)await db.prepare('DELETE FROM sessions WHERE token_hash=?').bind(actor.hash).run();
+        return reply(true);
+      }
+      if(action==='mine'){
+        if(data.cursor!==undefined&&!validCursor(data.cursor))return reply(null,400);
+        const page=await listProposals(db,author!,data.cursor);
+        return reply(await isOwner(env,actor!)?{...page,admin:true}:page);
+      }
+      if(action==='admin-list'){
+        const {view,query='',page=0}=data;
+        if(!adminViews.includes(view)||typeof query!=='string'||query.length>searchLimit||
+          !Number.isSafeInteger(page)||page<0||page>1000000)return reply(null,400);
+        return reply(await adminList(db,actor!,view,query.trim(),page));
+      }
+      if(action==='admin-change'){
+        const {action:change,id,reason}=data;
+        if(!adminActions.includes(change)||!validId(id)||typeof reason!=='string'||
+          !reason.trim()||reason.length>reasonLimit||/[\x00-\x1f\x7f]/.test(reason))return reply(null,400);
+        return await adminChange(db,actor!,change,id,reason.trim())?reply(true):reply(null,409);
+      }
+      if(action==='sources'){
+        if(!isRecording(data.recordingId))return reply(null,400);
+        return reply(await sources(db,data.recordingId));
+      }
       if(action==='find'){
         let source;
         try{source=pair(data);}catch{return reply(null,400);}
@@ -104,27 +119,42 @@ export default {
           }
         }catch{return reply(null,400);}
         if(JSON.stringify(proposal).length>maxRequest)return reply(null,413);
-        return reply(await submit(db,author!,proposal),201);
+        if(timingIssue(proposal.anchors,proposal.duration))return reply(null,422);
+        const url=tabSource(data.tabUrl);
+        if(data.tabUrl!==undefined&&!url)return reply(null,400);
+        const id=await submit(db,author!,proposal,url);
+        return id?reply(id,201):reply(null,409);
       }
 
       if(!validId(data.id))return reply(null,400);
       let stmt:D1PreparedStatement;
-      if(action==='vote'){
+      if(action==='video'){
+        if(!isVideoId(data.videoId)||typeof data.remove!=='boolean')return reply(null,400);
+        if(data.remove){
+          stmt=db.prepare(`DELETE FROM proposal_videos WHERE proposal_id=? AND video_id=?
+            AND proposal_id IN (SELECT id FROM proposals WHERE id=? AND author_id=?)`)
+            .bind(data.id,data.videoId,data.id,author);
+        }else{
+          stmt=db.prepare(`INSERT OR IGNORE INTO proposal_videos(proposal_id,video_id)
+            SELECT id,? FROM community_visible WHERE id=? AND author_id=? AND recording_id<>?
+            AND (SELECT count(*) FROM proposal_videos WHERE proposal_id=?)<?`)
+            .bind(data.videoId,data.id,author,'youtube.'+data.videoId,data.id,maxRelatedVideos);
+        }
+      }else if(action==='source'){
+        const url=tabSource(data.tabUrl);
+        if(data.tabUrl!==null&&!url)return reply(null,400);
+        stmt=db.prepare(`UPDATE proposals SET tab_url=? WHERE id=? AND author_id=?
+          AND id IN (SELECT id FROM community_visible WHERE id=?)`).bind(url??null,data.id,author,data.id);
+      }else if(action==='vote'){
         if(data.rating!==1&&data.rating!==-1)return reply(null,400);
         stmt=db.prepare(`INSERT INTO votes(proposal_id,voter_id,rating)
-          SELECT id,?,? FROM proposals WHERE id=? AND status='published' AND author_id<>?
+          SELECT id,?,? FROM community_visible WHERE id=? AND author_id<>?
           ON CONFLICT(proposal_id,voter_id) DO UPDATE SET rating=excluded.rating`)
           .bind(author,data.rating,data.id,author);
-      }else if(action==='report'){
-        if(!reportReasons.includes(data.reason))return reply(null,400);
-        stmt=db.prepare(`INSERT INTO reports(proposal_id,reporter_id,reason)
-          SELECT id,?,? FROM proposals WHERE id=? AND status='published'
-          ON CONFLICT(proposal_id,reporter_id) DO UPDATE SET reason=excluded.reason`)
-          .bind(author,data.reason,data.id);
-      }else{
+      }else if(action==='withdraw'){
         stmt=db.prepare("UPDATE proposals SET status='revoked' WHERE id=? AND author_id=? AND status<>'revoked'")
           .bind(data.id,author);
-      }
+      }else return reply(null,404);
       const result=await stmt.run();
       return result.meta.changes?reply(true):reply(null,404);
     }catch{

@@ -1,6 +1,6 @@
 import {writable} from 'svelte/store';
 import {community} from './community.ts';
-import {maxRequest,maxResponse,readJson} from './community-wire.ts';
+import {maxRequest,maxResponse,readJson,type Action} from './community-wire.ts';
 import type {Match,Profile} from './matching.ts';
 import type {Anchor,Bar} from './sync.ts';
 
@@ -24,11 +24,12 @@ export class CommunityError extends Error {
   constructor(status:number){super('Community request failed');this.status=status;}
 }
 
-export function connectCommunity(origin:string,token:string,signal:AbortSignal,send=fetch){
-  const enabled=()=>!!origin&&!signal.aborted;
-  return community(async(action,payload)=>{
+type AccountAction='providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'video'|'admin-list'|'admin-change';
+export function transport(origin:string,token:string,signal:AbortSignal,send=fetch){
+  return async(action:Action|AccountAction,payload:object)=>{
+    if(!origin||signal.aborted)throw new CommunityError(0);
     const headers:Record<string,string>={'Content-Type':'application/json'};
-    if(action!=='find'){
+    if(!['find','sources','providers','login','exchange'].includes(action)){
       if(!/^[a-f0-9]{64}$/.test(token))throw new CommunityError(401);
       headers.Authorization='Bearer '+token;
     }
@@ -36,9 +37,13 @@ export function connectCommunity(origin:string,token:string,signal:AbortSignal,s
     if(body.length>maxRequest)throw new CommunityError(413);
     const response=await send(origin+'/v1/'+action,{
       method:'POST',headers,body,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
-      signal:AbortSignal.any([signal,AbortSignal.timeout(8000)])
+      signal:AbortSignal.any([signal,AbortSignal.timeout(action==='exchange'?15000:8000)])
     });
     if(!response.ok)throw new CommunityError(response.status);
     return readJson(response,maxResponse);
-  },enabled);
+  };
+}
+
+export function connectCommunity(origin:string,token:string,signal:AbortSignal,send=fetch){
+  return community(transport(origin,token,signal,send),()=>!!origin&&!signal.aborted);
 }

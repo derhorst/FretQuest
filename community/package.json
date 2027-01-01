@@ -10,7 +10,7 @@
     "deploy:production": "npm test && wrangler deploy --env production --strict",
     "smoke": "node smoke.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && node --test worker.test.mjs"
+    "test": "npm run typecheck && node --test worker.test.mjs account.test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261229.1",

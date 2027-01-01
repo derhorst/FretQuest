@@ -1,26 +1,28 @@
-import {test,before,after} from 'node:test';
+import {test,beforeEach,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,randomBytes} from 'node:crypto';
 import {createTestHarness} from 'wrangler';
 import {maxRequest} from '../src/sync/community-wire.ts';
 
-const server=createTestHarness({workers:[{configPath:'./wrangler.jsonc'}]});
+let server;
 const origin='http://localhost:4173';
 const pair={version:1,scoreId:'a'.repeat(64),recordingId:'b'.repeat(64)};
 const proposal={...pair,duration:12,anchors:[{bar:0,seconds:0},{bar:4,seconds:11,confidence:.85}]};
 let db;
 const author=randomBytes(32).toString('hex'),voter=randomBytes(32).toString('hex');
-before(async()=>{
+const others=Array.from({length:15},()=>randomBytes(32).toString('hex'));
+beforeEach(async()=>{
+  server=createTestHarness({workers:[{configPath:'./wrangler.jsonc'}]});
   await server.listen();
   const worker=server.getWorker();
   await worker.applyD1Migrations('DB');
   db=(await worker.getEnv()).DB;
-  for(const [name,token] of [['author',author],['voter',voter]]){
+  for(const [name,token] of [['author',author],['voter',voter],...others.map((token,i)=>['user'+i,token])]){
     await db.prepare('INSERT INTO members(id,token_hash) VALUES(?,?)')
       .bind(name,createHash('sha256').update(token).digest('hex')).run();
   }
 });
-after(()=>server.close());
+afterEach(()=>server.close());
 
 async function post(action,body,token,status=200){
   const headers={Origin:origin,'Content-Type':'application/json'};
@@ -51,38 +53,78 @@ test('the Worker rejects foreign origins, private fields, oversize requests and 
   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM proposals').first('n'),0);
 });
 
-test('only reviewed exact matches are visible, with reversible votes and author-only withdrawal',async()=>{
+test('valid submissions appear immediately, votes can change, only authors can withdraw',async()=>{
   const id=await post('submit',proposal,author,201);
-  assert.deepEqual(await post('find',pair),[]);
+  assert.deepEqual(await post('find',pair),[{...proposal,id,up:0,down:0,standing:'new'}]);
   const item={version:1,id};
-  await post('vote',{...item,rating:1},voter,404);
-  await db.prepare("UPDATE proposals SET status='published' WHERE id=?").bind(id).run();
+  await post('submit',proposal,author,409);
   assert.deepEqual(await post('find',{...pair,recordingId:'youtube.abcdefghijk'}),[]);
   assert.deepEqual(await post('find',{...pair,scoreId:'c'.repeat(64)}),[]);
   await post('vote',{...item,rating:1},author,404);
   await post('vote',{...item,rating:0},voter,400);
   await post('vote',{...item,rating:1},voter);
   await post('vote',{...item,rating:-1},voter);
-  assert.deepEqual(await post('find',pair),[{...proposal,id,up:0,down:1}]);
-  await post('report',{...item,reason:'timing'},voter);
-  assert.equal(await db.prepare('SELECT reason FROM reports').first('reason'),'timing');
-  const revision=await post('submit',proposal,author,201);
+  assert.deepEqual(await post('find',pair),[{...proposal,id,up:0,down:1,standing:'rated'}]);
+  const revision=await post('submit',{...proposal,anchors:[{bar:0,seconds:0},{bar:4,seconds:10}]},author,201);
+  assert.deepEqual((await post('find',pair)).map(row=>row.id),[revision]);
+  assert.equal((await post('mine',{version:1},author)).items.find(row=>row.id===id).status,'superseded');
   assert.equal(await db.prepare('SELECT previous_id FROM proposals WHERE id=?').bind(revision).first('previous_id'),id);
   await post('withdraw',item,voter,404);
-  await post('withdraw',item,author);
+  await post('withdraw',{version:1,id:revision},author);
   assert.deepEqual(await post('find',pair),[]);
   await db.prepare("UPDATE members SET disabled=1 WHERE id='author'").run();
   await post('submit',proposal,author,401);
 });
 
-test('the response contains at most ten published rows',async()=>{
+test('implausible timings are rejected automatically without creating a queue',async()=>{
+  for(const [bar,seconds,duration] of [[4,.3,14],[1,65,68]]){
+    await post('submit',{...proposal,duration,anchors:[{bar:0,seconds:0},{bar,seconds}]},others[0],422);
+  }
+  await post('submit',{...proposal,anchors:[{bar:0,seconds:0,scoreOrigin:99},{bar:1,seconds:3}]},others[0],422);
+  assert.deepEqual((await post('mine',{version:1},others[0])).items,[]);
+  for(const action of ['report','queue','resolve'])await post(action,{version:1},others[0],404);
+});
+
+test('the strongest vote survives more than ten newer proposals',async()=>{
   const source={...pair,recordingId:'youtube.abcdefghijk'};
-  await db.prepare('INSERT OR IGNORE INTO arrangements(score_id) VALUES (?)').bind(source.scoreId).run();
-  await db.prepare('INSERT INTO recordings(id) VALUES (?)').bind(source.recordingId).run();
+  const id=await post('submit',{...proposal,...source},others[0],201);
+  for(const token of others.slice(1,4))await post('vote',{version:1,id,rating:1},token);
   await db.batch(Array.from({length:12},(_,i)=>db.prepare(`INSERT INTO proposals
-    (id,score_id,recording_id,author_id,version,duration,anchors,status) VALUES (?,?,?,'author',1,12,?,'published')`)
-    .bind('p'+i,source.scoreId,source.recordingId,JSON.stringify(proposal.anchors))));
-  assert.equal((await post('find',source)).length,10);
+    (id,score_id,recording_id,author_id,version,duration,anchors,status,quality,created_at)
+    VALUES (?,?,?,?,1,12,?,'published',1,unixepoch()+1)`)
+    .bind('p'+i,source.scoreId,source.recordingId,'user'+(i+1),JSON.stringify(proposal.anchors))));
+  const rows=await post('find',source);
+  assert.equal(rows.length,10);
+  assert.equal(rows[0].id,id);
+  assert.equal(rows[0].standing,'trusted');
+  assert.equal(rows[0].up,3);
+  assert.ok(rows.every(row=>!('author_id' in row)));
+});
+
+test('one vote per account, no manual decisions, weak ratings disappear at the threshold',async()=>{
+  const source={...pair,scoreId:'d'.repeat(64)};
+  const id=await post('submit',{...proposal,...source},others[0],201);
+  const vote=(number,rating)=>post('vote',{version:1,id,rating},others[number]);
+  await vote(1,-1);
+  await vote(1,-1);
+  await vote(2,-1);
+  const early=await post('find',source);
+  assert.equal(early[0].down,2);
+  await vote(3,1);
+  await vote(4,1);
+  await vote(5,-1);
+  const divided=await post('find',source);
+  assert.equal(divided[0].up,2);
+  assert.equal(divided[0].down,3);
+  await vote(6,-1);
+  assert.deepEqual(await post('find',source),[]);
+  const mine=await post('mine',{version:1},others[0]);
+  const hidden=mine.items.find(row=>row.id===id);
+  assert.equal(hidden.status,'hidden');
+  assert.equal(hidden.standing,'low');
+  await post('submit',{...proposal,...source},others[0],409);
+  const replacement=await post('submit',{...proposal,...source,anchors:[{bar:0,seconds:1},{bar:4,seconds:11}]},others[0],201);
+  assert.equal((await post('find',source))[0].id,replacement);
 });
 
 test('the production configuration accepts Pages and rejects development origins',async()=>{

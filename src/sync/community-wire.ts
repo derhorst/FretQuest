@@ -2,16 +2,15 @@ import {cleanAnchors,type Anchor} from './anchors.ts';
 
 // The browser and the Worker share this allow-list. A local Profile is never serialized.
 export const maxRequest=128*1024;
-export const maxResponse=10*(maxRequest+512);
+export const maxResponse=10*(maxRequest+2048);
 export const isHash=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 export const validId=(s:unknown):s is string=>typeof s==='string'&&/^[\w-]{1,80}$/.test(s);
 export const validDuration=(n:number)=>Number.isFinite(n)&&n>0&&n<=86400;
-export const reportReasons=['timing','wrong-recording','spam'] as const;
-export type ReportReason=typeof reportReasons[number];
-export type Action='find'|'submit'|'vote'|'report'|'withdraw';
+export type Action='find'|'submit'|'vote'|'withdraw';
 type Pair={scoreId:string;recordingId:string};
+export const isRecording=(value:unknown):value is string=>typeof value==='string'&&(isHash(value)||/^youtube\.[\w-]{11}$/.test(value));
 export function pair({scoreId,recordingId}:Pair){
-  if(!isHash(scoreId)||typeof recordingId!=='string'||(!isHash(recordingId)&&!/^youtube\.[\w-]{11}$/.test(recordingId)))
+  if(!isHash(scoreId)||!isRecording(recordingId))
     throw Error('Unsupported source');
   return {version:1 as const,scoreId,recordingId};
 }

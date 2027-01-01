@@ -254,6 +254,12 @@ Star a song on its cover and filter your library by favorites, tuning or capo.
 The difficulty estimate uses tempo and playable targets per bar. Open older entries
 once to populate their track details.
 
+For an existing song, select **⋯ → Add YouTube link** or use **Add YouTube
+link** in the arrangement editor. Each new video gets its own entry with the
+saved score and track. Draft changes stay in the editor. The original recording
+and markers stay available. Opening an existing link again keeps its saved
+settings. Use the [sync assistant](#youtube) to align each video separately.
+
 ### Create an arrangement
 
 Choose **Add song → Create song**, or **⋯ → Edit arrangement** for a saved song.
@@ -498,8 +504,8 @@ Pages have separate libraries. Clearing site data removes local progress. Keep y
 original files. Removing a library entry deletes unused local copies while preserving
 the originals, markers and high scores. YouTube entries store the video ID.
 
-The first recording replaces the score-only entry. Other recordings get separate
-entries. Identical file contents share storage. Open older pairs once to add them to
+The first local recording replaces the score-only entry. Additional recordings
+and YouTube videos get separate entries. Identical file contents share storage. Open older pairs once to add them to
 the search index. The star under **Local match** marks the best candidate. Its score
 reflects marker coverage, density and confidence.
 
@@ -517,10 +523,27 @@ Existing localStorage values are migrated on startup. The analysis cache is sepa
 
 The optional [community sync Worker](community/README.md) runs locally with D1.
 In **Edit → Community sync**, allow a lookup for one pair and select **Find markers**.
-The lookup sends exact identifiers that can reveal the song. Sharing markers requires
-separate confirmation. Files and practice history stay private. Community suggestions
-are applied manually. The Fretted Pages workflow uses the production Worker.
+The lookup sends exact identifiers that can reveal the song. **Publish markers**
+shares your timing and an optional public HTTPS link to the tab after confirmation.
+Files and practice history stay private. Valid contributions appear immediately.
+Votes and marker coverage rank the suggestions. Select **Apply markers** to use one.
+The Fretted Pages workflow uses the production Worker.
 Forks have no configured public endpoint by default.
+
+If you only have the recording, open **My songs → Add song → Find tabs for a recording**.
+Choose an audio file or paste a YouTube link and select **Find tabs**. Open a
+community link and import the tab to check if it matches the shared score.
+Open **My songs → My contributions** to change a link, see votes or withdraw a submission.
+Use **Add YouTube link** there to publish a related video explicitly. This lets
+people find the tab from that video. Your local YouTube entries remain private.
+GitHub and Google sign-in are optional and use separate accounts. Existing
+member keys still work. Only configured providers are enabled. See the
+[sign-in setup](community/README.md#optional-sign-in) for callback URLs and Worker secrets.
+
+Each installation can designate one GitHub account for [community administration](community/README.md#administration).
+Set `ADMIN_GITHUB_ID` on your Worker. An installation without an ID has no administrator.
+After signing in with GitHub, the owner can open **My songs → My contributions → Administration**
+to handle abuse and inspect the activity log. Publication stays automatic.
 
 ## Detection library
 
@@ -757,7 +780,7 @@ in `shared.ts` supplies scores and sync maps through `initRecords`. `MatchProvid
 in `matching.ts` returns versioned match candidates. `Editor.matchProviders` searches
 local data automatically. `CommunitySync.svelte` initiates community queries on user
 request and uses the same ranking logic. The browser and Worker validate the protocol
-with `src/sync/community-wire.ts`. See [local setup and review](community/README.md).
+with `src/sync/community-wire.ts`. See [community setup and ranking](community/README.md).
 
 ### Dev Container and GitHub Pages
 

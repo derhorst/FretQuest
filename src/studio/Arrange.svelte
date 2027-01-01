@@ -12,6 +12,7 @@
   import {adjacent,setFret} from './steps.ts';
   import StepGrid from './StepGrid.svelte';
   import Preview from './Preview.svelte';
+  import AddYouTube from '../library/AddYouTube.svelte';
 
   let {song,refresh}:{song?:Song;refresh:()=>Promise<void>}=$props();
   const draftKey=$derived('studio.v1.'+(song?.key??'new'));
@@ -25,6 +26,7 @@
   let firstBeat=$state(0),grid=$state(8),advance=$state(true);
   let appendOnEntry=$state(false);
   let editor=$state<StepGrid>()!;
+  let video=$state<AddYouTube>()!;
   const cursor=$derived({part:pos,bar,at});
   const previous=$derived(adjacent(doc,cursor,grid,-1));
   const next=$derived(adjacent(doc,cursor,grid,1));
@@ -233,6 +235,13 @@
 
 <svelte:window onkeydown={keys}/>
 <h1>{song?ui('Edit arrangement','Arrangement bearbeiten'):ui('Create song','Song erstellen')}</h1>
+{#if song}
+  <AddYouTube bind:this={video} {refresh}/>
+  <div class="line original">
+    <button onclick={()=>video.open(song!)}>{ui('Add YouTube link','YouTube-Link hinzufügen')}</button>
+    <small>{ui('Uses the saved score, including all tracks and repeats.','Verwendet die gespeicherte Partitur mit allen Spuren und Wiederholungen.')}</small>
+  </div>
+{/if}
 {#if error&&!ready}<p role="alert">{error}</p>{/if}
 {#if ready}
   <div class="stack">
@@ -409,6 +418,7 @@
   </div>
 {/if}
 <style>
+  .original{margin-bottom:14px}
   .toolbar{position:sticky;top:var(--shell-height);z-index:2;background:var(--bg);padding:7px 0}
   .toolbar .primary{margin-left:auto}
   .toolbar small{flex:1}

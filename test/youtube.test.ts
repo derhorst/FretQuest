@@ -99,3 +99,9 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   video.destroy();
   assert.ok(destroyed);
 });
+
+test('public YouTube links contain only distinct valid video IDs',async()=>{
+  const {relatedVideos}=await import('../src/sync/video-id.ts');
+  assert.deepEqual(relatedVideos([id,id,'bad',null,'https://youtu.be/'+id]),[id]);
+  assert.deepEqual(relatedVideos({video:id}),[]);
+});

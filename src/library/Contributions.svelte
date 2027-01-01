@@ -1,0 +1,199 @@
+<script lang="ts">
+  import {onDestroy} from 'svelte';
+  import {ui} from '../progress/profile.ts';
+  import {identity} from '../studio/transfer.ts';
+  import {contributions,type Contribution} from '../sync/community-account.ts';
+  import {CommunityError,transport} from '../sync/community-client.ts';
+  import {clearSession,endpoint,session} from '../sync/community-session.ts';
+  import CommunityAccount from '../sync/CommunityAccount.svelte';
+  import TabLink from '../sync/TabLink.svelte';
+  import VideoLinks from '../sync/VideoLinks.svelte';
+  import {videoId,maxRelatedVideos} from '../sync/video-id.ts';
+  import TabSourceField from '../sync/TabSourceField.svelte';
+  import {tabSource} from '../sync/tab-source.ts';
+  import {feedbackText,standingLabel,trustHint} from '../sync/community-labels.ts';
+  import {displaySong} from './song-meta.ts';
+  import type {Song} from './song-store.ts';
+
+  let {songs}:{songs:Song[]}=$props();
+  const titles={
+    pending:ui('Not shared','Nicht veröffentlicht'),published:ui('Published','Veröffentlicht'),
+    hidden:ui('Hidden','Ausgeblendet'),revoked:ui('Withdrawn','Zurückgezogen'),
+    superseded:ui('Replaced','Ersetzt')
+  };
+  const date=new Intl.DateTimeFormat(document.documentElement.lang,{dateStyle:'medium',timeStyle:'short'});
+  const library=$derived(new Map(songs.map(song=>{
+    const {scoreId,recordingId}=identity(song);
+    return [scoreId+'.'+recordingId,song];
+  })));
+  let items=$state.raw<Contribution[]>([]),more=$state(false),busy=$state(false),error=$state('');
+  let admin=$state(false);
+  let editId=$state(''),link=$state(''),video=$state(false);
+  const parsedVideo=$derived(videoId(link));
+  let pending:AbortController|undefined;
+  onDestroy(()=>pending?.abort());
+  $effect(()=>{
+    const token=$session?.token;
+    pending?.abort();
+    pending=undefined;
+    items=[];more=busy=admin=false;
+    editId=link='';
+    if(token){error='';void load(token);}
+  });
+
+  async function request(token:string,action:'mine'|'withdraw'|'source'|'video',body:object,apply:(data:any)=>void){
+    const controller=pending=new AbortController();
+    busy=true;
+    error='';
+    try{
+      const data=await transport(endpoint,token,controller.signal)(action,{version:1,...body});
+      if(!controller.signal.aborted&&token===$session?.token)apply(data);
+    }catch(e){
+      if(controller.signal.aborted)return;
+      if(e instanceof CommunityError&&e.status===401){
+        clearSession(token);
+        error=ui('Session expired. Sign in again.','Sitzung abgelaufen. Melde dich erneut an.');
+      }else error=ui('Could not update contributions. Please refresh.','Beiträge konnten nicht aktualisiert werden. Bitte aktualisieren.');
+    }finally{if(pending===controller){busy=false;pending=undefined;}}
+  }
+  function updateVideo(token:string,item:Contribution,id:string,remove=false){
+    if(remove&&!confirm(ui('Remove this public link?','Diesen öffentlichen Link entfernen?')+'\nhttps://youtu.be/'+id))return;
+    void request(token,'video',{id:item.id,videoId:id,remove},ok=>{
+      if(ok!==true)throw Error('Video update failed');
+      const current=item.videoIds??[];
+      const videoIds=remove?current.filter(v=>v!==id):[...current,id];
+      items=items.map(row=>row.id===item.id?{...row,videoIds}:row);
+      editId=link='';
+    });
+  }
+  function saveLink(token:string,id:string){
+    const tabUrl=tabSource(link.trim())??null;
+    if(link.trim()&&!tabUrl)return;
+    void request(token,'source',{id,tabUrl},ok=>{
+      if(ok!==true)throw Error('Source update failed');
+      items=items.map(row=>row.id===id?{...row,tabUrl}:row);
+      editId=link='';
+    });
+  }
+  function load(token:string,last?:Contribution){
+    const body=last?{cursor:{id:last.id,createdAt:last.createdAt}}:{};
+    return request(token,'mine',body,data=>{
+      const page=contributions(data);
+      admin=page.admin===true;
+      items=last?[...items,...page.items]:page.items;
+      if(!last)editId=link='';
+      more=page.more;
+    });
+  }
+  function withdraw(token:string,item:Contribution,name:string){
+    if(!confirm(ui('Withdraw these markers? This cannot be undone.','Diese Marker unwiderruflich zurückziehen?')+'\n'+name))return;
+    void request(token,'withdraw',{id:item.id},ok=>{
+      if(ok!==true)throw Error('Withdrawal failed');
+      items=items.map(row=>row.id===item.id?{...row,status:'revoked'}:row);
+    });
+  }
+</script>
+
+<section aria-labelledby="mineTitle">
+  <div class="top">
+    <h2 id="mineTitle">{ui('My contributions','Meine Beiträge')}</h2>
+    {#if $session&&admin}<a class="admin" href="#admin">{ui('Administration','Verwaltung')} →</a>{/if}
+    {#if $session}<button disabled={busy} onclick={()=>load($session!.token)}>{ui('Refresh','Aktualisieren')}</button>{/if}
+  </div>
+  {#if !$session}
+    <p>{ui('Sign in to share sync markers, see community votes and withdraw your submissions. Searching and practicing stay available without an account.',
+      'Melde dich an, um Marker zu teilen, Bewertungen zu sehen und Beiträge zurückzuziehen. Suchen und Üben geht auch ohne Konto.')}</p>
+  {/if}
+  <CommunityAccount disabled={busy}/>
+  {#if error}<p role="alert">{error}</p>{/if}
+  {#if $session}
+    {#if busy}<p role="status">{ui('Updating…','Aktualisiere …')}</p>{/if}
+    {#if !items.length&&!busy&&!error}
+      <p>{ui('No contributions yet. Open a song with a recording, then go to Edit → Community sync.',
+        'Noch keine Beiträge. Öffne einen Song mit Aufnahme und gehe zu Bearbeiten → Community-Synchronisation.')}</p>
+      <a href="#saved">{ui('Choose a song','Song auswählen')} →</a>
+    {:else if items.length}
+      <p>{ui('Titles come from your library on this device.','Die Titel stammen aus der Bibliothek auf diesem Gerät.')} {trustHint}</p>
+    {/if}
+    {#each items as item (item.id)}
+      {let song=$derived(library.get(item.scoreId+'.'+item.recordingId))}
+      {let title=$derived(song?displaySong(song):ui('Score','Partitur')+' '+item.scoreId.slice(0,8)+' · '+(item.recordingId.startsWith('youtube.')?'YouTube '+item.recordingId.slice(8):ui('Recording','Aufnahme')+' '+item.recordingId.slice(0,8)))}
+      <article>
+        <div class="info">
+          {#if song}<a href={'practice.html?song='+encodeURIComponent(song.key)}>{title}</a>{:else}<strong>{title}</strong>{/if}
+          <div>{date.format(item.createdAt*1000)} · {item.markers} {ui('markers','Marker')} · {Math.floor(item.duration/60)}:{String(Math.floor(item.duration)%60).padStart(2,'0')}</div>
+          {#if item.status==='published'||item.up+item.down}
+            <div>{feedbackText(item)}</div>
+          {/if}
+          <TabLink url={item.tabUrl}/>
+          <VideoLinks ids={item.videoIds} disabled={busy}
+            remove={item.status==='published'?id=>updateVideo($session!.token,item,id,true):undefined}/>
+        </div>
+        <strong class={item.status==='published'?item.standing:item.status}>
+          {item.status==='published'?(item.standing==='trusted'?standingLabel.trusted:titles.published):item.status==='hidden'&&item.standing==='low'?standingLabel.low:titles[item.status]}
+        </strong>
+        {#if item.status==='published'&&editId!==item.id}
+          <button disabled={busy} onclick={()=>{editId=item.id;video=false;link=item.tabUrl??''}}>
+            {item.tabUrl?ui('Edit source','Quelle ändern'):ui('Add source','Quelle hinzufügen')}
+          </button>
+          {#if (item.videoIds?.length??0)<maxRelatedVideos}
+            <button disabled={busy} onclick={()=>{editId=item.id;video=true;link=''}}>
+              {ui('Add YouTube link','YouTube-Link hinzufügen')}
+            </button>
+          {/if}
+        {/if}
+        {#if item.status!=='revoked'&&editId!==item.id}
+          <button disabled={busy} onclick={()=>withdraw($session!.token,item,title)}>{ui('Withdraw','Zurückziehen')}</button>
+        {/if}
+        {#if item.status==='published'&&editId===item.id}
+          <div class="edit">
+            {#if video}
+              {let duplicate=$derived(parsedVideo&&(item.videoIds?.includes(parsedVideo)||item.recordingId==='youtube.'+parsedVideo))}
+              <label>{ui('YouTube link','YouTube-Link')}
+                <input type="url" disabled={busy} bind:value={link} placeholder="https://youtu.be/…"/>
+              </label>
+              {#if link.trim()&&!parsedVideo}
+                <small role="alert">{ui('Enter a valid YouTube video link.','Gib einen gültigen YouTube-Link ein.')}</small>
+              {:else if duplicate}
+                <small role="alert">{ui('This video is already linked.','Dieses Video ist bereits verknüpft.')}</small>
+              {:else}
+                <small>{ui('The video ID will be public. The sync stays with the original recording.',
+                  'Die Video-ID wird veröffentlicht. Die Synchronisation bleibt bei der ursprünglichen Aufnahme.')}</small>
+              {/if}
+              <button disabled={busy||!parsedVideo||!!duplicate} onclick={()=>updateVideo($session!.token,item,parsedVideo!)}>
+                {ui('Publish YouTube link','YouTube-Link veröffentlichen')}
+              </button>
+            {:else}
+              <TabSourceField bind:value={link} disabled={busy}/>
+              <button disabled={busy||!!link.trim()&&!tabSource(link.trim())||link.trim()===(item.tabUrl??'')} onclick={()=>saveLink($session!.token,item.id)}>
+                {link.trim()?ui('Publish link','Link veröffentlichen'):ui('Remove link','Link entfernen')}
+              </button>
+            {/if}
+            <button disabled={busy} onclick={()=>{editId=link=''}}>{ui('Cancel','Abbrechen')}</button>
+          </div>
+        {/if}
+      </article>
+    {/each}
+    {#if more}<button disabled={busy} onclick={()=>load($session!.token,items.at(-1))}>{ui('Show more','Mehr anzeigen')}</button>{/if}
+  {/if}
+</section>
+
+<style>
+  .admin{color:var(--accent);font-weight:650;margin-left:auto}
+  section{padding:clamp(12px,3vw,26px);border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+  .top,article{display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;justify-content:space-between}
+  h2{margin:0;font:500 clamp(20px,5.5vw,27px)/1.2 var(--serif);text-transform:none;letter-spacing:normal;color:var(--text)}
+  p{max-width:68ch;color:var(--muted)}
+  [role=alert]{color:var(--bad)}
+  article{border-top:1px solid var(--line);padding:16px 0;font-size:14px}
+  .info{flex:1 1 270px;min-width:0;color:var(--muted);overflow-wrap:anywhere}
+  .info strong,.info a{font-size:16px;font-weight:650;color:var(--text)}
+  .info a:hover,.pending{color:var(--accent)}
+  .revoked,.hidden,.superseded,.new{color:var(--muted)}
+  .edit{width:100%}
+  .edit input{display:block;width:100%;margin:5px 0;padding:8px;font:400 16px var(--sans);color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:5px;box-sizing:border-box}
+  .edit small{display:block;font-size:13px}
+  .edit button{margin:8px 8px 0 0}
+  .trusted{color:var(--good)}
+  @media(max-width:600px){.info{flex-basis:100%}.top{gap:6px}}
+</style>

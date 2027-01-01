@@ -1,6 +1,7 @@
 # Community sync
 
-Fretted can share reviewed bar markers for an exact pair of score and recording IDs.
+Fretted shares bar markers for exact score and recording pairs. A contributor
+can include a public link to the tab so others can find it from the recording.
 The Worker uses a D1 binding named `DB`. The app works offline without this service.
 
 ## Run locally
@@ -29,53 +30,187 @@ forward ports 4173 and 8787 to the same ports on the host.
 1. Open [Fretted](http://localhost:4173/), load a score with a recording or YouTube
    video and select **Edit → Community sync**.
 2. Select **Allow for this pair** and **Find markers**. A new database has no results.
-3. To contribute, run `npm run admin -- invite` from `community/` in a third terminal.
-   Copy the local key once and keep it private. Only its SHA-256 digest is stored in D1.
-4. After syncing the original recording, open **Contribute with a member key**,
-   paste the key and select **Submit markers**. Confirm and save the submission ID.
-5. Inspect and publish the proposal locally with the commands below. Search again,
-   choose a suggestion and select **Apply markers**. Replacing pinned markers requires
-   confirmation. Use a second member key to try voting.
+3. Sign in under **My songs → My contributions** or **Sign in to contribute** in
+   the editor. Without provider credentials, run `npm run admin -- invite` from
+   `community/` in a third terminal and use **Use a member key**. Keep the key
+   private. Only its SHA-256 digest is stored in D1.
+4. After syncing the original recording, optionally add a **Tab source**.
+   Select **Publish markers** and confirm. Valid submissions appear immediately.
+   A second member can vote **Helpful** or **Not helpful**.
+5. Search again and choose **Apply markers**. Replacing pinned markers requires
+   confirmation. To withdraw a submission, select **Withdraw** in **My contributions**.
+   The app supplies its ID automatically.
 
-## Local review
+## Optional sign-in
 
-Run these commands from `community/`. Replace the placeholders with the IDs printed
-by the tools. The admin CLI uses local bindings only.
+Each provider is enabled independently when both of its Worker secrets are present.
+The deployment uses separate callback pages for the two providers. Register each
+URL exactly, including the case of the repository name.
+
+| Provider | Client type | Production callback |
+| --- | --- | --- |
+| [GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) | [OAuth App](https://github.com/settings/applications/new) | `https://derhorst.github.io/Fretted/oauth-github.html` |
+| [Google](https://developers.google.com/identity/protocols/oauth2/web-server) | [Web application](https://console.cloud.google.com/auth/clients) | `https://derhorst.github.io/Fretted/oauth-google.html` |
+
+Use `https://derhorst.github.io/Fretted/` as the application homepage. Configure
+the Google consent screen and audience in the intended Google Cloud project.
+For local development, create separate clients using `http://localhost:4173/oauth-github.html`
+and `http://localhost:4173/oauth-google.html`. Use the same hostname in the browser.
+Set the corresponding variables in the ignored `community/.dev.vars` file and
+restart Wrangler. Integration tests supply synthetic credentials and mock both
+provider APIs, so they require no external accounts.
+
+For production, apply migrations through `0006.sql` before updating the Worker. Deploy the
+Pages callback files and set the following [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
+from `community/` using the interactive prompts. Each command publishes a Worker
+version. Never put client secrets into Pages, a URL, a chat or a commit.
 
 ```sh
-npm run admin -- queue
-npm run admin -- inspect PROPOSAL_ID
-npm run admin -- publish PROPOSAL_ID
-npm run admin -- hide PROPOSAL_ID
-npm run admin -- disable MEMBER_ID
+npx wrangler secret put GITHUB_CLIENT_ID --env production
+npx wrangler secret put GITHUB_CLIENT_SECRET --env production
+npx wrangler secret put GOOGLE_CLIENT_ID --env production
+npx wrangler secret put GOOGLE_CLIENT_SECRET --env production
 ```
 
-The queue includes pending and flagged published proposals. Check the timeline,
-recording version and reports before publishing. Reports do not automatically hide
-a proposal. Authors can use the submission ID and their key to withdraw a proposal.
-Withdrawal marks it as revoked and prevents republication. It leaves the record in
-D1 and does not affect local copies previously imported by others.
+The browser opens a sign-in window and keeps the PKCE verifier in the original
+tab. The callback clears its query string and returns the authorization code via
+a same-origin BroadcastChannel. The Worker checks the one-time state, provider,
+origin and verifier before the server-side token exchange. State expires after
+five minutes. GitHub uses the public account ID and Google requests only
+`openid` and uses the UserInfo subject. The Worker discards provider tokens and
+stores a hash of the provider and stable ID. Different providers have separate
+memberships. An email address cannot link accounts.
+
+The tab keeps a Fretted bearer session in sessionStorage for up to eight hours.
+Treat all pages on the same origin as trusted. **Sign out** removes the session
+locally and revokes its digest on the server. If offline, only the local copy
+can be cleared. Expired attempts and sessions are rejected and cleaned up on
+subsequent logins. A member key also creates a short-lived session. The browser
+does not save the key. Song names in the overview come from a local lookup
+of each exact pair. On another device, unknown pairs show shortened identifiers.
+
+## Administration
+
+The Worker accepts one optional `ADMIN_GITHUB_ID` per installation. The public
+repository contains no default owner. The first member gets ordinary access.
+
+1. Configure GitHub sign-in for your own site using the instructions above.
+2. Read the numeric `id` from the [GitHub user API](https://docs.github.com/en/rest/users/users#get-a-user).
+   Confirm the account by checking its `login` and profile URL.
+3. In the [Cloudflare dashboard](https://developers.cloudflare.com/workers/configuration/environment-variables/),
+   select your Worker and open **Settings → Variables and Secrets**. Add a text
+   variable named `ADMIN_GITHUB_ID` containing only the digits and deploy the
+   change. The production Wrangler configuration uses `keep_vars` to preserve
+   dashboard variables. For local development use `ADMIN_GITHUB_ID` in the
+   ignored `community/.dev.vars` file and restart the local Worker.
+4. Sign in with that GitHub account and open **My songs → My contributions →
+   Administration** or `songs.html#admin`. The admin window lasts 15 minutes
+   from login. Sign out and sign back in to start another window.
+
+The Worker checks the active D1 session, the GitHub login time and the hash
+of the configured GitHub subject on every admin request. A Google subject with
+the same digits, a member key or a client-supplied role cannot grant access.
+Removing the variable disables administration. Changing it transfers access
+once the new configuration is active. Protect both the GitHub account and
+the Cloudflare deployment. Browser session tokens are bearer credentials.
+Use a dedicated site origin if other projects on the same origin are untrusted.
+
+**Contributions** lists current revisions and supports searches by contribution,
+member, score, recording, tab URL and video ID. Removal hides a contribution
+and its links from public searches. Restoration preserves the normal vote and
+visibility rules. Authors can still withdraw a removed contribution. Withdrawn
+and superseded revisions cannot be restored by an administrator.
+
+**Members** uses internal identifiers. Blocking ends all sessions for that
+membership and hides its contributions. Unblocking allows new sign-ins.
+The owner cannot block their own account. The same person may have separate
+memberships for different login providers.
+
+Every change requires a reason. **Activity log** records the actor, action,
+target, time and reason together with the change in one database transaction.
+Keep personal data and credentials out of reasons. The app has no log editing
+or deletion endpoint. Operators with direct database access still control D1.
+
+## Automatic publication and ranking
+
+The Worker checks marker order, duration and spacing during submission. Each
+interval must average 0.1 to 60 seconds per bar. Invalid submissions return an
+error immediately. No human approval is needed. Older unpublished submissions
+stay private. The Worker has no copy of the music to verify musical accuracy.
+
+Each author has one visible revision per pair. A replacement retires the previous
+revision. Duplicate timelines are compared to the millisecond. Withdrawing a
+rated timeline cannot reset its votes by resubmitting it unchanged. Withdrawal
+leaves the record in D1, keeps earlier revisions private and does not change
+copies already imported by others.
+
+Each other member can cast one changeable vote. Trust starts at 50% and is
+calculated as `(up + 2) / (up + down + 4)`. Suggestions with at least three
+negative votes and at least twice as many negatives as positives disappear from
+both searches. The opposite threshold earns the community recommendation.
+Authors can still see their own results in **My contributions**.
+
+The ranking gives trust 80% and timing quality 20%. Quality measures how much
+of the recording the markers cover (60%) and how densely the bars are marked
+(40%). The Worker ranks all visible results before selecting the top ten.
+The editor preselects the best local fit. **Apply markers** is always explicit.
+
+## Tab sources
+
+**My songs → Add song → Find tabs for a recording** works without signing in.
+Choose a file or enter a YouTube link. **Find tabs** sends only the recording
+hash or video ID. The results include up to ten distinct public links, their
+score hashes and the votes on the corresponding timing suggestions. Import
+the tab to check for an exact score match. Different encodings of the same
+recording have different hashes.
+
+Share only public HTTPS pages. The full URL, including any query string, is
+public. The Worker checks the URL format without fetching the page. Links
+open only when clicked. **My contributions** lets the author add, change
+or remove a public link independently of the markers and votes.
+
+### Related YouTube videos
+
+Under **My contributions**, choose **Add YouTube link** on a published
+submission. **Publish YouTube link** shares just the video ID. Each submission
+can have up to ten related videos. **Remove link** removes one reference.
+If the submission has a tab source, searching by a related video also returns
+that source. Exact matches come first. Related results are labelled separately
+because their markers belong to the original recording. Marker lookup always
+requires the exact recording ID. Saving videos in the local library is independent
+of these public links.
 
 ## Data and API
 
 The editor requires consent for each pair. A lookup sends a score SHA-256 hash and
 a recording SHA-256 hash or `youtube.VIDEO_ID`. These IDs can reveal the song.
-A submission also includes recording duration and marker data, after separate
-confirmation. The client excludes files, names, labels, acoustic fingerprints,
+A submission also includes recording duration, marker data and any optional
+tab link after separate confirmation. The client excludes files, file names, labels, acoustic fingerprints,
 practice history and high scores. Closing **Community sync** or revoking consent
-cancels requests and clears the key in the panel. It cannot undo a completed write.
+cancels pending editor requests. Account sign-out is separate. Neither action can
+undo a completed write.
 
 All routes take JSON via POST with `version: 1` and an allowed browser origin.
-Requests are limited to 128 KiB. Write operations require an individual
+Requests are limited to 128 KiB. Managing contributions and voting require an individual
 `Authorization: Bearer <64 hex characters>` credential. Browser origin checks
 do not establish identity. The Worker rate limits requests per IP and writes per member.
 
 | Path | Additional fields | Result |
 | --- | --- | --- |
-| `/v1/find` | `scoreId`, `recordingId` | Up to ten recent published proposals with vote totals and no author data |
-| `/v1/submit` | Both IDs, `duration`, `anchors` | Pending revision ID, linked to the author's previous revision |
+| `/v1/find` | `scoreId`, `recordingId` | Up to ten ranked suggestions with votes and optional tab links |
+| `/v1/sources` | `recordingId` | Up to ten distinct tab links with score IDs and votes |
+| `/v1/providers` | None | List of configured providers |
+| `/v1/login` | `provider`, `challenge` | Authorization URL and single-use state |
+| `/v1/exchange` | `provider`, `state`, `code`, `verifier` | New Fretted session |
+| `/v1/key` | Member key in Authorization | New Fretted session |
+| `/v1/logout` | Session in Authorization | Revoke this session |
+| `/v1/mine` | Optional `cursor` with `createdAt` and `id` | Up to 20 of the member's submissions, newest first, with status and votes |
+| `/v1/admin-list` | `view` of `contributions`, `members` or `history`, optional `query` and zero-based `page` | Up to 20 rows for the authorized owner |
+| `/v1/admin-change` | `action` of `block`, `unblock`, `remove` or `restore`, target `id`, `reason` | Apply and log one authorized change |
+| `/v1/submit` | Both IDs, `duration`, `anchors`, optional `tabUrl` | Published revision ID |
+| `/v1/source` | `id`, `tabUrl` (HTTPS link or null) | Set or clear the source on the author's visible revision |
+| `/v1/video` | `id`, `videoId`, boolean `remove` | Add or remove a related YouTube video on the author's contribution |
 | `/v1/vote` | `id`, `rating` of 1 or -1 | One changeable vote per member, excluding the author |
-| `/v1/report` | `id`, `reason` of `timing`, `wrong-recording` or `spam` | One changeable report per member |
 | `/v1/withdraw` | `id` | Revocation by the original author |
 
 Each anchor has a zero-based performance `bar` including repeats, and `seconds`
@@ -124,7 +259,7 @@ npm run smoke -- https://fretted-community.der-horst.workers.dev
 The smoke check sends random hashes, checks a preflight and lookup, and verifies
 that a foreign origin and an unauthenticated write are rejected. It needs no member
 key. The local admin CLI cannot manage the production database. Production writes
-require an active production member, and new proposals require manual review.
+require an active production member.
 
 The Pages workflow for `derhorst/Fretted` selects this Worker by default.
 Forks must set the repository Actions variable `FRETTED_COMMUNITY_ORIGIN` to
