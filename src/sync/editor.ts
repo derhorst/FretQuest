@@ -17,6 +17,7 @@ import { RepeatPanel, analyzing } from './repeat-panel.ts';
 import { repeatChoice, extendedSamples, type PracticeVersion } from './repeat.ts';
 import { practiceWave } from './splice.ts';
 import { VideoGuide } from './assistant.ts';
+import {videoReference} from './video-reference.ts';
 import { project, type Template } from './guide.ts';
 import type { Youtube } from './youtube.ts';
 import type { EventNote } from './align.ts';
@@ -391,7 +392,7 @@ export class Editor {
     }
   }
 
-  attach(scoreId:string,id:string,bars:Bar[],duration:number,name:string,events:EventNote[]) {
+  attach(scoreId:string,id:string,bars:Bar[],duration:number,name:string,events:EventNote[],localIds:string[]=[]) {
       this.events=events;
       this.repeats.state('idle');
       this.key = 'guitar-detect.sync.v1.' + scoreId + '.' + id;
@@ -408,8 +409,9 @@ export class Editor {
       this.active=undefined;
       let first = false;
       try {
-        const saved = records.getItem(this.key);
-        const data=JSON.parse(saved ?? '[]');
+        const reference=this.video&&videoReference(records,scoreId,id,localIds,this.map);
+        const pending=this.video&&records.getItem(this.key+'.reference');
+        const data=reference??JSON.parse(records.getItem(this.key)??'[]');
         const videoData=this.video && data?.version===2;
         const legacy=this.map.restore(videoData ? data.anchors : data);
         const meter=records.getItem(this.key+'.meter');
@@ -424,12 +426,21 @@ export class Editor {
             this.active=data.template;
           }
           restored=this.map.hasSync;
-          this.status(this.map.anchors.length ? tr('Markers loaded') : tr('No pinned markers yet'));
+          this.status(reference?tr('Markers loaded')+' · '+reference.template.name:
+            this.map.anchors.length ? tr('Markers loaded') : tr('No pinned markers yet'));
+        }
+        if(reference)storeRecord(this.key,JSON.stringify(reference));
+        if(pending&&pending!=='[]'){
+          if(!restored)this.status(tr('Video timing differs. Check the first beat in the sync assistant.'));
+          storeRecord(this.key+'.reference','[]');
         }
       } catch { this.status(tr('Could not load saved markers')); }
       if(this.video) this.guide.open(this.map,scoreId,this.active);
       else {
-        try { storeRecord(this.key+'.label',name+' · '+stamp(duration)); }
+        try {
+          storeRecord(this.key+'.label',name+' · '+stamp(duration));
+          storeRecord(this.key+'.duration',String(duration));
+        }
         catch { /* Older recordings can still be identified by their hash. */ }
       }
       this.repeats.update(this.map,events);
@@ -481,7 +492,8 @@ export class Editor {
     if(map.anchors.some(a=>a.confidence===undefined) &&
       !confirm(tr('Replace your pinned bar markers with the suggestion?')))return false;
     map.restore(proposal.anchors);
-    this.active=undefined;
+    this.active=proposal.template;
+    if(this.video&&this.profile)this.guide.open(map,this.profile.scoreId,this.active);
     this.save();
     if(proposal.candidate.origin!=='community')
       matchMessage.set(tr('Applied · ')+proposal.reason+' · '+map.anchors.length+tr(' markers'));

@@ -840,6 +840,8 @@ export const german: Readonly<Record<string, string>> = {
   "Local markers work best with the same recording. If the intro differs, confirm the first beat.": "Lokale Marken passen am besten zur gleichen Aufnahme. Bei einem anderen Vorspann den ersten Schlag bestätigen.",
   "Local match": "Lokaler Abgleich",
   "Local recording": "Lokale Aufnahme",
+  "Community recording": "Community-Aufnahme",
+  "Video timing differs. Check the first beat in the sync assistant.": "Die Videozeiten weichen ab. Prüfe den ersten Schlag im Sync-Assistenten.",
   "Local search index unavailable.": "Lokaler Suchindex nicht verfügbar.",
   "Locrian": "Lokrisch",
   "Lydian": "Lydisch",

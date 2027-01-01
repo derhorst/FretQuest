@@ -16,7 +16,7 @@
   import Preview from './Preview.svelte';
   import FindTabs from './FindTabs.svelte';
   import ContributionSummary from './ContributionSummary.svelte';
-  import {exactSource,fetchMarkers,libraryScore,videosFor} from './community-import.ts';
+  import {exactSource,fetchMarkers,libraryScore,linkedVideo,videosFor} from './community-import.ts';
   import {transport} from '../sync/community-client.ts';
   import {importInfo,pastedTab,type TabChoice} from './tab-import.ts';
   import {songInfo} from '../library/song-meta.ts';
@@ -37,8 +37,11 @@
   const controller=new AbortController();
   let useMarkers=$state(true);
   const row=$derived(items[selected]);
-  function exact(r:Row){
-    return !!(contribution&&!r.project&&r.parsed&&exactSource(contribution,r.parsed.scoreId,r.audioId,r.link));
+  function linked(r:Row){
+    if(contribution&&!r.project&&r.parsed)return linkedVideo(contribution,r.parsed.scoreId,r.audioId,r.link);
+  }
+  function canImportMarkers(r:Row){
+    return !!(contribution&&!r.project&&r.parsed&&(linked(r)||exactSource(contribution,r.parsed.scoreId,r.audioId,r.link)));
   }
   const summary=$derived(row?.score&&row.parsed?summarize(row.score,row.parsed.track):undefined);
   const ready=$derived(items.filter(canSave));
@@ -243,10 +246,12 @@
     finally{saving=false;}
   }
   async function sharedTiming(r:Row){
-    if(!contribution||!r.score||!exact(r))return;
-    const timing=await fetchMarkers(transport(endpoint,'',controller.signal),contribution);
-    checkTimeline(r.score,timing,r.duration??contribution.duration);
-    return timing;
+    if(!contribution||!r.score||!canImportMarkers(r))return;
+    const video=linked(r),sourceKey=key(r);
+    const timing=await fetchMarkers(transport(endpoint,'',controller.signal),contribution,video);
+    if(sourceKey!==key(r)||!canImportMarkers(r))return;
+    checkTimeline(r.score,timing,video?contribution.duration:r.duration??contribution.duration);
+    return {timing,linkedDuration:video?contribution.duration:undefined};
   }
   function failedMarkers(){
     useMarkers=false;
@@ -254,13 +259,13 @@
       'Marker konnten nicht importiert werden. Versuche es erneut oder speichere den Song ohne Marker.');
   }
   async function fillMarkers(r:Row,existing:Song){
-    if(saving||!exact(r))return;
+    if(saving||!canImportMarkers(r))return;
     saving=true;
     try{
-      const timing=await sharedTiming(r);
-      if(!timing||!exact(r))return;
-      await saveSong(existing,r.file,r.audio,true,timingRecords(existing,timing));
-      location.assign('practice.html?song='+encodeURIComponent(existing.key));
+      const shared=await sharedTiming(r);
+      if(!shared)return;
+      await saveSong(existing,r.file,r.audio,true,timingRecords(existing,shared.timing,shared.linkedDuration));
+      location.assign(sourceLink(existing));
     }catch{failedMarkers();}
     finally{saving=false;}
   }
@@ -274,14 +279,14 @@
       for(const r of batch){
         if(!canSave(r))continue;
         try{
-          let timing=r.timing;
-          if(exact(r)&&useMarkers&&!timing){
-            try{timing=await sharedTiming(r);}
+          let shared:Awaited<ReturnType<typeof sharedTiming>>;
+          if(canImportMarkers(r)&&useMarkers&&!r.timing){
+            try{shared=await sharedTiming(r);}
             catch{failedMarkers();return;}
-            if(!exact(r)||!canSave(r))return;
+            if(!shared||!canSave(r))return;
           }
           const {entry,file,sound}=await prepareSong({title:r.title.trim(),artist:r.artist.trim()},undefined,r.parsed,r.audio,r.link,r.audioId);
-          const settings=r.project?.settings??{timing};
+          const settings=r.project?.settings??{timing:shared?.timing??r.timing};
           const song:Song={...$state.snapshot(entry),workId:r.project?.workId??entry.scoreId,parentScoreId:r.project?.parentScoreId};
           const savedInfo=available&&songInfo(available);
           if(available&&available.scoreId===song.scoreId&&song.backing?.kind==='youtube'&&!r.project&&
@@ -290,7 +295,7 @@
             song.workId=available.workId;
             song.parentScoreId=available.parentScoreId;
           }
-          await saveSong(song,file,sound,false,timingRecords(song,settings.timing));
+          await saveSong(song,file,sound,false,timingRecords(song,settings.timing,shared?.linkedDuration));
           r.complete=true;count++;
           if(!restorePractice(entry,settings)){issue=ui('Song saved. Practice preferences could not be saved.','Song gespeichert. Übungseinstellungen konnten nicht gespeichert werden.');continue;}
           if(batch.length===1){location.assign('practice.html?song='+encodeURIComponent(song.key));return;}
@@ -430,12 +435,13 @@
                 <small>{row.pasted?ui('The pasted tab differs from the original. You can save it without the shared timing.',
                   'Der eingefügte Tab weicht vom Original ab. Du kannst ihn ohne die geteilten Marker speichern.'):
                   ui('Different score. Shared markers will not be imported.','Andere Partitur. Geteilte Marker werden nicht übernommen.')}</small>
-              {:else if !exact(row)}
+              {:else if !canImportMarkers(row)}
                 <small>{ui('Score matches. Choose the original recording for the shared markers.','Partitur passt. Wähle die Originalaufnahme für die geteilten Marker.')}</small>
               {:else if !duplicate(row)&&!row.timing}
                 <label class="check">
                   <input type="checkbox" bind:checked={useMarkers}/>
-                  {ui('Import matching community markers · Keep existing sync','Passende Community-Marker übernehmen · Vorhandene Sync bleibt erhalten')}
+                  {linked(row)?ui('Use the shared recording markers if the video duration matches','Aufnahmemarker übernehmen, wenn die Videolänge passt'):
+                    ui('Import matching community markers · Keep existing sync','Passende Community-Marker übernehmen · Vorhandene Sync bleibt erhalten')}
                 </label>
               {/if}
             {/if}
@@ -456,7 +462,7 @@
               <p>{ui('Already in the library or import list. No files will be overwritten.','Bereits in Bibliothek oder Importliste. Keine Dateien werden überschrieben.')}</p>
               {let existing=$derived(existingSong(row))}
               {#if existing}
-                {#if exact(row)}
+                {#if canImportMarkers(row)}
                   {#if synced(existing)}
                     <small>{ui('Your saved markers take priority.','Deine gespeicherten Marker haben Vorrang.')}</small>
                   {:else}

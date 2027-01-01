@@ -66,6 +66,10 @@
   async function refresh(service:ReturnType<typeof connectCommunity>,keep?:string){
     const rows=await service.find(target.profile);
     matches=rankMatches(target.profile,target.bars,rows);
+    if(!matches.length){
+      const linked=await service.linkedRecording(target.profile);
+      matches=rankMatches(target.profile,target.bars,linked);
+    }
     index=keep?Math.max(0,matches.findIndex(m=>m.candidate.id===keep)):0;
   }
   function search(){
@@ -130,6 +134,10 @@
   </div>
   {#if enabled}
     {#if current}
+      {#if current.candidate.recordingId!==target.profile.recordingId}
+        <p>{ui('These markers belong to a linked recording with matching duration. Check the first beat.',
+          'Diese Marker stammen von einer verknüpften Aufnahme mit passender Länge. Prüfe den ersten Schlag.')}</p>
+      {/if}
       <div class="controls">
         <select aria-label={ui('Community suggestions','Community-Vorschläge')} bind:value={index} disabled={busy}>
           {#each matches as m,i}

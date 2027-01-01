@@ -81,12 +81,17 @@ export function settingsFor(song:Song):Settings{
   }
   return cleanSettings(result);
 }
-export function timingRecords(song:Song,timing?:Timing){
+export function timingRecords(song:Song,timing?:Timing,linkedDuration?:number){
   const key=syncKey(identity(song));
   const result=new Map<string,string>();
   if(!key||!timing?.anchors.length)return result;
   const local=records.getItem(key);
   if(local&&local!=='[]')return result;
+  if(song.backing?.kind==='youtube'&&linkedDuration!==undefined){
+    // Validate the actual video length before promoting this to a saved sync.
+    result.set(key+'.reference',JSON.stringify({duration:linkedDuration,anchors:timing.anchors}));
+    return result;
+  }
   result.set(key,JSON.stringify(timing.anchors));
   result.set(key+'.meter',timing.meter??'');
   result.set(key+'.repeat',typeof timing.repeat==='object'?JSON.stringify(timing.repeat):timing.repeat??'');

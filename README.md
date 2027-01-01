@@ -472,6 +472,12 @@ duration. A local reference copies the analyzed bar times, which helps when the
 video has extra credits. Pause on the first beat and confirm it. Confirm a second
 position later in the video to correct drift. Review the preview before applying it.
 
+When switching a saved song to YouTube, Fretted can reuse a single local
+recording's markers for the same score if the durations match within half a
+second. A saved video sync takes priority. The transfer preserves the original
+beat times, including any silence at the beginning. Check the first beat and a
+later change in **Edit → Sync assistant** if the intro or recording differs.
+
 Fretted does not extract YouTube audio. Different arrangements need manual checks.
 Markers outside the video are omitted. Repeats use backward seeks, which can buffer
 or start slightly off the beat. Updating a local analysis requires reapplying its
@@ -514,8 +520,9 @@ Pages have separate libraries. Clearing site data removes local progress. Keep y
 original files. Removing a library entry deletes unused local copies while preserving
 the originals, markers and high scores. YouTube entries store the video ID.
 
-The first local recording replaces the score-only entry. Additional recordings
-and YouTube videos get separate entries. Identical file contents share storage. Open older pairs once to add them to
+The first local recording replaces the score-only entry. YouTube links can
+share a library entry with the local recording. Each source keeps its own sync.
+Identical file contents share storage. Open older pairs once to add them to
 the search index. The star under **Local match** marks the best candidate. Its score
 reflects marker coverage, density and confidence.
 
@@ -550,9 +557,13 @@ Use **Edit song details and recording** to change the selection. For older
 entries without a name, Fretted can suggest one from an Ultimate Guitar link.
 
 Editing the tab keeps your changes to the song details. Shared timing requires
-an exact score and recording match. The importer can recover the original line
-endings and final newline of a pasted tab. Other differences leave the timing
-unassigned. Your saved timing takes priority. No scores or audio are downloaded.
+an identical score. The importer can recover the original line endings and
+final newline of a pasted tab. Other differences leave the timing unassigned.
+For a video linked to a shared audio recording, the importer offers to use its
+markers after checking the actual video duration. For older imports, open
+**Edit → Community sync → Find markers**. If there is no exact video match,
+Fretted checks the linked recording and offers **Apply markers**. Your saved
+timing takes priority. No scores or audio are downloaded.
 
 To make a contribution searchable by name, select **Share title and artist
 in community search** when publishing, or **Share song name** under **My

@@ -1,6 +1,9 @@
 import {writable} from 'svelte/store';
 import {community} from './community.ts';
-import {maxRequest,maxResponse,readJson,type Action} from './community-wire.ts';
+import {isHash,maxRequest,maxResponse,readJson,type Action} from './community-wire.ts';
+import {catalogPage} from './community-catalog.ts';
+import {sameVideoDuration} from './video-reference.ts';
+import {isVideoId} from './video-id.ts';
 import type {Match,Profile} from './matching.ts';
 import type {Anchor,Bar} from './sync.ts';
 
@@ -45,5 +48,19 @@ export function transport(origin:string,token:string,signal:AbortSignal,send=fet
 }
 
 export function connectCommunity(origin:string,token:string,signal:AbortSignal,send=fetch){
-  return community(transport(origin,token,signal,send),()=>!!origin&&!signal.aborted);
+  const request=transport(origin,token,signal,send);
+  const service=community(request,()=>!!origin&&!signal.aborted);
+  return {...service,async linkedRecording(profile:Profile){
+    if(!profile.recordingId.startsWith('youtube.')||!origin||signal.aborted)return [];
+    const video=profile.recordingId.slice(8);
+    if(!isVideoId(video))return [];
+    const page=catalogPage(await request('search',{version:1,query:video,page:0}));
+    // The catalog is ranked. Recheck the best eligible revision against
+    // the original recording before showing it as a manual suggestion.
+    const item=page.items.find(i=>i.scoreId===profile.scoreId&&isHash(i.recordingId)&&
+      i.videoIds?.includes(video)&&sameVideoDuration(i.duration,profile.duration));
+    if(!item)return [];
+    const rows=await service.find({...profile,recordingId:item.recordingId,duration:item.duration});
+    return rows.filter(r=>r.id===item.id&&r.duration===item.duration&&r.videoIds?.includes(video));
+  }};
 }

@@ -35,7 +35,7 @@ import {songDetails,updateSong,songStats} from '../library/song-stats.ts';
 import {prefs,recognition,track as logActivity,focusPlay,pauseGame,stopTracking,ui} from '../progress/profile.ts';
 import { SongLibrary } from '../library/song-library.ts';
 import { listSongs, readSong, type Song, type Backing } from '../library/song-store.ts';
-import {findSong} from '../library/song-sources.ts';
+import {findSong,sources} from '../library/song-sources.ts';
 import { strumSignal, spoiled, clearVoices } from '../audio/test-signal.ts';
 import { $ } from '../shared/dom.ts';
 import {calibrationDots,calibrationText,heardNote,leaderboard,level,pauseMenu,progress,
@@ -719,7 +719,9 @@ function openVideo(id:string) {
     ready(duration){
       api.stop();
       document.body.classList.add('video');
-      editor.attach(scoreId,'youtube.'+id,prepared.bars,duration,'YouTube · '+id,alignmentEvents(prepared.part,prepared.lookup));
+      const song=library?.entry;
+      const localIds=song?.scoreId===scoreId?sources(song).flatMap(b=>b?.kind==='local'?[b.id]:[]):[];
+      editor.attach(scoreId,'youtube.'+id,prepared.bars,duration,'YouTube · '+id,alignmentEvents(prepared.part,prepared.lookup),localIds);
       backing={kind:'youtube',id};
       backingFile=undefined;
       rememberSong();

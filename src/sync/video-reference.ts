@@ -1,0 +1,66 @@
+import {tr} from '../i18n/i18n.ts';
+import {cleanAnchors,type Anchor} from './anchors.ts';
+import {timingIssue} from './community-rating.ts';
+import {isHash,validDuration} from './community-wire.ts';
+import type {Template} from './guide.ts';
+import {TimeMap} from './sync.ts';
+
+type StorageReader=Pick<Storage,'getItem'>;
+type Reference={duration:number;anchors:Anchor[]};
+
+export function sameVideoDuration(recording:number,video:number){
+  return validDuration(recording)&&validDuration(video)&&Math.abs(recording-video)<=.5;
+}
+
+// YouTube supplies its duration only after the iframe has loaded. Keep the
+// original time axis, including silence before bar one and after the last bar.
+export function videoTiming(map:TimeMap,source:Reference,name:string){
+  if(!sameVideoDuration(source.duration,map.duration))return;
+  const anchors=cleanAnchors(source.anchors);
+  if(anchors.length<2||anchors.at(-1)!.seconds>source.duration||timingIssue(anchors,source.duration))return;
+  const last=anchors.at(-1)!;
+  // Only the terminal boundary can fall just beyond a shorter encoded file.
+  if(last.seconds>map.duration&&last.bar===map.bars.length-1)last.seconds=map.duration;
+  const copy=new TimeMap(map.bars,map.duration);
+  copy.restore(anchors.map(({bar,seconds,confidence,uncertain})=>({bar,seconds,confidence:confidence??1,uncertain})));
+  if(timingIssue(copy.anchors,map.duration))return;
+  const template:Template={name,local:true,times:map.bars.map(b=>copy.media(b.time)),
+    uncertain:copy.anchors.filter(a=>a.uncertain).map(a=>a.bar)};
+  return {version:2,template,anchors:copy.anchors};
+}
+
+function localDuration(storage:StorageReader,key:string){
+  const duration=Number(storage.getItem(key+'.duration'));
+  if(validDuration(duration))return duration;
+  // Older releases stored the duration only in the recording label.
+  const stamp=storage.getItem(key+'.label')?.match(/ · (\d+):(\d{2}\.\d{2})$/);
+  return stamp?Number(stamp[1])*60+Number(stamp[2]):0;
+}
+
+export function videoReference(storage:StorageReader,scoreId:string,video:string,localIds:string[],map:TimeMap){
+  const prefix='guitar-detect.sync.v1.'+scoreId+'.';
+  const key=prefix+video;
+  const saved=storage.getItem(key);
+  if(saved&&saved!=='[]')return;
+  const pending=storage.getItem(key+'.reference');
+  if(pending&&pending!=='[]'){
+    try{return videoTiming(map,JSON.parse(pending),tr('Community recording'));}
+    catch{return;}
+  }
+  // An explicit reset must survive reloads. Only consider recordings that
+  // belong to this library entry, never another song with a similar title.
+  if(saved!==null)return;
+  const matches=[];
+  for(const id of new Set(localIds)){
+    if(!isHash(id))continue;
+    const source=prefix+id;
+    try{
+      const duration=localDuration(storage,source);
+      const anchors=JSON.parse(storage.getItem(source)??'[]');
+      if(anchors.some((a:Anchor&{skipped?:boolean})=>a.skipped))continue;
+      const timing=videoTiming(map,{duration,anchors},storage.getItem(source+'.label')??tr('Local recording'));
+      if(timing)matches.push(timing);
+    }catch{ /* Ignore incomplete or incompatible local maps. */ }
+  }
+  if(matches.length===1)return matches[0];
+}

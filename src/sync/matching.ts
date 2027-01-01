@@ -2,6 +2,9 @@ import {tr} from '../i18n/i18n.ts';
 import {compareAudio,compareScore} from './fingerprint.ts';
 import {TimeMap,type Anchor,type Bar} from './sync.ts';
 import {timingQuality,trust,type Standing} from './community-rating.ts';
+import {videoTiming} from './video-reference.ts';
+import type {Template} from './guide.ts';
+import {isHash} from './community-wire.ts';
 
 export interface Profile {
   version:1;
@@ -35,6 +38,7 @@ export interface Match {
   rank:number;
   automatic:boolean;
   anchors:Anchor[];
+  template?:Template;
   offset:number;
 }
 
@@ -55,20 +59,25 @@ export function match(query:Profile,bars:Bar[],candidate:Candidate):Match|undefi
     candidate.anchors.length<2) return;
   const sameScore=query.scoreId===candidate.scoreId;
   const sameMedia=query.recordingId===candidate.recordingId;
+  const linked=candidate.origin==='community'&&sameScore&&isHash(candidate.recordingId)&&
+    query.recordingId.startsWith('youtube.')&&candidate.videoIds?.includes(query.recordingId.slice(8));
+  if(candidate.origin==='community'&&!sameMedia&&!linked)return;
   const structure=sameScore?1:compareScore(query.structure,candidate.structure);
   if(structure<.82) return;
-  const {similarity,offset}=sameMedia?{similarity:1,offset:0}:compareAudio(candidate.sound,query.sound);
+  const {similarity,offset}=sameMedia?{similarity:1,offset:0}:linked?{similarity:0,offset:0}:compareAudio(candidate.sound,query.sound);
   const title=normalized(query.title);
   const metadata=title.length>=4 && title!=='ohnetitel' && title===normalized(candidate.title);
-  if(similarity<.82 && !metadata) return;
-  // Validate both the original and the shifted timeline. Never drop or clamp bars.
+  if(similarity<.82 && !metadata&&!linked) return;
+  // Validate both timelines before exposing the suggestion.
   const source=new TimeMap(bars,candidate.duration);
   if(source.restore(candidate.anchors)) return;
   const map=new TimeMap(bars,query.duration);
-  map.restore(source.anchors.map(a=>({...a,seconds:a.seconds+offset})));
+  const reference=linked?videoTiming(map,candidate,tr('Community recording')):undefined;
+  if(linked&&!reference)return;
+  map.restore(reference?.anchors??source.anchors.map(a=>({...a,seconds:a.seconds+offset})));
   const quality=qualityOf(map);
   const exact=sameScore && sameMedia;
-  const reason=exact?tr('Identical file pair'):similarity<.82?tr('Title and duration similar'):
+  const reason=reference?reference.template.name:exact?tr('Identical file pair'):similarity<.82?tr('Title and duration similar'):
     !sameScore?tr('Similar rhythm and chord sequence'): tr('Acoustic fingerprint');
   const up=candidate.votes?.up??0,down=candidate.votes?.down??0;
   if(![up,down].every(n=>Number.isSafeInteger(n) && n>=0)) return;
@@ -80,7 +89,7 @@ export function match(query:Profile,bars:Bar[],candidate:Candidate):Match|undefi
   // Preselect the best suggestion, but never silently overwrite a player's sync.
   const automatic=candidate.origin!=='community' && sameScore && similarity>=.97 && offset===0 && Math.abs(candidate.duration-query.duration)<.15 &&
     quality>=.8 && !map.anchors.some(a=>a.uncertain) && !map.firstTempoAnomaly() && confidence>=.5;
-  return {candidate,reason,quality,rank,automatic,anchors:map.anchors,offset};
+  return {candidate,reason,quality,rank,automatic,anchors:map.anchors,offset,template:reference?.template};
 }
 export async function bestMatches(query:Profile,bars:Bar[],providers:MatchProvider[]){
   const results=await Promise.allSettled(providers.map(p=>p.find(query)));
