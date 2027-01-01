@@ -22,7 +22,7 @@
     <label id="speedLabel">Tempo<select id="speed" disabled={$videoLoading} onchange={e=>$actions?.changeSpeed(Number(e.currentTarget.value))}><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.75">75 %</option><option value="0.85">85 %</option><option value="1" selected>100 %</option></select></label>
     <button id="play" class={{primary:true,counting:!!$countProgress}} disabled={$playDisabled}
       aria-label={$countProgress?ui('Stop count-in','Einzählen stoppen')+' · '+$countProgress:undefined}
-      title={!$playLabel?tr('Loading sounds…'):undefined} onclick={()=> $actions?.play()}>{$countProgress||$playLabel||tr('Play')}</button>
+      title={!$playLabel?tr('Loading sounds…'):undefined} onclick={()=> $actions?.play()}>{$videoLoading?tr('Loading YouTube…'):$countProgress||$playLabel||tr('Play')}</button>
   </div>
   <button data-dialog="settings" onclick={openSettings} aria-haspopup="dialog" aria-label={ui('Playback settings','Wiedergabeeinstellungen')}>
     <svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">

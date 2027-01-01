@@ -9,7 +9,10 @@ type StorageReader=Pick<Storage,'getItem'>;
 type Reference={duration:number;anchors:Anchor[]};
 
 export function sameVideoDuration(recording:number,video:number){
-  return validDuration(recording)&&validDuration(video)&&Math.abs(recording-video)<=.5;
+  // A cued iframe may report the length rounded up to the next whole second.
+  // This is a compatibility check only. Never stretch markers to that value.
+  return validDuration(recording)&&validDuration(video)&&
+    (Math.abs(recording-video)<=.5||Math.ceil(recording)===video);
 }
 
 // YouTube supplies its duration only after the iframe has loaded. Keep the

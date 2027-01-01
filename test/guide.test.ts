@@ -1,10 +1,23 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {project,scoreTemplate,localTemplates} from '../src/sync/guide.ts';
+import {project,scoreTemplate,localTemplates,offsetDraft} from '../src/sync/guide.ts';
 import {TimeMap} from '../src/sync/sync.ts';
 
 const bars=[0,2,4,7,10].map((time,i)=>({time,label:String(i)}));
 const local={name:'take',local:true,times:[1,3,6,9,12]};
+
+test('one video offset moves the whole performance without changing bar lengths or clipping markers',()=>{
+  const map=new TimeMap(bars,13);
+  for(const ms of [-500,0,500]){
+    const draft=offsetDraft(local,map.duration,ms)!;
+    assert.deepEqual(project(local,map,draft).positions,local.times.map(t=>t+ms/1000));
+  }
+  assert.deepEqual(offsetDraft(local,map.duration,0),[]);
+  assert.equal(offsetDraft(local,map.duration,-1001),undefined);
+  assert.equal(offsetDraft(local,map.duration,1001),undefined);
+  assert.equal(offsetDraft(local,map.duration,NaN),undefined);
+  assert.equal(offsetDraft(scoreTemplate(bars),map.duration,0),undefined);
+});
 
 test('assistant compares durations and respects GP tempo changes',()=>{
   const map=new TimeMap(bars,15);

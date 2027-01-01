@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {linkedVideo,fetchMarkers} from '../src/studio/community-import.ts';
 import {timingRecords} from '../src/studio/transfer.ts';
-import {videoReference,videoTiming} from '../src/sync/video-reference.ts';
+import {sameVideoDuration,videoReference,videoTiming} from '../src/sync/video-reference.ts';
 import {TimeMap} from '../src/sync/sync.ts';
 import {connectCommunity} from '../src/sync/community-client.ts';
 import {rankMatches} from '../src/sync/matching.ts';
@@ -18,6 +18,15 @@ const entry={version:1,id:'take1',scoreId,recordingId:audio,videoIds:[video],dur
 const song:Song={key:songKey(scoreId),scoreId,title:'Test',name:'test.gp',track:0,trackName:'Guitar',
   updated:1,backing:{kind:'youtube',id:video}};
 const storage=(data:Map<string,string>)=>({getItem:(key:string)=>data.get(key)??null});
+
+test('a cued video can round up to a whole second without stretching the recording',()=>{
+  assert.ok(sameVideoDuration(187.16,188));
+  assert.equal(sameVideoDuration(187.16,188.01),false);
+  assert.equal(sameVideoDuration(187.16,189),false);
+  assert.equal(sameVideoDuration(187.16,186),false);
+  const timing=videoTiming(new TimeMap(bars,15),entry,'Test');
+  assert.deepEqual(timing?.template.times,anchors.map(a=>a.seconds));
+});
 
 test('only an explicitly linked video and the identical score can use the current audio revision',async()=>{
   assert.equal(linkedVideo(entry,scoreId,undefined,link),video);

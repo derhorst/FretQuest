@@ -465,6 +465,10 @@ lengths can still produce audible cuts when vocals or instrumentation differ.
 Choose an embeddable video with a fixed duration. Loading it connects to the
 [YouTube IFrame Player API](https://developers.google.com/youtube/iframe_api_reference).
 The player ignores start times in links so saved markers share a common clock.
+Song and section controls wait for the requested video and its duration.
+With count-in enabled, a cold start or a jump first buffers the video silently,
+pauses it at the requested position and then starts the clicks. You can cancel
+while buffering. Scoring follows the video clock once playback starts.
 
 In the sync assistant, choose the score timeline or a saved local recording of
 the same score. The score timeline scales repeats and tempo changes to the video
@@ -474,9 +478,13 @@ position later in the video to correct drift. Review the preview before applying
 
 When switching a saved song to YouTube, Fretted can reuse a single local
 recording's markers for the same score if the durations match within half a
-second. A saved video sync takes priority. The transfer preserves the original
+second or the video reports the recording length rounded up to a whole second.
+A saved video sync takes priority. The transfer preserves the original
 beat times, including any silence at the beginning. Check the first beat and a
 later change in **Edit → Sync assistant** if the intro or recording differs.
+For a constant offset, use **Shift all bars (ms)** on a recording reference
+before pinning later beats. Positive values delay the score and grading.
+Choose **Apply suggestion** to save the adjustment for this video.
 
 Fretted does not extract YouTube audio. Different arrangements need manual checks.
 Markers outside the video are omitted. Repeats use backward seeks, which can buffer

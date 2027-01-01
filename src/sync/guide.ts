@@ -12,6 +12,15 @@ export function scoreTemplate(bars:Bar[]):Template {
   return {name:tr('Guitar Pro · Bars and tempo'),times:bars.map(b=>b.time),local:false};
 }
 
+// A single first-beat pin translates the entire source timeline. Keep any
+// later user pins for the two-point calibration instead of overriding them.
+export function offsetDraft(template:Template,duration:number,ms:number):Anchor[]|undefined{
+  if(!template.local||!Number.isFinite(ms))return;
+  const seconds=template.times[0]+ms/1000;
+  if(seconds<0||template.times.at(-1)!+ms/1000>duration)return;
+  return ms===0?[]:[{bar:0,seconds}];
+}
+
 /** Old versions saved just the anchors under a score hash and a recording hash. */
 export function localTemplates(storage:Pick<Storage,'length'|'key'|'getItem'>,scoreId:string,bars:Bar[]):Template[] {
   const result:Template[]=[];

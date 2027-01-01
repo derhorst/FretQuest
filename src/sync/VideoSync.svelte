@@ -3,11 +3,22 @@
   let choice=$derived($matchOptions.length?0:-1);
   import {tr} from '../i18n/i18n.ts';
   import {TimeMap} from './sync.ts';
+  import {offsetDraft} from './guide.ts';
   import {guideSetup,guideDraft,previewGuide,videoSummary} from './assistant.ts';
 
   let initial=$state(0),source=$state(0),target=$state(1),open=$state(false),error=$state('');
   const template=$derived($guideSetup?.templates[source]);
   const preview=$derived(template && previewGuide($guideSetup.map,template,$guideDraft,target));
+  const offset=$derived(template?.local&&$guideDraft.every(a=>a.bar===0)
+    ?Math.round((($guideDraft[0]?.seconds??template.times[0])-template.times[0])*1000):undefined);
+
+  function shift(ms:number){
+    if(offset===undefined)return;
+    const pins=offsetDraft(template,$guideSetup.map.duration,ms);
+    if(!pins){error=tr('Keep all markers inside the video.');return;}
+    error='';
+    $guideDraft=pins;
+  }
 
   $effect(()=>{
     const setup=$guideSetup;
@@ -63,6 +74,16 @@
         :tr('Local markers work best with the same recording. If the intro differs, confirm the first beat.')}
     </span>
   </div>
+  {#if offset!==undefined}
+    <div class="controls">
+      <label>{tr('Shift all bars (ms)')} <input type="number" step="1" value={offset}
+        onchange={e=>shift(e.currentTarget.valueAsNumber)}/></label>
+      <button onclick={()=>shift(offset!-50)}>−50 ms</button>
+      <button onclick={()=>shift(offset!+50)}>+50 ms</button>
+      <button onclick={()=>shift(0)}>{tr('Reset offset')}</button>
+      <small>{tr('Positive values move the score and grading later. Apply the preview to save.')}</small>
+    </div>
+  {/if}
   <div class="controls">
     <button id="guideFirst" onclick={()=>capture(0)}>1. Confirm bar 1 here</button>
     <label>2. Reference bar <select id="guideBar" bind:value={target} onchange={()=>error=''}>

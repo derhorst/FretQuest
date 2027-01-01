@@ -4,6 +4,10 @@ import {videoId} from './video-id.ts';
 export {videoId};
 
 interface Player {
+  cueVideoById(id:string):void;
+  mute():void;
+  unMute():void;
+  isMuted():boolean;
   playVideo():void;
   pauseVideo():void;
   seekTo(seconds:number,allowSeekAhead:boolean):void;
@@ -56,7 +60,10 @@ export class Youtube {
   private timer?:number;
   private last=0;
   private at=0;
-  private buffering=false;
+  buffering=false;
+  private cued=false;
+  private warmed=false;
+  private preparing?:{step:(state?:number)=>void;abort:()=>void};
   private pending?:number;
   private rate=1;
   private replays:Replay[]=[];
@@ -81,18 +88,31 @@ export class Youtube {
       const start=performance.now();
       let initialized=false;
       this.player=new api.Player(element,{
-        width:'100%',height:'100%',videoId:id,
-        playerVars:{origin:location.origin,playsinline:1,rel:0},
+        width:'100%',height:'100%',
+        playerVars:{origin:location.origin,autoplay:0,playsinline:1,rel:0},
         events:{
-          onReady:()=>{initialized=true;},
+          onReady:({target}:{target:Player})=>{
+            if(this.disposed)return;
+            initialized=true;
+            target.cueVideoById(id);
+          },
           onError:({data}:{data:number})=>this.fail(
             data===101 || data===150 ? tr('For this video, embedding is locked.') :
             data===100 ? tr('Video not available or private.') : tr('YouTube errors ')+data+tr('. Try another video.')),
           onPlaybackRateChange:({data}:{data:number})=>this.setRate(data),
-          onAutoplayBlocked:()=>this.callbacks.state(false,false),
+          onAutoplayBlocked:()=>{
+            if(this.disposed)return;
+            this.buffering=false;
+            if(this.preparing)this.preparing.abort();
+            else this.callbacks.state(false,false);
+          },
           onStateChange:({data}:{data:number})=>{
             if(this.disposed || !initialized) return;
             this.buffering=data===3;
+            if(this.preparing)return this.preparing.step(data);
+            if(data===-1)this.cued=false;
+            if(data===5){this.cued=true;this.warmed=false;}
+            if(data===1){this.warmed=true;this.cued=false;}
             this.paused=data!==1;
             this.ended=data===0;
             if(this.readyState) {
@@ -107,21 +127,82 @@ export class Youtube {
           return this.fail(tr('No video duration available. Please choose an embeddable video with a fixed length.'));
         if(!initialized || !this.player) return;
         if(!this.readyState) {
+          if(!this.cued&&this.paused)return;
           const duration=this.player.getDuration();
           if(!Number.isFinite(duration) || duration<=0) return;
+          if(videoId(this.player.getVideoUrl())!==id)return;
           this.readyState=4;
           this.callbacks.ready(duration);
+          if(this.disposed)return;
           this.setRate(this.player.getPlaybackRate());
-          this.callbacks.state(!this.paused,this.ended);
+          if(!this.preparing)this.callbacks.state(!this.paused,this.ended);
         }
         const current=videoId(this.player.getVideoUrl());
         if(current && current!==id) return this.fail(tr('Video changed. Please add the new link.'));
-        this.poll();
+        if(this.preparing)this.preparing.step();
+        else this.poll();
       },40);
     } catch {this.fail(tr('YouTube couldn\'t load. Check network and content blockers.'));}
   }
 
+  get needsBuffer(){return !this.warmed||this.seeking||this.buffering;}
+
+  /** Called only for a requested play with count-in. A cued video has metadata
+   * but may have no buffered media. Wait for actual playback, pause and return
+   * to the requested position before starting the clicks or grading anything. */
+  prepare(signal:AbortSignal):Promise<void>{
+    const player=this.player;
+    if(!player||!this.readyState||signal.aborted||this.preparing)return Promise.reject(new Error('Not ready'));
+    if(!this.needsBuffer)return Promise.resolve();
+    const target=this.pending??player.getCurrentTime();
+    const muted=player.isMuted();
+    return new Promise((resolve,reject)=>{
+      let phase:'start'|'pause'|'seek'='start';
+      const finish=(ok:boolean)=>{
+        if(this.preparing?.step!==step)return;
+        clearTimeout(timeout);
+        signal.removeEventListener('abort',abort);
+        this.preparing=undefined;
+        this.warmed=ok;
+        this.buffering=false;
+        this.paused=true;
+        this.ended=false;
+        this.last=target;
+        this.at=performance.now();
+        this.seeking=!ok&&this.cued&&target>0;
+        this.pending=this.seeking?target:undefined;
+        if(!ok)player.pauseVideo();
+        if(!muted)player.unMute();
+        if(ok)resolve();
+        else reject(new Error(tr('YouTube is not ready. Press Play to try again.')));
+      };
+      const abort=()=>finish(false);
+      const step=(state?:number)=>{
+        if(state===0)return abort();
+        if(state===1){
+          this.cued=false;
+          phase='pause';
+          player.pauseVideo();
+          return;
+        }
+        if(state===2&&phase==='pause'){
+          phase='seek';
+          player.seekTo(target,true);
+          return;
+        }
+        if(phase==='seek'&&!this.buffering&&Math.abs(player.getCurrentTime()-target)<.1)finish(true);
+      };
+      const timeout=setTimeout(abort,15000);
+      this.preparing={step,abort};
+      signal.addEventListener('abort',abort,{once:true});
+      if(!muted)player.mute();
+      if(this.cued&&target>0)player.seekTo(target,true);
+      player.playVideo();
+    });
+  }
+
   private poll() {
+    if(this.cued&&this.pending!==undefined)return;
     const now=performance.now(), time=this.player!.getCurrentTime();
     if(!Number.isFinite(time)) return;
     // Buffering can leave the old timestamp visible for several seconds.
@@ -171,10 +252,14 @@ export class Youtube {
     this.seekSource(time-this.offset);
   }
   private seekSource(time:number){
+    this.preparing?.abort();
+    if(this.paused)this.warmed=false;
     this.ended=false;
     this.last=this.pending=time;
     this.at=performance.now();
     this.seeking=true;
+    // Seeking a cued video implicitly starts playback. Queue the seek until Play.
+    if(this.cued)return;
     this.player!.seekTo(time,true);
     if(this.paused) this.player!.pauseVideo();
   }
@@ -195,11 +280,18 @@ export class Youtube {
     this.player!.setPlaybackRate(value);
   }
   get rates(){return this.player?.getAvailablePlaybackRates() ?? [1];}
-  async play(){this.player?.playVideo();}
-  pause(){if(this.readyState) this.player?.pauseVideo();}
+  async play(){
+    if(this.cued&&this.pending!==undefined&&this.pending>0)this.player?.seekTo(this.pending,true);
+    this.player?.playVideo();
+  }
+  pause(){
+    this.preparing?.abort();
+    if(this.readyState&&!this.cued)this.player?.pauseVideo();
+  }
   private fail(message:string){if(!this.disposed) this.callbacks.error(message);}
   destroy(){
     this.disposed=true;
+    this.preparing?.abort();
     clearInterval(this.timer);
     this.player?.destroy();
     this.player=undefined;

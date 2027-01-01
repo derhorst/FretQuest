@@ -14,7 +14,7 @@ import {finishSelection} from '../progress/setlist.ts';
 import {read as loadProgress,save as saveProgress} from '../progress/profile.ts';
 import {chordLabels,compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
-import {videoFormOpen,countProgress,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
+import {videoFormOpen,countProgress,playLabel,playDisabled,playbackReady,exerciseDone,loopPending,roundLabel,bestTempo,
   autoLabel,testSignal,scoreDetails,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
 import {listenLabel,listenDisabled,recordingInfo,recordingDuration,cursorLead} from '../sync/recording-controls.ts';
 import {tr} from '../i18n/i18n.ts';
@@ -285,6 +285,7 @@ function editParts(layout?:Boundary[]){
 }
 
 function openPlayer(){
+  if(get(videoLoading))return;
   playerView.set('play');
   overviewOpen.set(false);
   loopRange.set({});
@@ -307,7 +308,7 @@ function installLoop(value:SongLoop,seek=true){
 }
 
 function launch(span:Span,kind:'play'|SongLoop['kind'],lead:boolean,autoplay=true,resume?:Plan){
-  if(!book||!bars[span.start]||!bars[span.end-1])return;
+  if(get(videoLoading)||!book||!bars[span.start]||!bars[span.end-1])return;
   pauseForMenu();
   overviewOpen.set(false);
   playerView.set(kind==='play'?'play':'practice');
@@ -406,6 +407,7 @@ function rememberSong() {
 }
 
 function clearSong(overview=false) {
+  videoLoading.set(false);
   directPlay.set(false);
   overviewOpen.set(overview);
   overviewError.set('');
@@ -468,6 +470,8 @@ function beginCount(start:()=>void){
   // Unlock the synth during the original gesture, before the count-in delay.
   if(!editor.map)api.player?.output.activate();
   const ctx=new AudioContext({latencyHint:'interactive'});
+  const video=editor.video;
+  const preparation=new AbortController();
   let silence: (()=>void) | undefined;
   // A direct link may load before the browser permits audio playback. Leave
   // Play available for the first user gesture instead of hanging at 0 / 4.
@@ -476,6 +480,7 @@ function beginCount(start:()=>void){
   },400);
   const clear=()=>{
     clearTimeout(activation);
+    preparation.abort();
     silence?.();
     void ctx.close();
     cancelCount=undefined;
@@ -494,15 +499,24 @@ function beginCount(start:()=>void){
     countProgress.set(label);
     if(editor.map)listenLabel.set('■ '+label);
   };
-  display(0);
-  void ctx.resume().then(()=>{
+  if(video?.needsBuffer){
+    countProgress.set(tr('Buffering…'));
+    listenLabel.set('■ '+tr('Buffering…'));
+  }else display(0);
+  void Promise.all([ctx.resume(),video?.prepare(preparation.signal)]).then(()=>{
     if(!ctxIsActive()) return;
+    display(0);
     silence=countIn(ctx,pattern,display,()=>{
       clear();
       start();
     },prefs.clickVolume);
   }).catch(()=>{
     if(!ctxIsActive()) return;
+    if(video){
+      cancel();
+      setMessage(tr('YouTube is not ready. Press Play to try again.'));
+      return;
+    }
     clear();
     start();
   });
@@ -522,7 +536,7 @@ export const editor = new Editor(() => {
   api.settings.player.enableSeekToClick=!editor.map;
   api.settings.player.enablePlaybackRangeSelection=!editor.map;
   listenLabel.set(tr('Listen'));
-  playDisabled.set(!editor.map && !api.isReadyForPlayback);
+  playbackReady.set(!!editor.map || api.isReadyForPlayback);
   buildTempo();
   scoreMarkers.refresh();
   setVerdict('', '');
@@ -565,7 +579,7 @@ function pausePlayback() {
 }
 
 function togglePlayback() {
-  if (editor.video && !editor.map) return;
+  if (get(videoLoading)||(editor.video && !editor.map)) return;
   if (editor.map ? !editor.audio.paused : playing) return pausePlayback();
   if (measuring) cancelMeasuring();
   if (editor.map&&editor.audio.ended) editor.audio.currentTime = 0;
@@ -705,14 +719,14 @@ function loadVideo(link:string){
 
 function openVideo(id:string) {
   const prepared=prepareRecording();
-  if(!prepared) return;
+  if(!prepared){videoLoading.set(false);return;}
   editor.close();
   api.stop();
   videoLoading.set(true);
   setVideoRate(1);
   videoFormOpen.set(false);
   $('videoBox').hidden=false;
-  recordingInfo.set(tr('YouTube is loaded...'));
+  recordingInfo.set(tr('Loading YouTube…'));
   const frame=document.createElement('div');
   $('videoFrame').replaceChildren(frame);
   const video:Youtube=new Youtube({
@@ -730,6 +744,7 @@ function openVideo(id:string) {
       startDirectSong();
     },
     state(active,ended){
+      videoLoading.set(video.buffering);
       recordingState(active);
       updateRecording();
       if(ended&&resumeFinalLoop())return;
@@ -745,6 +760,7 @@ function openVideo(id:string) {
       directPlay.set(false);
       editor.close();
       videoFormOpen.set(true);
+      if(inOverview)overviewError.set(message);
       setMessage(message);
     }
   });
@@ -838,6 +854,7 @@ api.scoreLoaded.on((loaded) => {
   selectedTrack.set(first.index);
   if (pending) {
     scoreFile = pending.file;
+    if(pending.song?.backing?.kind==='youtube'&&!pending.audio)videoLoading.set(true);
     if (pending.song?.backing || pending.audio) restore = {song:pending.song,audio:pending.audio};
   }
   selectTrack(first.index, first.index !== 0);
@@ -868,7 +885,7 @@ let startFromGrid=false;
 let demoRound=false;
 let waitSeeked=false;
 api.playerReady.on(() => {
-  playDisabled.set(false);
+  playbackReady.set(true);
   if(!playing&&!cancelCount)playLabel.set(tr('Play'));
   startSelectedExercise();
   startDirectSong();
@@ -1811,6 +1828,7 @@ function restart(){
 }
 
 function play(){
+  if(get(videoLoading))return;
   directPlay.set(false);
   if(cancelCount) return cancelCount();
   cancelRound();

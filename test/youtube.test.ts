@@ -1,8 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Youtube,videoId } from '../src/sync/youtube.ts';
+import {get} from 'svelte/store';
+import {playDisabled,playbackReady,videoLoading} from '../src/playback/practice-state.ts';
 
 const id='abcde_12-34';
+
+test('a late MIDI ready event cannot unlock the transport before YouTube is ready',()=>{
+  try{
+    videoLoading.set(true);
+    playbackReady.set(true);
+    assert.ok(get(playDisabled));
+    videoLoading.set(false);
+    assert.equal(get(playDisabled),false);
+    videoLoading.set(true);
+    assert.ok(get(playDisabled));
+  }finally{playbackReady.set(false);videoLoading.set(false);}
+});
+
 test('YouTube watch, share, embed and shorts links share one marker key',()=>{
   for(const url of ['www.youtube.com/watch?v='+id+'&t=10','youtu.be/'+id+'?si=anything',
     'www.youtube-nocookie.com/embed/'+id,'m.youtube.com/shorts/'+id])
@@ -16,11 +31,16 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   let now=0;
   t.mock.method(performance,'now',()=>now);
   let tick!:()=>void;
-  let handlers!:{onReady():void;onStateChange(e:{data:number}):void;onPlaybackRateChange(e:{data:number}):void};
+  let handlers!:{onReady(e:{target:Player}):void;onStateChange(e:{data:number}):void;onPlaybackRateChange(e:{data:number}):void;onAutoplayBlocked():void};
   const seeks:number[]=[],pendingRates:number[]=[];
   let delayed=false;
+  let player!:Player,cued='',muted=false,loading=true;
   class Player {
-    constructor(_:unknown,options:{events:typeof handlers}){handlers=options.events;}
+    constructor(_:unknown,options:{events:typeof handlers}){player=this;handlers=options.events;}
+    cueVideoById(value:string){cued=value;}
+    mute(){muted=true;}
+    unMute(){muted=false;}
+    isMuted(){return muted;}
     getDuration(){return 188;}
     getCurrentTime(){return time;}
     getPlaybackRate(){return rate;}
@@ -30,7 +50,7 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
       else handlers.onPlaybackRateChange({data});
     }
     seekTo(value:number){time=value;}
-    playVideo(){handlers.onStateChange({data:1});}
+    playVideo(){handlers.onStateChange({data:loading?3:1});}
     pauseVideo(){handlers.onStateChange({data:2});}
     getVideoUrl(){return 'https://youtu.be/'+id;}
     destroy(){destroyed=true;}
@@ -42,9 +62,42 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   }
   const video=new Youtube({ready:d=>duration=d,state:(v,e)=>{active=v;ended=e;},seek:s=>seeks.push(s),rate:r=>rate=r,error:assert.fail});
   await video.open({} as HTMLElement,id);
-  handlers.onReady();
+  handlers.onReady({target:player});
+  assert.equal(cued,id);
+  tick();
+  assert.equal(duration,0);
+  handlers.onStateChange({data:5});
   tick();
   assert.equal(duration,188);
+  assert.equal(video.needsBuffer,true);
+  const cancelled=new AbortController();
+  const pending=video.prepare(cancelled.signal);
+  assert.equal(muted,true);
+  cancelled.abort();
+  await assert.rejects(pending);
+  assert.equal(muted,false);
+  const blocked=video.prepare(new AbortController().signal);
+  handlers.onAutoplayBlocked();
+  await assert.rejects(blocked);
+  video.currentTime=4;
+  assert.equal(time,0);
+  let ready=false;
+  const prepared=video.prepare(new AbortController().signal).then(()=>ready=true);
+  now+=2000;
+  tick();
+  await Promise.resolve();
+  assert.equal(ready,false);
+  assert.equal(active,false);
+  time=4.23;
+  loading=false;
+  handlers.onStateChange({data:1});
+  tick();
+  await prepared;
+  assert.equal(active,false);
+  assert.equal(muted,false);
+  assert.equal(video.currentTime,4);
+  assert.equal(video.needsBuffer,false);
+  assert.deepEqual(seeks,[]);
   // Return to Play before the iframe has confirmed the practice speed.
   delayed=true;
   video.playbackRate=.5;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import PageHeader from '../shared/PageHeader.svelte';
-  import {actions,barHistory,playDisabled,scoreDetails,tuningLabel,trackChoices,selectedTrack,activeStarter} from './practice-state.ts';
+  import {actions,barHistory,playDisabled,scoreDetails,tuningLabel,trackChoices,selectedTrack,activeStarter,videoLoading,overviewError} from './practice-state.ts';
   import {ui,read,save} from '../progress/profile.ts';
   import {partStats,suggest,validLayout,type Boundary} from './song-parts.ts';
   import type {SongBook} from './song-book.ts';
@@ -27,13 +27,16 @@
 <PageHeader title={$scoreDetails.title||$scoreDetails.artist} headingId="songTitle"
   eyebrow={ui('My songs','Meine Songs')} back={$activeStarter?'songs.html#starters':'songs.html'}>
   {#snippet action()}
-    <button class="appAction" onclick={()=> $actions.openPlayer()}>▶ {ui('Play song','Song spielen')}</button>
+    <button class="appAction" disabled={$videoLoading} onclick={()=> $actions.openPlayer()}>
+      {$videoLoading?ui('Loading YouTube…','YouTube wird geladen …'):'▶ '+ui('Play song','Song spielen')}
+    </button>
   {/snippet}
   {#if $scoreDetails.title&&$scoreDetails.artist}<p class="artist" translate="no">{$scoreDetails.artist}</p>{/if}
 </PageHeader>
 <div class="pageBody">
+  {#if $overviewError}<p role="alert">{$overviewError}</p>{/if}
   <div class="meta">
-    <span>{book.song.tempo} BPM</span><span>{time(book.song.duration)}</span><span>{$tuningLabel}</span>
+    <span>{book.song.tempo} BPM</span><span>{$videoLoading?'–:––':time(book.song.duration)}</span><span>{$tuningLabel}</span>
     {#if $trackChoices.filter(t=>t.playable).length>1}
       <select aria-label={ui('Track','Spur')} value={$selectedTrack} disabled={!!draft.length} onchange={e=>$actions.changeTrack(Number(e.currentTarget.value))}>
         {#each $trackChoices.filter(t=>t.playable) as t}<option value={t.index}>{t.name}</option>{/each}
