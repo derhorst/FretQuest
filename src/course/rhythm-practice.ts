@@ -78,12 +78,12 @@ export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget
 // Schedule a finite round on the microphone's Web Audio clock. UI refreshes
 // never determine click times or microphone onset timestamps.
 export function rhythmClock(ctx:AudioContext,plan:RhythmPlan,from:number,delay:number,
-  display:(slot:number,counting:boolean,time:number)=>void){
+  display:(slot:number,counting:boolean,time:number)=>void,volume?:number){
   const start=ctx.currentTime+delay;
   const downbeat=start+plan.bar;
   const bars=Math.ceil((plan.times.length-from)/plan.perBar);
   const clicks=Array.from({length:(bars+1)*plan.beats},(_,i)=>
-    scheduleClick(ctx,start+i*plan.beat,i%plan.beats===0));
+    scheduleClick(ctx,start+i*plan.beat,i%plan.beats===0,volume));
   const timer=setInterval(()=>{
     const now=ctx.currentTime;
     const slot=Math.floor((now-start)*plan.division/plan.beat);

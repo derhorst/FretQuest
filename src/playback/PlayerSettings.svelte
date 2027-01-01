@@ -8,7 +8,7 @@
   <form method="dialog"><button>Done</button></form>
   <h2 id="settingsTitle">{ui("Playback settings","Wiedergabeeinstellungen")}</h2>
   <fieldset><legend>Audio and timing</legend>
-      <label class="check"><input id="countIn" onchange={e=>$actions?.countIn(e.currentTarget.checked)} type="checkbox" checked /> Count-in</label>
+      <label class="check"><input id="countIn" type="checkbox" checked /> Count-in</label>
       <label class="check backing"><input id="metronome" onchange={e=>$actions?.metronome(e.currentTarget.checked)} type="checkbox" /> Metronome</label>
       <label class="check backing"><input id="muteOwn" onchange={()=> $actions?.applyMute()} type="checkbox" /> Mute your track</label>
       {#if $activeStarter}

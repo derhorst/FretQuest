@@ -17,6 +17,20 @@ export function sections(targets:Target[],duration:number){
   return blocks.filter(x=>x.end>x.start&&x.indices.length);
 }
 /** When a loop wraps, its first attack follows its last, even in the final bar. */
+// Keep a sounding target under "Play now" for its written duration. During
+// rests and lead-ins retain the preview of the next playable attack.
+export function currentIndex(targets:Pick<Target,'notes'|'time'|'duration'>[],song:number,range:{a?:number;b?:number}){
+  let lo=0,hi=targets.length;
+  while(lo<hi){
+    const mid=(lo+hi)>>1;
+    if(targets[mid].time!<=song+.001)lo=mid+1;
+    else hi=mid;
+  }
+  const current=targets[lo-1];
+  if(current?.notes.length&&song<current.time!+(current.duration??0)
+    &&current.time!>=(range.a??-Infinity)&&current.time!<(range.b??Infinity))return lo-1;
+  return upcomingIndex(targets,song,range);
+}
 export function upcomingIndex(targets:Pick<Target,'notes'|'time'>[],song:number,range:{a?:number;b?:number}){
   const {a,b}=range;
   if(a===undefined||b===undefined)return targets.findIndex(t=>t.notes.length&&t.time!>=song-.05);

@@ -32,6 +32,7 @@ export const pauseMenu=writable<()=>void>(()=>{});
 export const actions=writable<typeof import('./main.ts').controls>();
 export const videoFormOpen=writable(false);
 export const playLabel=writable('');
+export const countProgress=writable('');
 export const playDisabled=writable(true);
 export const exerciseDone=writable(false);
 export const loopPending=writable(false);

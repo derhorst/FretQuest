@@ -1,6 +1,6 @@
 import {notationAsset} from '../notation/assets.ts';
 import * as overlay from '../notation/score-overlay.ts';
-import {sections,nextRate,upcomingIndex,type Section} from './sections.ts';
+import {sections,nextRate,currentIndex,upcomingIndex,type Section} from './sections.ts';
 import {Take,takeState} from './take.ts';
 import {starterKey,starterLink,partNames} from '../library/starter-songs.ts';
 import {starterScore} from '../library/starter-score.ts';
@@ -14,7 +14,7 @@ import {finishSelection} from '../progress/setlist.ts';
 import {read as loadProgress,save as saveProgress} from '../progress/profile.ts';
 import {chordLabels,compactNotation,followStaff} from "./practice-notation.ts";
 import {get} from 'svelte/store';
-import {videoFormOpen,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
+import {videoFormOpen,countProgress,playLabel,playDisabled,exerciseDone,loopPending,roundLabel,bestTempo,
   autoLabel,testSignal,scoreDetails,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
 import {listenLabel,listenDisabled,recordingInfo,recordingDuration,cursorLead} from '../sync/recording-controls.ts';
 import {tr} from '../i18n/i18n.ts';
@@ -23,7 +23,7 @@ import {stringLabel,stringName} from '../shared/string-label.ts';
 import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
 import {markPattern} from '../scales/pattern.ts';
 import {estimatedScores,showChordLengths,shiftedAttack} from '../notation/text-score.ts';
-import {countIn,recordingCountPattern} from '../audio/count-in.ts';
+import {clickLevel,countIn,countLabel,midiCountPattern,recordingCountPattern} from '../audio/count-in.ts';
 import {autoMic,micState,openMic,cancelMicStart,watchMic} from '../audio/microphone.ts';
 import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from '../sync/recording-cursor.ts';
 import {importSong,scoreExtensions} from '../notation/import-score.ts';
@@ -435,26 +435,37 @@ async function openScore(file: File, song?: Song, audio?: File) {
   api.renderScore(parsed);
 }
 
-let recordingBeat: Beat | null = null;
-let recordingPoints:CursorPoint[]=[];
+let visualTime=0;
+let playbackBeat: Beat | null = null;
+let cursorTimeline:CursorPoint[]=[];
 // Subscribe once instead of allocating a store subscription on every audio frame.
 let leadMs=40,finishedExercise=false;
 cursorLead.subscribe(value=>leadMs=value);
 exerciseDone.subscribe(value=>finishedExercise=value);
 let cancelCount: (()=>void) | undefined;
 
-function beginCount(){
-  const map=editor.map;
+function beginCount(start:()=>void){
   const bars=currentTimeline()?.masterBars;
-  if(!map || !bars || !score)return playRecording();
-  const pattern=recordingCountPattern(map,bars,editor.audio.currentTime,clock.speed,score.tempo || 120);
-  if(!pattern)return playRecording();
+  if(!bars?.length||!score)return start();
+  const pattern=editor.map
+    ? recordingCountPattern(editor.map,bars,editor.audio.currentTime,clock.speed,score.tempo||120)
+    : midiCountPattern(bars,api.tickPosition,clock.speed,score.tempo||120);
+  if(!pattern)return start();
+  // Unlock the synth during the original gesture, before the count-in delay.
+  if(!editor.map)api.player?.output.activate();
   const ctx=new AudioContext({latencyHint:'interactive'});
   let silence: (()=>void) | undefined;
+  // A direct link may load before the browser permits audio playback. Leave
+  // Play available for the first user gesture instead of hanging at 0 / 4.
+  const activation=window.setTimeout(()=>{
+    if(ctxIsActive()&&ctx.state==='suspended')cancel();
+  },400);
   const clear=()=>{
+    clearTimeout(activation);
     silence?.();
     void ctx.close();
     cancelCount=undefined;
+    countProgress.set('');
     setPlaying(false);
     listenLabel.set(tr('Listen'));
   };
@@ -465,21 +476,21 @@ function beginCount(){
   };
   cancelCount=cancel;
   const display=(beat:number)=>{
-    const label=tr('Stop · ')+beat+' / '+pattern.beats;
-    playLabel.set(label);
-    listenLabel.set(label);
+    const label=countLabel(beat,pattern.beats);
+    countProgress.set(label);
+    if(editor.map)listenLabel.set('■ '+label);
   };
   display(0);
   void ctx.resume().then(()=>{
     if(!ctxIsActive()) return;
     silence=countIn(ctx,pattern,display,()=>{
       clear();
-      playRecording();
-    });
+      start();
+    },prefs.clickVolume);
   }).catch(()=>{
     if(!ctxIsActive()) return;
     clear();
-    playRecording();
+    start();
   });
   function ctxIsActive(){return cancelCount===cancel;}
 }
@@ -493,7 +504,7 @@ export const editor = new Editor(() => {
   setPlaying(false);
   clock.reset();
   waiting = [];
-  recordingBeat = null;
+  playbackBeat = null;
   api.settings.player.enableSeekToClick=!editor.map;
   api.settings.player.enablePlaybackRangeSelection=!editor.map;
   listenLabel.set(tr('Listen'));
@@ -541,12 +552,12 @@ function pausePlayback() {
 
 function togglePlayback() {
   if (editor.video && !editor.map) return;
-  if (!editor.map) return api.playPause();
-  if (!editor.audio.paused) return editor.audio.pause();
+  if (editor.map ? !editor.audio.paused : playing) return pausePlayback();
   if (measuring) cancelMeasuring();
-  if (editor.audio.ended) editor.audio.currentTime = 0;
-  if(!scalePage && $<HTMLInputElement>('countIn').checked) return beginCount();
-  playRecording();
+  if (editor.map&&editor.audio.ended) editor.audio.currentTime = 0;
+  const start=editor.map?playRecording:()=>api.play();
+  if($<HTMLInputElement>('countIn').checked)return beginCount(start);
+  start();
 }
 
 function playRecording(){
@@ -605,11 +616,7 @@ function updateRecording() {
   // The display lead is in wall-clock milliseconds. Keep scoring and
   // waveform positions on the original media clock, including after a seek.
   const lead=playing && !editor.audio.seeking ? leadMs*clock.speed/1000 : 0;
-  const beat=cursorAt(recordingPoints,seconds+lead);
-  if (beat !== recordingBeat) {
-    recordingBeat = beat;
-    placeCursor(playing);
-  }
+  movePlaybackCursor(seconds+lead,playing);
 }
 
 editor.local.onplaying = () => { if (editor.map && !editor.video) recordingState(true); };
@@ -875,7 +882,7 @@ tuningOffer.subscribe(open=>{if(!open)startSelectedExercise();});
 let pressedBeat:Beat|null=null;
 api.beatMouseUp.on(beat=>{
   if(!beat || beat!==pressedBeat || !editor.map || mode!=='tempo') return;
-  const point=nearestOccurrence(recordingPoints,beat,editor.audio.currentTime);
+  const point=nearestOccurrence(cursorTimeline,beat,editor.audio.currentTime);
   if(!point) return;
   if(point.seconds<0 || point.seconds>editor.map.duration){
     setMessage(tr('This note is outside the recording. Check the markers.'));
@@ -902,7 +909,7 @@ function selectTrack(index: number, render: boolean): void {
   exerciseDone.set(false);
   if (!score) return;
   stopAuto();
-  if (playing || editor.map) stopPlayback();
+  if (playing || cancelCount || editor.map) stopPlayback();
   trackIndex = index;
   const track = score.tracks[index];
   fretboard = fretboardFor(track.staves[0]);
@@ -928,7 +935,8 @@ function selectTrack(index: number, render: boolean): void {
 function buildTempo(): void {
   marks.clear();
   drawMarks();
-  recordingPoints=[];
+  cursorTimeline=[];
+  playbackBeat=null;
   const lookup = currentTimeline();
   if (!score || !lookup) {
     played = [];barHistory.set([]);bars=[];
@@ -938,8 +946,11 @@ function buildTempo(): void {
   }
   played = playbackTargetsFor(score, trackIndex, lookup);
   const map = editor.map;
+  cursorTimeline=cursorPoints(score.tracks[trackIndex].staves[0],lookup,map);
+  visualTime=playhead();
+  playbackBeat=cursorAt(cursorTimeline,visualTime);
+  placeCursor(false);
   if (map) {
-    recordingPoints=cursorPoints(score.tracks[trackIndex].staves[0],lookup,map);
     for (const target of played) {
       const time = target.time!;
       if(target.barTime!==undefined)target.barTime=map.media(target.barTime);
@@ -970,8 +981,16 @@ function buildTempo(): void {
 
 // ---------------------------------------------------------------- cursor and marks
 
+function movePlaybackCursor(time:number,scroll:boolean){
+  visualTime=time;
+  const beat=cursorAt(cursorTimeline,time);
+  if(beat===playbackBeat)return;
+  playbackBeat=beat;
+  if(mode!=='wait')placeCursor(scroll);
+}
+
 function placeCursor(scroll:boolean){
-  const beat=mode==='wait'?practice?.current?.data:editor.map?recordingBeat:null;
+  const beat=mode==='wait'?practice?.current?.data:playbackBeat;
   overlay.placeCursor(api,beat,scroll,scalePage,!!editor.video);
 }
 
@@ -1074,8 +1093,8 @@ function showDiagram(){
   showGrip(selected, fretboard, nearby);
 };
 
-function showNext(target: ScoreTarget | null | undefined, finished = false): void {
-  const next = target ? short(target) : finished ? tr('Complete') : '–';
+function showNext(target: ScoreTarget | null | undefined, finished = false, rest = false): void {
+  const next = rest ? ui('Rest','Pause') : target ? short(target) : finished ? tr('Complete') : '–';
   if (!loopChanged&&shownTarget === (target??undefined) && shownName===next) return;
   loopChanged=false;
   const sequence=mode==='wait'?targets:played;
@@ -1085,22 +1104,22 @@ function showNext(target: ScoreTarget | null | undefined, finished = false): voi
     if(sequence[i].notes.length){after=sequence[i];break;}
   }
   if(!after&&target&&loop.b!==undefined)after=sequence[upcomingIndex(sequence,loop.b+.1,scoredRange())];
+  if(rest)after=target??undefined;
   nextName.set(after?short(after):'');
   shownName=next;
   shownTarget = target ?? undefined;
-  const pos=target?.positions?.length===1 ? target.positions[0] : undefined;
+  const pos=!rest&&target?.positions?.length===1 ? target.positions[0] : undefined;
   const detail=pos ? tr('string ')+(fretboard.strings-pos.string)+' · '+
     (pos.fret?tr('Fret ')+pos.fret:tr('open')) : '';
-  upcoming.set({name:next,detail,idle:!target,grip:!scalePage && !!target?.positions?.length});
+  upcoming.set({name:next,detail,idle:rest||!target,grip:!rest&&!scalePage && !!target?.positions?.length});
   if(scalePage){
-    const bounds=target && api.boundsLookup?.findBeat(target.data);
+    const displayed=rest?playbackBeat:target?.data;
+    const bounds=displayed && api.boundsLookup?.findBeat(displayed);
     if(bounds){
       const bar=bounds.barBounds.masterBarBounds.visualBounds;
       followStaff($('wrap').parentElement!,bar.y,bar.h);
     }
-    const sequence=mode==='wait'?targets:played;
-    const i=target?sequence.indexOf(target):-1;
-    markPattern($('scalePattern'),target?.positions,i>=0?sequence[i+1]?.positions:undefined);
+    markPattern($('scalePattern'),rest?undefined:target?.positions,after?.positions);
   }
 
 }
@@ -1242,10 +1261,7 @@ function renderLive(): void {
   const heard = !frame || frame.silent ? '' : frame.pitch && !frame.polyphonic ? frame.pitch.name : (frame.activeChord?.symbol ?? frame.notes.map((note) => note.name).join(' '));
   heardNote.set(heard);
   level.set(frame?Math.max(0,Math.min(100,(frame.levelDb+60)/60*100)):0);
-  if (mode !== 'wait') {
-    const song = songNow() ?? clock.fromMidi(api.timePosition);
-    showUpcoming(song);
-  }
+  if(mode!=='wait')showUpcoming(visualTime);
 }
 
 function scoredRange(){
@@ -1254,9 +1270,11 @@ function scoredRange(){
 
 function showUpcoming(song:number){
   const range=scoredRange();
-  inLead.set(!!session?.lead&&song<(range.a??0)-.05);
-  const upcoming = played[upcomingIndex(played,song,range)];
-  showNext(upcoming, played.length > 0 && !upcoming);
+  const lead=!!session?.lead&&song<(range.a??0)-.05;
+  inLead.set(lead);
+  const rest=!!playbackBeat?.isRest&&!lead;
+  const index=rest?upcomingIndex(played,song,range):currentIndex(played,song,range);
+  showNext(played[index],played.length>0&&index<0,rest);
 }
 
 // ---------------------------------------------------------------- playback and clock
@@ -1264,14 +1282,6 @@ function showUpcoming(song:number){
 function latency(): number {
   return (Number($<HTMLInputElement>('latency').value) || 0) / 1000;
 }
-
-/** Where the piece is right now, on the clock of the listener's audio context. */
-function songNow(): number | null {
-  if (editor.map) return editor.audio.currentTime;
-  const now = listener?.audioContext?.currentTime;
-  return now === undefined || !playing ? null : clock.songAt(now);
-}
-
 
 const adaptive = new URLSearchParams(location.search).get('adaptive')!=='off';
 let exercise = '';
@@ -1364,6 +1374,7 @@ function advance(){
 
 api.playerStateChanged.on((event) => {
   if (editor.map) return;
+  if(cancelCount)return;
   setPlaying(event.state === alphaTab.synth.PlayerState.Playing);
   clock.reset();
   if (playing && scalePage) recordScaleStart();
@@ -1382,9 +1393,13 @@ api.playerFinished.on(() => {
 api.playerPositionChanged.on((event) => {
   if (editor.map) return;
   const song = clock.fromMidi(event.currentTime);
+  // Keep alphaTab scrolling the page, but use the same fret-sized marker as
+  // recordings and lessons. The playback timeline includes rests and repeats.
+  movePlaybackCursor(song,false);
   // Animation frames can be suspended while the audio clock continues.
   if(scalePage && mode!=='wait' && (document.hidden || event.isSeek)) showUpcoming(song);
   if (event.isSeek) {
+    cancelCount?.();
     // At the end the player rewinds by itself; that must not wipe the results.
     if (song < 0.05 && get(loopRange).b===undefined && (performance.now() - finishedAt < 1500 || tempo?.results.every((result, index) => result !== null || played[index].notes.length === 0))) {
       clock.reset();
@@ -1895,13 +1910,13 @@ export const controls={
     if(get(activeStarter)&&score&&index>0&&score.tracks[index])
       api.changeTrackMute([score.tracks[index]],muted);
   },
-  metronome(enabled:boolean){api.metronomeVolume=enabled?1:0;},
-  countIn(enabled:boolean){api.countInVolume=enabled?1:0;}
+  metronome(enabled:boolean){api.metronomeVolume=enabled?clickLevel(prefs.clickVolume)*2.5:0;}
 };
 
 try { $<HTMLInputElement>('latency').value = localStorage.getItem('guitar-detect.latency') ?? '0'; }
 catch { $<HTMLInputElement>('latency').value='0'; }
-api.countInVolume = 1;
+// The visible, cancellable count-in drives every playback source.
+api.countInVolume = 0;
 setMode(scalePage ? 'tempo' : 'wait');
 function pauseForMenu() {
   directPlay.set(false);
@@ -1921,7 +1936,7 @@ if (scalePage) {
     resetTrainer();
     setMessage('');
     stopAuto();
-    if (playing) stopPlayback();
+    if (playing||cancelCount) stopPlayback();
     exercise = selection.exercise;
     showBest();
     scoreId = 'scale-' + exercise + '-' + startBpm();

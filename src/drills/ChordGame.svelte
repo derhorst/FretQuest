@@ -1,4 +1,5 @@
 <script lang="ts">
+  import {scheduleClick} from '../audio/count-in.ts';
   import ExerciseNav from '../shared/ExerciseNav.svelte';
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
@@ -125,15 +126,7 @@
     if(time<nextBeat-.025) return;
     nextBeat=Math.max(time,nextBeat);
     lit=beat%4;
-    if(audible){
-      const oscillator=clickNode=ctx.createOscillator(),gain=ctx.createGain();
-      oscillator.frequency.value=beat%4===0?1350:950;
-      gain.gain.setValueAtTime(.085,nextBeat);
-      gain.gain.exponentialRampToValueAtTime(.0001,nextBeat+.045);
-      oscillator.connect(gain).connect(ctx.destination);
-      oscillator.start(nextBeat);
-      oscillator.stop(nextBeat+.05);
-    }
+    if(audible)clickNode=scheduleClick(ctx,nextBeat,beat%4===0,prefs.clickVolume);
     beat++;
     nextBeat+=60/round.bpm;
   }

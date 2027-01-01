@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Fretboard,GuitarAnalyzer} from 'fretted';
 import {course} from '../src/course/course.ts';
 import {lessonRounds} from '../src/course/lesson-rounds.ts';
-import {lessonMeter,repairPlanner,repairPhrase,timedLesson} from '../src/course/lesson-rhythm.ts';
+import {lessonMeter,repairPlanner,repairPhrase,startingTempo,timedLesson} from '../src/course/lesson-rhythm.ts';
 import {rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/course/rhythm-practice.ts';
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {strictMatcher} from '../src/drills/chord-drill.ts';
@@ -98,4 +98,13 @@ test('the second mistake queues a phrase, and only a worse transition replaces i
   for(let i=0;i<3;i++)assert.equal(plan(l,2),undefined);
   assert.deepEqual(plan(l,2)?.steps,repairPhrase(l,2).steps);
   assert.equal(repairPlanner()(l,2),undefined);
+});
+
+test('starting tempo honors lesson defaults and stays inside the adaptive range',()=>{
+  assert.equal(startingTempo(em),55);
+  assert.equal(startingTempo(lesson('time3')),80);
+  assert.equal(startingTempo(em,Number.NaN),55);
+  assert.equal(startingTempo(em,86.8),87);
+  assert.equal(startingTempo(em,0),35);
+  assert.equal(startingTempo(em,130),120);
 });

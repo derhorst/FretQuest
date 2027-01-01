@@ -23,7 +23,7 @@
   {/if}
   <div id="wrap">
     <div id="score"></div>
-    <div id="cursor" hidden></div>
+    <div id="cursor" class="scoreCursor" aria-hidden="true" hidden></div>
     <div id="marks"></div>
     <div id="barMarkers" hidden></div>
   </div>

@@ -5,7 +5,7 @@ export interface CursorPoint { beat:model.Beat; seconds:number }
 
 // Include rests and ties. They are valid seek positions even though they are not
 // microphone targets. Use playback order so each repeat has its own timestamp.
-export function cursorPoints(staff:model.Staff,lookup:midi.MidiTickLookup,map:TimeMap){
+export function cursorPoints(staff:model.Staff,lookup:midi.MidiTickLookup,map?:TimeMap|null){
   const points:CursorPoint[]=[];
   for(const occurrence of lookup.masterBars){
     const bar=staff.bars[occurrence.masterBar.index];
@@ -14,7 +14,8 @@ export function cursorPoints(staff:model.Staff,lookup:midi.MidiTickLookup,map:Ti
       if(voice.isEmpty) continue;
       for(const beat of voice.beats){
         const tick=occurrence.start+beat.absolutePlaybackStart-occurrence.masterBar.start;
-        points.push({beat,seconds:map.media(lookup.tickToTime(tick,false)/1000)});
+        const time=lookup.tickToTime(tick,false)/1000;
+        points.push({beat,seconds:map?map.media(time):time});
       }
     }
   }

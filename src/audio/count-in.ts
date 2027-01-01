@@ -34,11 +34,37 @@ export function recordingCountPattern(map:TimeMap,bars:readonly Occurrence[],pos
   }
 }
 
-export function scheduleClick(ctx:AudioContext,when:number,accent:boolean){
+// Synth playback follows the current occurrence, including repeat visits and
+// tempo changes within a bar. A pickup still gets a full bar of count-in.
+type MidiBar={
+  masterBar:Pick<Occurrence['masterBar'],'timeSignatureNumerator'|'timeSignatureDenominator'>;
+  start:number;
+  tempoChanges:readonly {tick:number;tempo:number}[];
+};
+export function midiCountPattern(bars:readonly MidiBar[],tick:number,speed:number,bpm:number){
+  if(!bars.length)return;
+  let at=0;
+  for(let i=0;i<bars.length&&bars[i].start<=tick;i++){
+    at=i;
+    for(const change of bars[i].tempoChanges){
+      if(change.tick<=tick&&change.tempo>0)bpm=change.tempo;
+    }
+  }
+  const {timeSignatureNumerator:n,timeSignatureDenominator:d}=bars[at].masterBar;
+  return countPattern(n,d,0,speed,bpm);
+}
+
+export const countLabel=(beat:number,beats:number)=>beat+' / '+beats;
+export const defaultClickVolume=70;
+export function clickLevel(volume:number){
+  return Math.max(0,Math.min(100,Number.isFinite(volume)?volume:defaultClickVolume))/100;
+}
+
+export function scheduleClick(ctx:AudioContext,when:number,accent:boolean,volume=defaultClickVolume){
   const tone=ctx.createOscillator(), gain=ctx.createGain();
   tone.frequency.value=accent?1420:960;
   gain.gain.setValueAtTime(.0001,when);
-  gain.gain.linearRampToValueAtTime(accent ? .16 : .11,when+.002);
+  gain.gain.linearRampToValueAtTime(Math.max(.0001,clickLevel(volume)*(accent ? .62 : .44)),when+.002);
   gain.gain.exponentialRampToValueAtTime(.0001,when+.075);
   tone.connect(gain).connect(ctx.destination);
   tone.start(when);
@@ -46,14 +72,14 @@ export function scheduleClick(ctx:AudioContext,when:number,accent:boolean){
   return tone;
 }
 
-export function countIn(ctx:AudioContext,pattern:ReturnType<typeof countPattern>,show:(beat:number)=>void,done:()=>void){
+export function countIn(ctx:AudioContext,pattern:ReturnType<typeof countPattern>,show:(beat:number)=>void,done:()=>void,volume=defaultClickVolume){
   const timers:ReturnType<typeof setTimeout>[]=[];
   const nodes:OscillatorNode[]=[];
   const {beats,interval}=pattern;
   const start=ctx.currentTime+.05;
   for(let i=0;i<beats;i++){
     const when=start+i*interval;
-    nodes.push(scheduleClick(ctx,when,i===0));
+    nodes.push(scheduleClick(ctx,when,i===0,volume));
     timers.push(setTimeout(()=>show(i+1),(when-ctx.currentTime)*1000));
   }
   timers.push(setTimeout(done,(start+beats*interval-ctx.currentTime)*1000));

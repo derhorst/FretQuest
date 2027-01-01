@@ -34,7 +34,7 @@
   import RhythmCoach from './RhythmCoach.svelte';
   import HandGuide from './HandGuide.svelte';
   import {lessonScore} from './lesson-score.ts';
-  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPlanner,timedLesson} from './lesson-rhythm.ts';
+  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPlanner,startingTempo,timedLesson} from './lesson-rhythm.ts';
   import {fingerNames} from '../shared/fingering.ts';
   import {onMount,tick} from 'svelte';
   import TouchBoard from '../shared/TouchBoard.svelte';
@@ -42,6 +42,7 @@
   import FingerKey from '../shared/FingerKey.svelte';
   import CourseMap from './CourseMap.svelte';
   import {tr} from '../i18n/i18n.ts';
+  import {scheduleClick} from '../audio/count-in.ts';
   import {strumNext,resetStrum} from '../audio/strum-next.ts';
   import {stringLabel,stringName as namedString} from '../shared/string-label.ts';
   import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
@@ -92,7 +93,12 @@
   let planRepair=repairPlanner();
   const inRepair=$derived(!!bonus&&roundIndex===plannedRounds.length);
   let roundErrors=0,cleanRounds=0;
-  let bpm=$state(80),pulse=$state(false);
+  let initialBpm=$state(80),bpm=$state(80),pulse=$state(false);
+  function setTempo(value:number){
+    initialBpm=bpm=startingTempo(lesson,value);
+    cleanRounds=0;
+    save('rhythm.bpm.'+lesson.id,initialBpm);
+  }
   const timed=$derived(timedLesson(lesson));
   let metronome:AudioContext|undefined;
   function togglePulse(){
@@ -105,14 +111,10 @@
   $effect(()=>{
     if(timed||!active||!pulse||playingPitch||$tuningOffer||ear)return;
     const context=metronome!;
+    let beat=0;
+    const beats=meter.meter==='6 8'?2:Number(meter.meter.split(' ')[0]);
     const timer=setInterval(()=>{
-      if(document.hidden)return;
-      const tone=context.createOscillator(),gain=context.createGain(),now=context.currentTime;
-      tone.frequency.value=1050;
-      gain.gain.setValueAtTime(.08,now);
-      gain.gain.exponentialRampToValueAtTime(.0001,now+.03);
-      tone.connect(gain).connect(context.destination);
-      tone.start();tone.stop(now+.035);
+      if(!document.hidden)scheduleClick(context,context.currentTime,beat++%beats===0,prefs.clickVolume);
     },60000/bpm);
     return ()=>clearInterval(timer);
   });
@@ -273,8 +275,7 @@
     }
 
     selectRound(0);
-    const slowStart=lesson.picking||lesson.strum?.includes('U')||lessonMeter(lesson).duration===8;
-    bpm=slowStart?55:80;
+    initialBpm=bpm=startingTempo(lesson,saved<number|undefined>('rhythm.bpm.'+lesson.id,undefined));
     errors=hints=firstTry=streak=0;
     l=lesson;
     if(!examLevel){
@@ -593,7 +594,7 @@
         <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={roundStart+index}></progress>
         {#if timed&&(active||phase==='paused')}
           {#key attemptId}
-            <RhythmCoach {lesson} {bpm} {board} {index} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
+            <RhythmCoach {lesson} {bpm} {initialBpm} {setTempo} {board} {index} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
               rewind={i=>{index=i;flagged=[];}} {hit} {miss}/>
           {/key}
         {/if}

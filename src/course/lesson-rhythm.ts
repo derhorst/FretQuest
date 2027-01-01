@@ -8,6 +8,12 @@ export function timedLesson(lesson:Lesson){
     /^(beat[1-3]|time[1-4]|walk[34]|barre2|blues3|shuffle[12]|study[134]|final1)$/.test(lesson.id);
 }
 
+export function startingTempo(lesson:Lesson,saved?:number){
+  const slow=lesson.picking||lesson.strum?.includes('U')||lessonMeter(lesson).duration===8;
+  return typeof saved==='number'&&Number.isFinite(saved)
+    ? Math.max(35,Math.min(120,Math.round(saved))) : slow?55:80;
+}
+
 // Written string 1 is high e. Thumb, index, middle and ring are p, i, m, a.
 export function pickingFinger(step:string){
   const index=Math.max(0,4-Number(step[0]));

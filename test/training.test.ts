@@ -6,7 +6,7 @@ import {grades,levelCheck} from '../src/course/lesson-map.ts';
 import {lessonScore} from '../src/course/lesson-score.ts';
 import {Fretboard} from 'fretted';
 import {SongClock} from '../src/playback/clock.ts';
-import {sections,toughest,nextRate,upcomingIndex} from '../src/playback/sections.ts';
+import {sections,toughest,nextRate,currentIndex,upcomingIndex} from '../src/playback/sections.ts';
 import {Contour,signalReport,moves,type Move} from '../src/course/technique.ts';
 import {WaitModePractice,TempoModePractice,type Frame,type PracticeMatcher} from '../src/engine/index.ts';
 
@@ -176,4 +176,18 @@ test('WebDAV uses conditional writes and only applies progress after a successfu
   fresh=true;
   await exchange(url,'','');
   assert.equal(calls.mock.callCount(),6);
+});
+
+test('Play now stays with the score cursor until the next beat, including repeated pitches',()=>{
+  const notes=[0,.6,1.2,1.8].map(time=>({notes:[60],time,duration:.6}));
+  assert.equal(currentIndex(notes,.52,{}),0);
+  assert.equal(currentIndex(notes,.6,{}),1);
+  assert.equal(currentIndex(notes,1.18,{}),1);
+  assert.equal(currentIndex(notes,1.2,{}),2);
+  assert.equal(currentIndex(notes,2.1,{}),3);
+  assert.equal(currentIndex(notes,2.5,{}),-1);
+  const loop={a:.6,b:1.8};
+  assert.equal(currentIndex(notes,.1,loop),1);
+  assert.equal(currentIndex(notes,1.5,loop),2);
+  assert.equal(currentIndex(notes,1.8,loop),1);
 });

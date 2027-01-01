@@ -106,7 +106,7 @@
 <div class="lessonScore" aria-busy={!ready}>
   <div bind:this={host}></div>
   {#if cursor}
-    <div class="cue" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
+    <div class="cue scoreCursor" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
       style:width={cursor.w+'px'} style:height={cursor.h+'px'}></div>
   {/if}
 </div>
@@ -115,5 +115,4 @@
   .lessonScore{position:relative;background:white;color:var(--black);border-radius:5px;min-height:110px;
     overflow-x:auto;overflow-anchor:none}
   .lessonScore[aria-busy=true]>div{opacity:0}
-  .cue{position:absolute;background:#206ca610;outline:1px dashed #206ca6;border-radius:4px;pointer-events:none;mix-blend-mode:multiply}
 </style>

@@ -33,7 +33,11 @@ Open **Practice tips** during a lesson to review the module goal. **Hear this
 round** previews a playing exercise. The preview stays off during recall
 exercises and level checks. In free practice, scoring waits for each note.
 
-In rhythm lessons, press **Start count-in** and listen for one bar. Play on the
+In rhythm lessons, set **Start BPM** (35–120) and press **Play**. The app
+remembers your starting tempo for each lesson. Adaptive tempo changes only
+affect the current attempt. Listen for one bar and follow the count in the
+Play button, just as in scales and songs. Adjust **Metronome & count-in**
+under **Settings → Audio and timing**. Play on the
 underlined counts. An **&** is halfway between clicks. In 6/8 the two clicks
 fall on 1 and 4. The exercise checks both the notes and the timing of each attack.
 A mistake restarts that bar with a count-in. Pausing or playing the example also

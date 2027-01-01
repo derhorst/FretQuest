@@ -117,22 +117,8 @@ input[type='number'] {
   padding: 7px 10px;
   width: 84px;
 }
-/* alphaTab's own cursor follows the playback; in the wait mode the page draws its own. */
-.at-cursor-bar {
-  background: rgba(170, 104, 22, 0.1);
-}
-.at-cursor-beat {
-  background: rgba(170, 104, 22, 0.85);
-  width: 3px;
-}
-.at-highlight * {
-  fill: #a66b19;
-  stroke: #a66b19;
-}
-body[data-mode='wait'] .at-cursor-bar,
-body[data-mode='wait'] .at-cursor-beat {
-  display: none;
-}
+/* Keep alphaTab's scrolling, with the shared note cursor drawn over the staff. */
+.at-cursor-bar,.at-cursor-beat { display:none; }
 body:not([data-mode="rank"]) #ranking { display: none; }
 body[data-mode="rank"] .jumpHint { display: none; }
 body[data-mode="rank"] #score { pointer-events: none; }
@@ -242,15 +228,7 @@ main {
 #wrap {
   position: relative;
 }
-#cursor {
-  position: absolute;
-  mix-blend-mode: multiply;
-  border-radius: 4px;
-  background: rgba(170, 104, 22, 0.22);
-  outline: 2px solid rgba(170, 104, 22, 0.75);
-  pointer-events: none;
-  transition: left 120ms ease, top 120ms ease, background-color 120ms ease;
-}
+#cursor { transition:background-color 120ms ease; }
 #cursor.hit {
   background: rgba(47, 125, 79, 0.35);
   outline-color: rgba(47, 125, 79, 0.9);
@@ -308,9 +286,7 @@ body.practiceRepeat #structureInfo, body[data-mode="rank"] #repeatPanel {display
 #syncPanel button:disabled { opacity:.5; }
 #syncStatus { margin-left:auto; }
 #syncPanel #syncTime { width:108px; }
-body.recording .at-cursor-beat, body.recording .at-cursor-bar,
 body.recording #settings .backing { display:none; }
-body.recording #cursor {transition:background-color 120ms ease}
 body.recording[data-mode="tempo"] #score {cursor:pointer}
 #cursorOffset {width:120px;accent-color:var(--good)}
 #cursorValue {font-variant-numeric:tabular-nums;min-width:7ch}
@@ -357,9 +333,10 @@ button:not(:disabled):hover,.file:hover,select:hover {border-color:var(--accent)
 button:disabled {opacity:.65}
 button.primary {background:var(--brass);color:var(--black);border-color:transparent;font-weight:750}
 button.primary:not(:disabled):hover {filter:brightness(1.12)}
-#play {min-width:132px}
+#play {min-width:132px;font-variant-numeric:tabular-nums}
 #play::before {content:'▶';margin-right:8px;font-size:12px}
 body.playing #play::before {content:'Ⅱ'}
+#play.counting::before {content:'■'}
 .gameNav button,#restart,#example {background:transparent}
 #openRecords,#scaleBest,#best {color:var(--gold)}
 #trainer {display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-left:auto;color:var(--good);font-size:14px}

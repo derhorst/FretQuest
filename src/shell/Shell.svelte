@@ -117,6 +117,9 @@
             'Prüft alle geforderten Akkordtöne und toleriert leichte Nebengeräusche.')}
         {/if}
       </p>
+      <label>{ui('Metronome & count-in','Metronom & Einzählen')} · {config.clickVolume} %
+        <input id="clickVolume" type="range" min="5" max="100" step="5" bind:value={config.clickVolume}/>
+      </label>
       <label>{tr('Latency compensation (ms)')}<input type="number" min="0" max="500" required bind:value={latency}/></label>
       <AudioSetup bind:config bind:latency dialog={settings}/>
       <a href="practice.html?calibrate">{tr('Measure latency')} →</a>
