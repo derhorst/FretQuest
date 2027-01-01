@@ -185,8 +185,14 @@ export class Youtube {
   }
   set playbackRate(value:number){
     if(!this.readyState || value===this.rate) return;
-    if(this.player!.getAvailablePlaybackRates().includes(value)) this.player!.setPlaybackRate(value);
-    this.setRate(this.player!.getPlaybackRate());
+    if(!this.rates.includes(value)){
+      this.setRate(this.player!.getPlaybackRate());
+      return;
+    }
+    // The iframe can still report the old rate until onPlaybackRateChange.
+    // Remember the request so a quick return to full speed is sent too.
+    this.rate=value;
+    this.player!.setPlaybackRate(value);
   }
   get rates(){return this.player?.getAvailablePlaybackRates() ?? [1];}
   async play(){this.player?.playVideo();}

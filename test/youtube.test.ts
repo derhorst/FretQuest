@@ -17,14 +17,18 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   t.mock.method(performance,'now',()=>now);
   let tick!:()=>void;
   let handlers!:{onReady():void;onStateChange(e:{data:number}):void;onPlaybackRateChange(e:{data:number}):void};
-  const seeks:number[]=[];
+  const seeks:number[]=[],pendingRates:number[]=[];
+  let delayed=false;
   class Player {
     constructor(_:unknown,options:{events:typeof handlers}){handlers=options.events;}
     getDuration(){return 188;}
     getCurrentTime(){return time;}
     getPlaybackRate(){return rate;}
     getAvailablePlaybackRates(){return [.5,1];}
-    setPlaybackRate(data:number){handlers.onPlaybackRateChange({data});}
+    setPlaybackRate(data:number){
+      if(delayed)pendingRates.push(data);
+      else handlers.onPlaybackRateChange({data});
+    }
     seekTo(value:number){time=value;}
     playVideo(){handlers.onStateChange({data:1});}
     pauseVideo(){handlers.onStateChange({data:2});}
@@ -41,6 +45,14 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   handlers.onReady();
   tick();
   assert.equal(duration,188);
+  // Return to Play before the iframe has confirmed the practice speed.
+  delayed=true;
+  video.playbackRate=.5;
+  video.playbackRate=1;
+  assert.deepEqual(pendingRates,[.5,1]);
+  for(const data of pendingRates)handlers.onPlaybackRateChange({data});
+  assert.equal(rate,1);
+  delayed=false;
   await video.play();
   assert.ok(active);
   video.playbackRate=.5;

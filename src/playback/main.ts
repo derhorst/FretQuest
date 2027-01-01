@@ -30,7 +30,7 @@ import {importSong,scoreExtensions} from '../notation/import-score.ts';
 import {mountDrop} from '../library/file-drop.ts';
 import {initRecords,records} from '../progress/shared.ts';
 import { showGrip } from '../shared/grip.ts';
-import {nextName,streak,boosted,performanceResult,loopRange,playerView} from './practice-state.ts';
+import {nextName,streak,boosted,performanceResult,loopRange,playerView,videoLoading,type PlayerView} from './practice-state.ts';
 import {songDetails,updateSong,songStats} from '../library/song-stats.ts';
 import {prefs,recognition,track as logActivity,focusPlay,pauseGame,stopTracking,ui} from '../progress/profile.ts';
 import { SongLibrary } from '../library/song-library.ts';
@@ -264,6 +264,19 @@ function showOverview(){
   overviewOpen.set(true);
   playerView.set('play');
   window.scrollTo(0,0);
+}
+
+function changeView(next:PlayerView){
+  if(next==='edit')pauseForMenu();
+  if(next==='practice'){
+    if(mode!=='tempo')setMode('tempo');
+  }else if(get(playerView)!==next){
+    // End the live loop first so the saved training plan keeps its own rate.
+    loopRange.set({});
+    if(next==='play'&&clock.speed!==1)coachRate(1);
+    renderStatus();
+  }
+  playerView.set(next);
 }
 
 function editParts(layout?:Boundary[]){
@@ -667,20 +680,20 @@ function prepareRecording() {
 
 const speedSelect=$<HTMLSelectElement>('speed');
 const standardRates=Array.from(speedSelect.options);
-const modeSelect=$<HTMLSelectElement>('mode');
 function setVideoRate(rate:number) {
+  const changed=clock.speed!==rate;
   clock.speed=rate;
   clock.reset();
   speedSelect.value=String(rate);
   api.playbackSpeed=rate;
+  if(changed&&mode==='rank')resetRanking();
 }
 
 editor.onVideoClosed=()=>{
   $('videoBox').hidden=true;
   $('videoFrame').replaceChildren();
   document.body.classList.remove('video');
-  modeSelect.disabled=false;
-  speedSelect.disabled=false;
+  videoLoading.set(false);
   speedSelect.replaceChildren(...standardRates);
   setVideoRate(1);
 };
@@ -695,9 +708,8 @@ function openVideo(id:string) {
   if(!prepared) return;
   editor.close();
   api.stop();
-  modeSelect.disabled=true;
+  videoLoading.set(true);
   setVideoRate(1);
-  speedSelect.disabled=true;
   videoFormOpen.set(false);
   $('videoBox').hidden=false;
   recordingInfo.set(tr('YouTube is loaded...'));
@@ -711,8 +723,8 @@ function openVideo(id:string) {
       backing={kind:'youtube',id};
       backingFile=undefined;
       rememberSong();
-      speedSelect.disabled=false;
       speedSelect.replaceChildren(...video.rates.map(rate=>new Option(Math.round(rate*100)+' %',String(rate))));
+      videoLoading.set(false);
       startDirectSong();
     },
     state(active,ended){
@@ -722,7 +734,10 @@ function openVideo(id:string) {
       if(ended) { stopAuto(); if(mode!=='wait') showExerciseEnd(); }
       if(ended && tempo && listener) for(const event of tempo.end(clock.speed)) handleTempo(event);
     },
-    seek:reposition,
+    seek(seconds){
+      if(mode==='rank')ranking.abort();
+      reposition(seconds);
+    },
     rate:setVideoRate,
     error(message){
       directPlay.set(false);
@@ -1895,7 +1910,7 @@ function reviewMistake(){
   jumpTo(a);setMessage('');
 }
 export const controls={
-  showOverview,openPlayer,startPart,editParts,openCoach,reviewPassage,
+  showOverview,changeView,openPlayer,startPart,editParts,openCoach,reviewPassage,
   markLoop,reviewMistake,trainBar,recordTake,clearTake:()=>take.clear(),
   hearTake:()=>{pausePlayback();void take.replay();},
   markers:editor.markers,

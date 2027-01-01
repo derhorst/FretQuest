@@ -611,7 +611,6 @@ body:not(.scales) header{top:calc(var(--shell-height) + var(--nav-height))}
   }
 }
 body[data-view]:not([data-view=edit]) :is(.sources,#youtubeForm,#barTools){display:none}
-body[data-view=play] #speedLabel{display:none}
 body[data-view=edit] header{position:static}
 body:not([data-mode=tempo]) .loopTools{display:none}
 .loopTools{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}

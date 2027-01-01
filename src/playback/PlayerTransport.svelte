@@ -8,7 +8,7 @@
   import Result from '../shared/Result.svelte';
   import {loopRange,performanceResult,playerView,songLoop,songReport,barHistory,songBook} from './practice-state.ts';
   import {ui} from '../progress/profile.ts';
-  import {actions,pauseMenu,exerciseDone,countProgress,playLabel,playDisabled,testSignal} from './practice-state.ts';
+  import {actions,pauseMenu,exerciseDone,countProgress,playLabel,playDisabled,testSignal,videoLoading} from './practice-state.ts';
   import {tr} from '../i18n/i18n.ts';
   const scales=new URLSearchParams(location.search).has('scales');
   function openSettings(){
@@ -17,9 +17,9 @@
   }
 </script>
 <div class="controls playLine">
-  <label>Mode<select id="mode" onchange={e=>$actions?.changeMode(e.currentTarget.value)}><option value="wait">Wait for the right notes</option><option value="tempo">Play in time</option><option value="rank">Play for points</option></select></label>
+  <label>Mode<select id="mode" disabled={$videoLoading} onchange={e=>$actions?.changeMode(e.currentTarget.value)}><option value="wait">Wait for the right notes</option><option value="tempo">Play in time</option><option value="rank">Play for points</option></select></label>
   <div id="transport" class="controls">
-    <label id="speedLabel">Tempo<select id="speed" onchange={e=>$actions?.changeSpeed(Number(e.currentTarget.value))}><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.75">75 %</option><option value="0.85">85 %</option><option value="1" selected>100 %</option></select></label>
+    <label id="speedLabel">Tempo<select id="speed" disabled={$videoLoading} onchange={e=>$actions?.changeSpeed(Number(e.currentTarget.value))}><option value="0.5">50 %</option><option value="0.6">60 %</option><option value="0.75">75 %</option><option value="0.85">85 %</option><option value="1" selected>100 %</option></select></label>
     <button id="play" class={{primary:true,counting:!!$countProgress}} disabled={$playDisabled}
       aria-label={$countProgress?ui('Stop count-in','Einzählen stoppen')+' · '+$countProgress:undefined}
       title={!$playLabel?tr('Loading sounds…'):undefined} onclick={()=> $actions?.play()}>{$countProgress||$playLabel||tr('Play')}</button>

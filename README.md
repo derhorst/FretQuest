@@ -348,7 +348,9 @@ progress are stored in the current browser per arrangement and track.
 Use **Play** for the score, **Practice** for repeating sections and **Edit** for
 track and recording controls. In timed practice, press **A** at the start of a
 passage and **B** at the end. Use **Review mistake** to loop around the first
-timing or playing error. Leaving **Practice** clears the loop.
+timing or playing error. Leaving **Practice** clears the loop. Switching back
+to **Play** restores 100% speed and keeps your saved training plan. Use
+**Tempo** to adjust playback speed in **Play in time** or **Play for points**.
 
 In **Practice → Play in time**, the bar strip shows microphone results by
 occurrence, including repeats. Red indicates timing or playing errors. Pick a bar
