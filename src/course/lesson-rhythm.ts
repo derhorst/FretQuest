@@ -32,6 +32,9 @@ export function lessonMeter(lesson:Lesson){
   const attacks=strokes(lesson.strum??'');
   let perBar=4,duration=4,meter='4 4',free=false;
   if(attacks.length){perBar=attacks.length;duration=attacks[0].duration;}
+  // A standalone two-note change ends on the second click. Do not write
+  // extra rests where the coach already starts counting the next pass.
+  else if(rhythm==='quarters'&&lesson.steps.length===2){perBar=2;meter='2 4';}
   else if(rhythm==='waltz'){perBar=3;meter='3 4';}
   else if(rhythm==='halves'||id==='final1'||id==='jazz3'){perBar=2;duration=2;}
   else if(id==='blues3'){perBar=1;duration=1;}
@@ -65,28 +68,11 @@ export function exampleRhythm(lesson:Lesson,bpm:number){
 
 export function repairPhrase(lesson:Lesson,index:number):Pick<Lesson,'steps'|'picking'>{
   if(!timedLesson(lesson)&&lesson.hold!=='bar')return {steps:recoverySteps(lesson.steps,index)};
-  // Repeat whole bars so the thumb, chord and stroke direction stay aligned.
+  // Keep whole bars so the thumb, chord and stroke direction stay aligned.
   // Include the lead-in when the mistake was right at the bar line.
   const {perBar}=lessonMeter(lesson);
   const from=Math.floor(Math.max(0,index-1)/perBar),end=Math.floor(index/perBar)+1;
   const steps=lesson.steps.slice(from*perBar,end*perBar);
   const grips=lesson.picking?.slice(from,end);
-  return {steps:[...steps,...steps,...steps],picking:grips&&[...grips,...grips,...grips]};
-}
-
-// Prepare the first qualifying phrase immediately. Keep its rendered score
-// until another transition has actually caused more trouble.
-export function repairPlanner(){
-  type Trouble={lesson:Lesson;index:number;count:number};
-  const transitions=new Map<string,Trouble>();
-  let worst:Trouble|undefined;
-  return (lesson:Lesson,index:number)=>{
-    const key=lesson.steps[Math.max(0,index-1)]+'>'+lesson.steps[index];
-    const entry=transitions.get(key)??{lesson,index,count:0};
-    entry.count++;
-    transitions.set(key,entry);
-    if(entry.count<2||worst&&entry.count<=worst.count)return;
-    worst=entry;
-    return {...entry.lesson,...repairPhrase(entry.lesson,entry.index)};
-  };
+  return {steps,picking:grips};
 }

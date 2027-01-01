@@ -61,10 +61,16 @@ to earn the level badge.
 
 The lesson coach highlights likely missing notes and compares heard and expected
 pitches. Unclear attacks in free practice can prompt another try. Ranked runs
-and level checks retain stricter scoring. In longer playing lessons, repeated
-mistakes on a transition queue a recovery round as soon as the second mistake
-occurs. The extra staff renders in advance. A harder transition can replace it
-if it accrues more mistakes. Free practice has an optional BPM button. Two mistakes slow the pulse by
+and level checks retain stricter scoring. After a playing lesson or a timed
+chord session, **Practice this part** appears when the same change or bar
+caused at least two mistakes. It offers the most difficult passage from that
+attempt. A change across a bar line includes the preceding bar. Practice starts
+at 75% of the target tempo (at least 30 BPM). Two consecutive clean passes
+bring back the target tempo. Play two more clean passes to finish. A mistake
+restarts the passage and clears the streak at the current tempo. **Back to
+results** returns to the original score and setlist without changing them.
+
+Free practice has an optional BPM button. Two mistakes slow the pulse by
 10 BPM and two clean rounds raise it by 5 BPM, between 35 and 120 BPM.
 
 Under **Theory & playing techniques**, compare the sound of two chords, then

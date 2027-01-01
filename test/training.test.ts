@@ -26,7 +26,7 @@ test('adaptive rounds keep the transition and protect the tempo limits',()=>{
   assert.equal(roundPace(80,2,0),70);
   assert.equal(roundPace(35,3,0),35);
   assert.equal(roundPace(120,0,2),120);
-  assert.deepEqual(recoverySteps(['G','C','D','Em'],3),['D','Em','D','Em','D','Em']);
+  assert.deepEqual(recoverySteps(['G','C','D','Em'],3),['D','Em']);
   assert.equal(skillFor('practice.html?scales&exercise=x'),'speed');
   assert.equal(skillFor('learn.html?lesson=chord2'),'chords');
   assert.equal(skillFor('ear.html#rhythm'),'rhythm');

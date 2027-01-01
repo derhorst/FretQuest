@@ -37,8 +37,10 @@
   }
   import LessonScore from './LessonScore.svelte';
   import RhythmCoach from './RhythmCoach.svelte';
+  import SpotPractice from './SpotPractice.svelte';
+  import {repairPlanner,type PracticeSpot} from './spot-practice.ts';
   import {lessonScore} from './lesson-score.ts';
-  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,repairPlanner,startingTempo,timedLesson} from './lesson-rhythm.ts';
+  import {exampleRhythm,heldGrip,lessonMeter,pickingFinger,startingTempo,timedLesson} from './lesson-rhythm.ts';
   import {fingerNames} from '../shared/fingering.ts';
   import {onMount,tick} from 'svelte';
   import TouchBoard from '../shared/TouchBoard.svelte';
@@ -77,9 +79,8 @@
   const preview=$derived(phase==='overview'||phase==='paused');
   $effect(()=>{focusPlay.set(active||preview)});
   let lesson=$state.raw<Lesson>(course[0]);
-  let plannedRounds=$state.raw<ReturnType<typeof lessonRounds>>([]);
-  let bonus=$state.raw<Lesson>();
-  const rounds=$derived(bonus?[...plannedRounds,{lesson:bonus,quiz:[]}]:plannedRounds);
+  let rounds=$state.raw<ReturnType<typeof lessonRounds>>([]);
+  let spot=$state.raw<PracticeSpot>();
   let quiz=$state.raw<Question[]>([]);
   let which=$state(0), recognized=$state(false), rejected=$state<string[]>([]);
   let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,byHand=false,firstTry=0;
@@ -95,7 +96,6 @@
   let returnY=0;
   let flagged=$state<number[]>([]);
   let planRepair=repairPlanner();
-  const inRepair=$derived(!!bonus&&roundIndex===plannedRounds.length);
   let roundErrors=0,cleanRounds=0;
   let initialBpm=$state(80),bpm=$state(80),pulse=$state(false);
   function setTempo(value:number){
@@ -128,17 +128,12 @@
     : '');
   let notationFailed=$state(false),scoreReady=$state(false);
   const ear=$derived(lesson.id.startsWith('ear'));
-  // Keep the original systems intact when a repair phrase is added or removed.
-  const part=$derived(lessonScore(plannedRounds.map(r=>r.lesson),board));
+  const part=$derived(lessonScore(rounds.map(r=>r.lesson),board));
   const loadingScore=$derived(active&&!!part&&!notationFailed&&!scoreReady);
-  const repairPart=$derived(bonus&&part&&lessonScore(bonus,board,part));
-  const repairTip=ui('Slow down and play this tricky transition three times.','Spiele diesen schwierigen Übergang dreimal langsam.');
-  const canRepair=$derived(!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym')&&plannedRounds.length>1);
-  const roundTips=$derived.by(()=>{
-    const tips=new Set(plannedRounds.map(r=>r.lesson.tip));
-    if(canRepair)tips.add(repairTip);
-    return [...tips];
-  });
+  const canRepair=$derived(!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym'));
+  const roundTips=$derived([...new Set(rounds.map(r=>r.lesson.tip))]);
+  const barOffset=$derived(rounds.slice(0,roundIndex).reduce((n,r)=>
+    n+Math.ceil(r.lesson.steps.length/lessonMeter(r.lesson).perBar),0));
   const roundStart=$derived(rounds.slice(0,roundIndex).reduce((n,r)=>n+r.lesson.steps.length,0));
   const place=$derived(lessonLocation(lesson));
   const moduleComplete=$derived(place.unit.lessons.every(l=>earProgress[l.id]));
@@ -249,7 +244,7 @@
   function begin(){
     if(lesson.id==='major4'&&!index&&choices.length===4){
       lesson={...lesson,steps:phraseSteps(choices)};
-      plannedRounds=plannedRounds.map(r=>({...r,lesson}));
+      rounds=rounds.map(r=>({...r,lesson}));
     }
     phase='play';
     show();
@@ -265,12 +260,12 @@
       returnY=window.scrollY;
       disposeMic=autoMic(()=>void connect(),stop);
     }
-    // Keep the original questions and variations, without the previous attempt's repair round.
-    planRepair=repairPlanner();roundErrors=cleanRounds=0;bonus=undefined;
+    // Keep the original questions and variations when repeating a lesson.
+    planRepair=repairPlanner();roundErrors=cleanRounds=0;spot=undefined;
     if(mode!=='restart')pulse=false;
     if(mode==='new'){
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
-      plannedRounds=lessonRounds(l,examLevel?'short':hub?['short','standard','intensive'][adaptive]:courseMap.selection());
+      rounds=lessonRounds(l,examLevel?'short':hub?['short','standard','intensive'][adaptive]:courseMap.selection());
       if(hub&&adaptive<2)for(const r of rounds)for(const q of r.quiz){
         const keep=[q.answer,...q.choices.filter(c=>c!==q.answer).slice(0,adaptive+1)];
         q.choices=q.choices.filter(c=>keep.includes(c));
@@ -413,10 +408,9 @@
   }
   function miss(msg:string){
     roundErrors++;
-    if(!inRepair&&canRepair){
-      const phrase=planRepair(lesson,index);
-      if(phrase)bonus={...phrase,tip:repairTip};
-      if(roundErrors===2){bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;}
+    if(canRepair)planRepair.record(lesson,index,Math.max(bpm,initialBpm),barOffset);
+    if(canRepair&&rounds.length>1&&roundErrors===2){
+      bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;
     }
     strike(false);
     errors++;streak=0;log('miss');
@@ -437,8 +431,7 @@
     }
     if(roundIndex+1<rounds.length){
       cleanRounds=roundErrors?0:cleanRounds+1;
-      if(roundIndex+1===plannedRounds.length){bpm=Math.min(70,bpm);cleanRounds=0;}
-      else if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
+      if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
       roundErrors=0;
       const previous=lesson.steps.at(-1);
       selectRound(roundIndex+1);
@@ -448,6 +441,7 @@
       return;
     }
     phase='result';judge=undefined;
+    spot=planRepair.suggestion();
     if(examLevel<0){
       examClean=errors===0&&hints===0;
       following=examClean?examItems[examStep+1]:undefined;
@@ -542,7 +536,7 @@
     <article class={{patternExercise:usePattern&&(active||phase==='paused')}}>
       {#if examLevel<0}<p>{ui('Placement · play each sample without mistakes or hints. Stop at the first challenge.','Einstufung · Spiele jede Probe ohne Fehler oder Tipps bis zur ersten Schwierigkeit.')} {examStep+1}/{examItems.length}</p>
       {:else if examLevel}<p>⚑ {ui('Level check','Levelprüfung')} {examLevel} · {examStep+1} / {examItems.length} {examStep===examItems.length-1?ui('· Boss performance with a two-bar intro','· Boss-Auftritt mit zwei Takten Intro'):''} · {ui('Finish without mistakes or hints for a badge.','Ohne Fehler und Tipps zum Abzeichen.')}</p>{/if}
-      <small id="path">{inRepair?ui('Extra practice','Zusatzübung'):path+(bonus?ui(' + extra practice',' + Zusatzübung'):'')}</small><h1 id="title">{lesson.title}</h1>
+      <small id="path">{path}</small><h1 id="title">{lesson.title}</h1>
       {#if phase!=='result'}
         <p id="tip" class={{earTip:ear,roundTips:roundTips.length>1}}>
           {#if ear}<strong>{tr('What to listen for')}</strong>{/if}
@@ -658,9 +652,6 @@
                   <div class="loadingScore" role="status">{ui('Loading score…','Partitur wird geladen …')}</div>
                 {/if}
                 <LessonScore {part} bind:ready={scoreReady} index={roundStart+shown} follow={active&&!touch} failed={()=>notationFailed=true}/>
-                {#if repairPart}
-                  <LessonScore part={repairPart} index={inRepair?shown:-1} follow={active&&!touch} failed={()=>notationFailed=true}/>
-                {/if}
               </div>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>
@@ -732,6 +723,9 @@
             <p>{place.unit.check}</p>
           {/if}
           <Result title={reward} hits={rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
+          {#if spot}
+            <SpotPractice {spot} {board} {listener} manual={touch} repeat={()=>start(lesson,'repeat')}/>
+          {/if}
           {#if examLevel>0&&examStep===examItems.length-1}<p>{examClean?ui('🏅 Level badge earned!','🏅 Levelabzeichen verdient!'):ui('Repeat the level check for the badge.','Wiederhole die Levelprüfung für das Abzeichen.')}</p>
             <Encore level={examLevel}/>
           {/if}

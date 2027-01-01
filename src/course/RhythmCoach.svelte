@@ -10,8 +10,8 @@
   import HandGuide from './HandGuide.svelte';
   import type {Lesson} from './course.ts';
 
-  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss}:{
-    lesson:Lesson;bpm:number;initialBpm:number;setTempo:(bpm:number)=>void;board:Fretboard;index:number;shown:number;roundIndex:number;
+  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,practiceSpot=false}:{
+    lesson:Lesson;bpm:number;initialBpm:number;setTempo?:(bpm:number)=>void;practiceSpot?:boolean;board:Fretboard;index:number;shown:number;roundIndex:number;
     listener?:GuitarListener;touch:boolean;enableTap:()=>void;active:boolean;playingPitch:boolean;
     rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string)=>void;
   }=$props();
@@ -27,7 +27,7 @@
     !running?ui('Start on 1','Auf 1 starten'):counting?ui('Count-in','Einzählen'):
     ui('Play on ','Spiele auf ')+plan.labels[position]);
   function editTempo(field:HTMLInputElement){
-    if(Number.isFinite(field.valueAsNumber))setTempo(field.valueAsNumber);
+    if(Number.isFinite(field.valueAsNumber))setTempo?.(field.valueAsNumber);
     field.value=String(initialBpm);
   }
   function toggle(){
@@ -50,7 +50,7 @@
     }
   }
   function run(ctx:AudioContext,input:GuitarListener|undefined,delay:number){
-    const from=index-position;
+    const from=practiceSpot?0:index-position;
     if(index!==from)rewind(from);
     const targets=lesson.steps.map(step=>courseTarget(step,board));
     const matcher=input&&targets.some(t=>t.notes.length>1)?strictMatcher(input):input;
@@ -63,11 +63,12 @@
       // Do not accumulate errors when the player hasn't joined the count yet.
       if(result.type==='missed'&&index===from){
         running=false;
-        missedStart=true;
+        missedStart=!practiceSpot;
+        if(practiceSpot)miss(why);
         return;
       }
-      miss(why+' · '+ui('Repeat bar ','Takt wiederholen · ')+(Math.floor(index/plan.perBar)+1));
-      rewind(index-position);
+      miss(practiceSpot?why:why+' · '+ui('Repeat bar ','Takt wiederholen · ')+(Math.floor(index/plan.perBar)+1));
+      rewind(practiceSpot?0:index-position);
       retry++;
     });
     let latency=0;
@@ -102,14 +103,16 @@
 </script>
 
 <svelte:document onvisibilitychange={()=>hidden=document.hidden}/>
-<div class="rhythm">
-  <label class="tempo">
-    {running?'BPM':ui('Start BPM','Start-BPM')}
-    <input id="rhythmBpm" type="number" inputmode="numeric" min="35" max="120" step="1"
-      value={running?bpm:initialBpm} disabled={running||playingPitch}
-      onchange={e=>editTempo(e.currentTarget)} onkeydown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>
-  </label>
-  <button class={{pulse:true,primary:!running}} aria-pressed={running} disabled={!ready||playingPitch}
+<div class={{rhythm:true,practiceSpot}}>
+  {#if setTempo}
+    <label class="tempoField">
+      {running?'BPM':ui('Start BPM','Start-BPM')}
+      <input id="rhythmBpm" type="number" inputmode="numeric" min="35" max="120" step="1"
+        value={running?bpm:initialBpm} disabled={running||playingPitch}
+        onchange={e=>editTempo(e.currentTarget)} onkeydown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>
+    </label>
+  {/if}
+  <button class={{pulse:true,primary:!running}} aria-pressed={running} disabled={!ready||playingPitch||(practiceSpot&&!active)}
     aria-label={running?(counting?ui('Stop count-in','Einzählen stoppen')+' · '+counter:'Pause'):ui('Play','Spielen')}
     onclick={toggle}>
     {#if running&&counting}■ {counter}
@@ -130,10 +133,10 @@
 <style>
   .rhythm{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:6px 0 10px;font-size:14px}
   @media(min-height:560px){
-    .rhythm{position:sticky;top:calc(var(--shell-height) + var(--exercise-nav-height));background:var(--panel);padding:4px 0;z-index:3}
+    .rhythm:not(.practiceSpot){position:sticky;top:calc(var(--shell-height) + var(--exercise-nav-height));background:var(--panel);padding:4px 0;z-index:3}
   }
-  .tempo{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 10.6em;color:var(--muted)}
-  .tempo input{font:inherit;font-weight:650;font-variant-numeric:tabular-nums;width:5em;padding:8px 5px;
+  .tempoField{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 10.6em;color:var(--muted)}
+  .tempoField input{font:inherit;font-weight:650;font-variant-numeric:tabular-nums;width:5em;padding:8px 5px;
     background:var(--panel);color:var(--text);border-radius:5px;border:1px solid var(--line);min-height:40px}
   .pulse{min-width:8em;font-variant-numeric:tabular-nums}
   strong{width:9em;text-align:center}
@@ -143,7 +146,7 @@
   }
   @container (max-width:620px){
     .pulse{min-width:7em;padding:10px 8px}
-    .tempo{flex-basis:10.4em}
+    .tempoField{flex-basis:10.4em}
     strong{width:auto;flex:1}
   }
 </style>

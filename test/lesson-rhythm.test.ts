@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {Fretboard,GuitarAnalyzer} from 'fretted';
 import {course} from '../src/course/course.ts';
 import {lessonRounds} from '../src/course/lesson-rounds.ts';
-import {lessonMeter,repairPlanner,repairPhrase,startingTempo,timedLesson} from '../src/course/lesson-rhythm.ts';
+import {repairPlanner,spotPass,startSpot} from '../src/course/spot-practice.ts';
+import {lessonMeter,repairPhrase,startingTempo,timedLesson} from '../src/course/lesson-rhythm.ts';
 import {handMarks,rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/course/rhythm-practice.ts';
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {strictMatcher} from '../src/drills/chord-drill.ts';
@@ -101,14 +102,107 @@ test('the mic scores the actual Em attack time and catches a skipped return stro
   assert.deepEqual(microphone('x02210'),[...down,'wrong']);
 });
 
-test('the second mistake queues a phrase, and only a worse transition replaces it',()=>{
+test('the second mistake offers one directed change and only a worse change replaces it',()=>{
   const plan=repairPlanner(),l=lesson('open2');
-  assert.equal(plan(l,1),undefined);
-  assert.deepEqual(plan(l,1)?.steps,repairPhrase(l,1).steps);
-  assert.equal(plan(l,1),undefined);
-  for(let i=0;i<3;i++)assert.equal(plan(l,2),undefined);
-  assert.deepEqual(plan(l,2)?.steps,repairPhrase(l,2).steps);
-  assert.equal(repairPlanner()(l,2),undefined);
+  plan.record(l,1,80);
+  assert.equal(plan.suggestion(),undefined);
+  plan.record(l,3,70);
+  assert.deepEqual(plan.suggestion()?.lesson.steps,['E','Em']);
+  assert.equal(plan.suggestion()?.bpm,80);
+  plan.record(l,5,70);
+  for(let i=0;i<3;i++)plan.record(l,2,70);
+  assert.deepEqual(plan.suggestion()?.lesson.steps,['E','Em']);
+  plan.record(l,2,70);
+  assert.deepEqual(plan.suggestion()?.lesson.steps,['Em','E']);
+  assert.equal(plan.suggestion()?.errors,4);
+  assert.equal(repairPlanner().suggestion(),undefined);
+  assert.deepEqual(l.steps,['E','Em','E','Em','E','Em']);
+});
+
+test('different slips in one bar count together, without merging other bars or variations',()=>{
+  const plan=repairPlanner(),l=lesson('time1');
+  plan.record(l,5,80,4);
+  plan.record(l,2,80,4);
+  plan.record({...l,steps:l.steps.map(s=>s==='Em'?'Am':'Em')},5,80,4);
+  assert.equal(plan.suggestion(),undefined);
+  plan.record(l,7,70,8);
+  const spot=plan.suggestion()!;
+  assert.equal(spot.bar,6);
+  assert.equal(spot.errors,2);
+  assert.deepEqual(spot.lesson.steps,['Em','Em','Am','Am']);
+  assert.equal(spot.lesson.strum,l.strum);
+});
+
+test('the same change across bars offers a single representative bar in its original rhythm',()=>{
+  const plan=repairPlanner(),l=lesson('time1');
+  plan.record(l,2,80);
+  plan.record(l,6,80);
+  const spot=plan.suggestion()!;
+  assert.deepEqual(spot.change,['Em','Am']);
+  assert.deepEqual(spot.lesson.steps,['Em','Em','Am','Am']);
+  assert.equal(spot.errors,2);
+  assert.equal(spot.lesson.strum,l.strum);
+});
+
+test('a later mistake on the downbeat expands a single bar to include the approach',()=>{
+  const plan=repairPlanner(),l=lesson('time4');
+  plan.record(l,5,80);
+  plan.record(l,4,80);
+  const spot=plan.suggestion()!;
+  assert.deepEqual(spot.lesson.steps,['D','D','Em','Em']);
+  assert.equal(spot.bar,3);
+  assert.equal(spot.errors,2);
+});
+
+test('spot practice preserves the pickup bar, held fingers and the 6/8 pulse',()=>{
+  const plan=repairPlanner(),l=lesson('beat3');
+  for(let i=0;i<2;i++)plan.record(l,6,55);
+  const spot=plan.suggestion()!;
+  assert.equal(spot.bar,2);
+  assert.deepEqual(spot.lesson.steps,l.steps);
+  assert.deepEqual(spot.lesson.picking,['Am','C']);
+  assert.equal(rhythmPlan(spot.lesson,55).beats,2);
+  const strings=repairPlanner();
+  for(let i=0;i<2;i++)strings.record(lesson('sound1'),3,80);
+  assert.equal(strings.suggestion()?.grip,'Em');
+  assert.deepEqual(strings.suggestion()?.lesson.steps,['52','42']);
+});
+
+test('chord rounds use only genuine changes, include extra attempts and keep the anchor fingering',()=>{
+  const plan=repairPlanner();
+  plan.change('','A',45,2);
+  plan.change('A','A',45,2);
+  plan.change('D','A',45,1,true);
+  plan.change('A','D',50,1,true);
+  assert.equal(plan.suggestion(),undefined);
+  plan.change('D','A',55,1,true);
+  assert.deepEqual(plan.suggestion()?.lesson.steps,['D','AnchorA']);
+  assert.equal(plan.suggestion()?.bpm,55);
+  const phrase=plan.suggestion()!.lesson;
+  const clock=rhythmPlan(phrase,60);
+  assert.equal(lessonMeter(phrase).meter,'2 4');
+  assert.equal(clock.bar,2);
+  assert.deepEqual(clock.times,[0,1]);
+  assert.deepEqual(clock.counts,['1','2']);
+  plan.change('Em','C',150,3);
+  assert.deepEqual(plan.suggestion()?.lesson.steps,['Em','C']);
+  assert.equal(plan.suggestion()?.bpm,150);
+});
+
+test('two full clean passes restore tempo, two more finish and a mistake resets only the streak',()=>{
+  const initial=startSpot(80);
+  assert.equal(initial.bpm,60);
+  assert.equal(startSpot(35).bpm,30);
+  const first=spotPass(initial,true);
+  assert.equal(first.clean,1);
+  assert.equal(first.bpm,60);
+  assert.deepEqual(spotPass(first,false),initial);
+  const full=spotPass(first,true);
+  assert.deepEqual(full,{bpm:80,target:80,clean:0,done:false});
+  assert.deepEqual(spotPass(spotPass(full,true),false),full);
+  const done=spotPass(spotPass(full,true),true);
+  assert.equal(done.done,true);
+  assert.equal(spotPass(done,false),done);
 });
 
 test('starting tempo honors lesson defaults and stays inside the adaptive range',()=>{

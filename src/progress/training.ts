@@ -28,8 +28,9 @@ export function roundPace(bpm:number,misses:number,clean:number){
   return Math.min(120,Math.max(35,bpm+(misses>=2?-10:clean>=2?5:0)));
 }
 export function recoverySteps(steps:string[],index:number){
-  const pair=steps.slice(Math.max(0,index-1),index+2);
-  return [...pair,...pair,...pair];
+  // One pass through the change. The practice clock handles repetitions.
+  const start=Math.max(0,index-1);
+  return steps.slice(start,start+2);
 }
 // Durations are whole minutes. Keep a chord change round at exactly one minute.
 const plans={

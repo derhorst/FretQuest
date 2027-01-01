@@ -37,6 +37,17 @@ test('repair phrases continue the round numbering on a separate staff with their
   }
 });
 
+test('a focused passage uses the original bar number with no added round heading',()=>{
+  const lesson=course.find(l=>l.id==='time1')!;
+  const part=lessonScore({...lesson,steps:lesson.steps.slice(4,8)},board,{barCount:5})!;
+  const score=at.importer.ScoreLoader.loadAlphaTex(part.tex,new at.Settings());
+  assert.equal(score.masterBars.length,1);
+  assert.equal(score.masterBars[0].barNumber,6);
+  assert.equal(score.masterBars[0].section,null);
+  assert.equal(part.continuation,false);
+  assert.deepEqual(part.labels,['Em','Em','Am','Am']);
+});
+
 test('the score spans the entire exercise, with named rounds and no cursor steps for rests',()=>{
   const rounds=lessonRounds(course.find(l=>l.id==='time1')!,'standard').map(r=>r.lesson);
   const repair={...rounds[0],steps:['Em','Am','Em']};

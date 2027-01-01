@@ -7,6 +7,8 @@
   import MicPrompt from '../shared/MicPrompt.svelte';
   import {prefs,recognition,ui,track,focusPlay,pauseGame,stopTracking} from '../progress/profile.ts';
   import Result from '../shared/Result.svelte';
+  import SpotPractice from '../course/SpotPractice.svelte';
+  import {repairPlanner,type PracticeSpot} from '../course/spot-practice.ts';
   import {tr} from '../i18n/i18n.ts';
   import {strumNext,resetStrum} from '../audio/strum-next.ts';
   import {stringLabel} from '../shared/string-label.ts';
@@ -47,7 +49,9 @@
     second=pair[1];
   }
 
-  let listener:GuitarListener|undefined;
+  let listener=$state.raw<GuitarListener>();
+  let planRepair=repairPlanner();
+  let spot=$state.raw<PracticeSpot>();
   let bus=$state.raw<GainNode>();
   let context:AudioContext|undefined;
   let judge:WaitModePractice<string>|undefined;
@@ -64,8 +68,10 @@
     }
   }
   function remember(errors:number,hit:boolean){
-    if(bus || !previousName || previousName===targets[0].data) return;
+    if(!previousName || previousName===targets[0].data) return;
     const from=previousName,to=targets[0].data;
+    planRepair.change(from,to,round.bpm,errors,anchor);
+    if(bus)return;
     let entry=history.find(c=>c.from===from&&c.to===to);
     if(!entry){entry={from,to,errors:0,hits:0};history.push(entry);}
     entry.errors+=errors;
@@ -148,7 +154,9 @@
     window.history.replaceState(null,'','chords.html?pair='+first+','+second);
     reset();
   }
-  function reset(){
+  function reset(nextMinute=false){
+    if(!nextMinute)planRepair=repairPlanner();
+    spot=undefined;
     if(inSeries){
       mode='pair';
       duration='minute';
@@ -203,12 +211,13 @@
       if(minute+1<series.length){
         minute++;
         if(plan)updateSession({...plan,left:(series.length-minute)*60});
-        reset();
+        reset(true);
         return;
       }
       if(!bus&&round.hits)finishSelection('chords.html'+location.search);
       if(!$setlistAction)inSeries=false;
     }
+    spot=planRepair.suggestion();
     feedback(result,'hit');
     publish();
   }
@@ -328,7 +337,7 @@
 <svelte:window onpageshow={e=>{if(e.persisted)reset();}}/>
 <svelte:document onvisibilitychange={()=>{if(inSeries&&document.hidden)pause()}}/>
 <ExerciseNav title={tr('Practice chords')} microphone={()=>start(false)}
-  restart={!ended&&queue.length?reset:undefined}
+  restart={!ended&&queue.length?()=>reset():undefined}
   paused={pausedAt!==undefined} pause={stats.hits&&!ended?(pausedAt===undefined?pause:resume):undefined}/>
   <main>
     {#if !bus&&!ended}<MicPrompt required/>{/if}
@@ -394,10 +403,13 @@
     </section>
     <div id="feedback" role="status" class={kind}>{message}</div>
     {#if ended}<Result hits={stats.hits} errors={stats.errors} detail={stats.score+tr(' Points')+' · '+stats.bpm+' BPM'}/>{/if}
+    {#if ended&&spot}
+      <SpotPractice {spot} {board} {listener} manual={!!bus} repeat={()=>reset()}/>
+    {/if}
     {#if ended&&$setlistAction}<p>{$setlistAction.detail}</p>{/if}
     <div class="finishButtons"  id="roundActions" hidden={!ended}>
       {#if !inSeries&&changes.some(c=>c.errors)}<button onclick={()=>{mode='review';updateHistory(true);reset()}}>{ui('Review mistakes','Fehler üben')}</button>{/if}
-      <button id="again"  onclick={reset}>{tr('Repeat')}</button>
+      <button id="again"  onclick={()=>reset()}>{tr('Repeat')}</button>
       <button id="advance" bind:this={advance} onclick={advanceRound}>{$setlistAction?.label??tr('Next')}</button>
       <StrumHint/>
       <SetlistReturn/>

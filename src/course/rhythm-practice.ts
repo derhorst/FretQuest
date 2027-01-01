@@ -6,7 +6,7 @@ import {exampleRhythm,lessonMeter,pickingFinger} from './lesson-rhythm.ts';
 export function rhythmPlan(lesson:Lesson,bpm:number){
   const {perBar,meter,duration}=lessonMeter(lesson);
   const compound=meter==='6 8';
-  const beats=compound?2:meter==='3 4'?3:4;
+  const beats=compound?2:Number(meter.split(' ')[0]);
   const division=compound?3:duration===8||lesson.strum?.includes('U')?2:1;
   const beat=60/bpm;
   const bar=beats*beat;

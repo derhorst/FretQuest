@@ -14,7 +14,7 @@ export function lessonScroll(top:number,bottom:number,header:number,height:numbe
   return Math.min(room,Math.ceil(bottom+8-height));
 }
 
-export function lessonScore(input:Lesson|Lesson[],board:Fretboard,previous?:{roundCount:number;barCount:number}){
+export function lessonScore(input:Lesson|Lesson[],board:Fretboard,previous?:{roundCount?:number;barCount:number}){
   const rounds=Array.isArray(input)?input:[input];
   if(!rounds.length||rounds.some(round=>round.recall||round.id.startsWith('ear')||!round.steps.length))return;
   const {perBar,duration,meter,free,attacks}=lessonMeter(rounds[0]);
@@ -39,13 +39,13 @@ export function lessonScore(input:Lesson|Lesson[],board:Fretboard,previous?:{rou
       const group=tokens.slice(i,i+perBar);
       while(!free&&group.length<perBar)group.push('r.'+(attacks[group.length]?.duration??duration));
       const number=(previous?.roundCount??0)+index+1;
-      const section=i===0&&(previous||rounds.length>1)?'\\section "'+tr('Round ')+number+'" ':'';
+      const section=i===0&&(previous?.roundCount!==undefined||rounds.length>1)?'\\section "'+tr('Round ')+number+'" ':'';
       bars.push(section+group.join(' '));
     }
   }
   const firstBar=previous?'\\barNumber '+(previous.barCount+1)+' ':'';
   return {
-    labels,hand,duration,free,continuation:!!previous,roundCount:rounds.length,barCount:bars.length,
+    labels,hand,duration,free,continuation:previous?.roundCount!==undefined,roundCount:rounds.length,barCount:bars.length,
     tex:'\\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2) \\ts '+meter+' '+firstBar+bars.join(' | ')
   };
 }
