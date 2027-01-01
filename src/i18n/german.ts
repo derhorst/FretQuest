@@ -1305,6 +1305,8 @@ export const german: Readonly<Record<string, string>> = {
   "Keep all markers inside the video.": "Alle Marker müssen innerhalb des Videos liegen.",
   "Positive values move the score and grading later. Apply the preview to save.": "Positive Werte verschieben Partitur und Bewertung nach hinten. Übernimm die Vorschau zum Speichern.",
   "YouTube is not ready. Press Play to try again.": "YouTube ist noch nicht bereit. Versuche es erneut mit Spielen.",
+  "Press Play to enable audio and start the count-in.": "Drücke auf Spielen, um den Ton zu aktivieren und das Einzählen zu starten.",
+  "Press Play to start YouTube without another count-in.": "Drücke auf Spielen, um YouTube ohne erneutes Einzählen zu starten.",
   "YouTube link": "YouTube-Link",
   "YouTube unavailable. Check network and content blockers.": "YouTube nicht erreichbar. Netzwerk und Inhaltsblocker prüfen.",
   "Your first correct chord starts the clock and metronome. Play one chord per click. Only chords are scored. After four correct chords in a row the tempo increases by 5 BPM, up to 150 BPM. Use headphones to keep the click out of the microphone.": "Der erste richtige Griff startet Uhr und Metronom. Spiele einen Griff pro Klick. Bewertet werden die Akkorde, der Klick hilft beim Timing. Nach vier Treffern in Folge steigt das Tempo um 5 BPM bis maximal 150 BPM. Kopfhörer verhindern, dass der Klick im Mikrofon landet.",

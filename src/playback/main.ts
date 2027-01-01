@@ -476,7 +476,10 @@ function beginCount(start:()=>void){
   // A direct link may load before the browser permits audio playback. Leave
   // Play available for the first user gesture instead of hanging at 0 / 4.
   const activation=window.setTimeout(()=>{
-    if(ctxIsActive()&&ctx.state==='suspended')cancel();
+    if(ctxIsActive()&&ctx.state==='suspended'){
+      cancel();
+      if(video)setMessage(tr('Press Play to enable audio and start the count-in.'));
+    }
   },400);
   const clear=()=>{
     clearTimeout(activation);
@@ -584,14 +587,21 @@ function togglePlayback() {
   if (measuring) cancelMeasuring();
   if (editor.map&&editor.audio.ended) editor.audio.currentTime = 0;
   const start=editor.map?playRecording:()=>api.play();
-  if($<HTMLInputElement>('countIn').checked)return beginCount(start);
+  // After a blocked start, keep the next Play inside the user's click.
+  if(!editor.video?.needsGesture && $<HTMLInputElement>('countIn').checked)return beginCount(start);
   start();
 }
 
 function playRecording(){
-  editor.audio.playbackRate = clock.speed;
-  void editor.audio.play().catch(error => {
-    if (error.name !== 'AbortError') setMessage(tr('Playback failed: ') + error.message);
+  const audio=editor.audio;
+  audio.playbackRate = clock.speed;
+  void audio.play().catch(error => {
+    if(audio!==editor.audio || error.name==='AbortError')return;
+    if(editor.video?.needsGesture){
+      stopAuto();
+      if(mode==='rank'){ranking.abort();renderRanking();}
+      setMessage(error.message);
+    }else setMessage(tr('Playback failed: ') + error.message);
   });
 }
 
@@ -744,7 +754,7 @@ function openVideo(id:string) {
       startDirectSong();
     },
     state(active,ended){
-      videoLoading.set(video.buffering);
+      videoLoading.set(video.buffering||video.starting);
       recordingState(active);
       updateRecording();
       if(ended&&resumeFinalLoop())return;
@@ -1959,7 +1969,7 @@ function pauseForMenu() {
   cancelCount?.();
   cancelRound();
   stopAuto();
-  if (playing) pausePlayback();
+  if (playing||editor.video?.starting) pausePlayback();
 }
 
 pauseMenu.set(pauseForMenu);

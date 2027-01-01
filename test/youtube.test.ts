@@ -1,10 +1,141 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { Youtube,videoId } from '../src/sync/youtube.ts';
 import {get} from 'svelte/store';
 import {playDisabled,playbackReady,videoLoading} from '../src/playback/practice-state.ts';
 
 const id='abcde_12-34';
+
+function mockIframe(t:TestContext,Player:unknown){
+  let tick!:()=>void;
+  for(const [key,value] of Object.entries({window:{YT:{Player},setInterval(fn:()=>void){tick=fn;}},location:{origin:'http://localhost'}})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(old) Object.defineProperty(globalThis,key,old); else Reflect.deleteProperty(globalThis,key);});
+  }
+  return ()=>tick();
+}
+
+async function waitingPlayer(t:TestContext){
+  let now=0, state=5, commands=0, active=false, time=0;
+  t.mock.method(performance,'now',()=>now);
+  let handlers!:{onReady(e:{target:Player}):void;onStateChange(e:{data:number}):void;onAutoplayBlocked():void};
+  let player!:Player;
+  class Player{
+    constructor(_:unknown,options:{events:typeof handlers}){player=this;handlers=options.events;}
+    cueVideoById(){}
+    getVideoUrl(){return 'https://youtu.be/'+id;}
+    getDuration(){return 90;}
+    getCurrentTime(){return time;}
+    getPlayerState(){return state;}
+    getPlaybackRate(){return 1;}
+    seekTo(value:number){time=value;}
+    playVideo(){commands++;}
+    pauseVideo(){emit(2);}
+    isMuted(){return false;}
+    mute(){}
+    unMute(){}
+    destroy(){}
+  }
+  function emit(data:number){state=data;handlers.onStateChange({data});}
+  const tick=mockIframe(t,Player);
+  function advance(ms:number){now+=ms;tick();}
+  const video=new Youtube({state:v=>active=v,ready(){},seek(){},rate(){},error:assert.fail});
+  await video.open({} as HTMLElement,id);
+  handlers.onReady({target:player});
+  emit(5);
+  tick();
+  const prepared=video.prepare(new AbortController().signal);
+  emit(1);
+  tick();
+  await prepared;
+  advance(3000); // The count-in finishes with the iframe paused.
+  assert.equal(commands,1);
+  assert.equal(active,false);
+  return {video,emit,advance,block:handlers.onAutoplayBlocked,commands:()=>commands,active:()=>active,
+    silentPlay:()=>{state=1;}};
+}
+
+test('YouTube retries a lost start after count-in once and waits for playback',async t=>{
+  const {video,emit,advance,commands,active}=await waitingPlayer(t);
+  const started=video.play();
+  emit(2);
+  advance(200);
+  assert.equal(commands(),2);
+  assert.equal(video.starting,true);
+  assert.equal(active(),false);
+  advance(500);
+  advance(1000);
+  assert.equal(commands(),3);
+  emit(1);
+  await started;
+  assert.equal(video.starting,false);
+  assert.ok(active());
+});
+
+test('YouTube does not reissue Play while buffering and accepts a missed playing event',async t=>{
+  const {video,emit,advance,commands,silentPlay,active}=await waitingPlayer(t);
+  const started=video.play();
+  emit(3);
+  advance(3000);
+  assert.equal(commands(),2);
+  assert.equal(active(),false);
+  silentPlay();
+  advance(40);
+  await started;
+  assert.ok(active());
+});
+
+test('a persistently paused iframe releases Play after one retry',async t=>{
+  const {video,advance,commands}=await waitingPlayer(t);
+  const pending=video.play();
+  advance(650);
+  advance(1400);
+  await assert.rejects(pending);
+  assert.equal(commands(),3);
+  assert.equal(video.starting,false);
+  assert.equal(video.needsGesture,true);
+  video.currentTime=10;
+  assert.equal(video.needsGesture,false);
+});
+
+test('a blocked or stalled YouTube start allows a direct click without a second count-in',async t=>{
+  const {video,emit,advance,commands,block}=await waitingPlayer(t);
+  const blocked=video.play();
+  block();
+  await assert.rejects(blocked);
+  advance(1000);
+  assert.equal(commands(),2);
+  assert.equal(video.needsGesture,true);
+  const stalled=video.play();
+  emit(3);
+  advance(13000);
+  await assert.rejects(stalled);
+  assert.equal(video.buffering,false);
+  assert.equal(video.starting,false);
+  assert.equal(video.needsGesture,true);
+  const direct=video.play();
+  assert.equal(commands(),4);
+  emit(1);
+  await direct;
+  assert.equal(video.needsGesture,false);
+  video.pause();
+  assert.equal(video.needsGesture,false);
+});
+
+test('pausing, seeking and closing cancel any outstanding YouTube start',async t=>{
+  const {video,advance,commands}=await waitingPlayer(t);
+  for(const cancel of [()=>video.pause(),()=>{video.currentTime=5;},()=>video.destroy()]){
+    const pending=video.play();
+    const count=commands();
+    cancel();
+    await assert.rejects(pending,{name:'AbortError'});
+    advance(3000);
+    assert.equal(commands(),count);
+    assert.equal(video.starting,false);
+    assert.equal(video.needsGesture,false);
+  }
+});
 
 test('a late MIDI ready event cannot unlock the transport before YouTube is ready',()=>{
   try{
@@ -30,7 +161,6 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
   let time=0, rate=1, duration=0, active=false, ended=false, destroyed=false;
   let now=0;
   t.mock.method(performance,'now',()=>now);
-  let tick!:()=>void;
   let handlers!:{onReady(e:{target:Player}):void;onStateChange(e:{data:number}):void;onPlaybackRateChange(e:{data:number}):void;onAutoplayBlocked():void};
   const seeks:number[]=[],pendingRates:number[]=[];
   let delayed=false;
@@ -55,11 +185,7 @@ test('YouTube clock follows native playback, seeks, rate and end events',async t
     getVideoUrl(){return 'https://youtu.be/'+id;}
     destroy(){destroyed=true;}
   }
-  for(const [key,value] of Object.entries({window:{YT:{Player},setInterval(fn:()=>void){tick=fn;}},location:{origin:'http://localhost'}})){
-    const old=Object.getOwnPropertyDescriptor(globalThis,key);
-    Object.defineProperty(globalThis,key,{configurable:true,value});
-    t.after(()=>{if(old) Object.defineProperty(globalThis,key,old); else Reflect.deleteProperty(globalThis,key);});
-  }
+  const tick=mockIframe(t,Player);
   const video=new Youtube({ready:d=>duration=d,state:(v,e)=>{active=v;ended=e;},seek:s=>seeks.push(s),rate:r=>rate=r,error:assert.fail});
   await video.open({} as HTMLElement,id);
   handlers.onReady({target:player});

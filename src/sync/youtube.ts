@@ -10,6 +10,7 @@ interface Player {
   isMuted():boolean;
   playVideo():void;
   pauseVideo():void;
+  getPlayerState():number;
   seekTo(seconds:number,allowSeekAhead:boolean):void;
   getCurrentTime():number;
   getDuration():number;
@@ -64,6 +65,10 @@ export class Youtube {
   private cued=false;
   private warmed=false;
   private preparing?:{step:(state?:number)=>void;abort:()=>void};
+  private startRequest?:{at:number;retried:boolean;resolve:()=>void;reject:(error:Error)=>void};
+  private retry=false;
+  get starting(){return !!this.startRequest;}
+  get needsGesture(){return this.retry;}
   private pending?:number;
   private rate=1;
   private replays:Replay[]=[];
@@ -102,23 +107,15 @@ export class Youtube {
           onPlaybackRateChange:({data}:{data:number})=>this.setRate(data),
           onAutoplayBlocked:()=>{
             if(this.disposed)return;
+            if(this.preparing)return this.preparing.abort();
+            if(this.startRequest)return this.startFailed();
             this.buffering=false;
-            if(this.preparing)this.preparing.abort();
-            else this.callbacks.state(false,false);
+            this.paused=true;
+            this.callbacks.state(false,false);
           },
           onStateChange:({data}:{data:number})=>{
             if(this.disposed || !initialized) return;
-            this.buffering=data===3;
-            if(this.preparing)return this.preparing.step(data);
-            if(data===-1)this.cued=false;
-            if(data===5){this.cued=true;this.warmed=false;}
-            if(data===1){this.warmed=true;this.cued=false;}
-            this.paused=data!==1;
-            this.ended=data===0;
-            if(this.readyState) {
-              this.poll();
-              if(!this.disposed) this.callbacks.state(!this.paused,this.ended);
-            }
+            this.handleState(data);
           }
         }
       });
@@ -140,9 +137,32 @@ export class Youtube {
         const current=videoId(this.player.getVideoUrl());
         if(current && current!==id) return this.fail(tr('Video changed. Please add the new link.'));
         if(this.preparing)this.preparing.step();
+        else if(this.startRequest)this.checkStart();
         else this.poll();
       },40);
     } catch {this.fail(tr('YouTube couldn\'t load. Check network and content blockers.'));}
+  }
+
+  private handleState(data:number){
+    this.buffering=data===3;
+    if(this.preparing)return this.preparing.step(data);
+    if(this.startRequest){
+      // A late PAUSED from the pre-roll is not an acknowledgement of Play.
+      if(data!==1 && data!==0)return;
+      if(data===1)this.startRequest.resolve();
+      else this.startRequest.reject(new DOMException('Playback ended','AbortError'));
+      this.startRequest=undefined;
+      this.at=performance.now();
+    }
+    if(data===-1)this.cued=false;
+    if(data===5){this.cued=true;this.warmed=false;}
+    if(data===1){this.warmed=true;this.cued=false;this.retry=false;}
+    this.paused=data!==1;
+    this.ended=data===0;
+    if(this.readyState){
+      this.poll();
+      if(!this.disposed)this.callbacks.state(!this.paused,this.ended);
+    }
   }
 
   get needsBuffer(){return !this.warmed||this.seeking||this.buffering;}
@@ -152,7 +172,7 @@ export class Youtube {
    * to the requested position before starting the clicks or grading anything. */
   prepare(signal:AbortSignal):Promise<void>{
     const player=this.player;
-    if(!player||!this.readyState||signal.aborted||this.preparing)return Promise.reject(new Error('Not ready'));
+    if(!player||!this.readyState||signal.aborted||this.preparing||this.startRequest)return Promise.reject(new Error('Not ready'));
     if(!this.needsBuffer)return Promise.resolve();
     const target=this.pending??player.getCurrentTime();
     const muted=player.isMuted();
@@ -253,6 +273,7 @@ export class Youtube {
   }
   private seekSource(time:number){
     this.preparing?.abort();
+    this.cancelStart();
     if(this.paused)this.warmed=false;
     this.ended=false;
     this.last=this.pending=time;
@@ -280,18 +301,70 @@ export class Youtube {
     this.player!.setPlaybackRate(value);
   }
   get rates(){return this.player?.getAvailablePlaybackRates() ?? [1];}
+  // playVideo() returns immediately, even when the iframe stays paused.
+  // Keep the transport pending until YouTube confirms actual playback.
   async play(){
-    if(this.cued&&this.pending!==undefined&&this.pending>0)this.player?.seekTo(this.pending,true);
-    this.player?.playVideo();
+    const player=this.player;
+    if(!player||!this.readyState||this.preparing||this.startRequest)throw new DOMException('Not ready','AbortError');
+    if(!this.paused)return;
+    this.retry=false;
+    return new Promise<void>((resolve,reject)=>{
+      this.startRequest={at:performance.now(),retried:false,resolve,reject};
+      this.callbacks.state(false,false);
+      try{
+        if(this.cued&&this.pending!==undefined&&this.pending>0)player.seekTo(this.pending,true);
+        if(this.startRequest)player.playVideo();
+      }catch{this.startFailed();}
+    });
+  }
+  private checkStart(){
+    const request=this.startRequest!;
+    const elapsed=performance.now()-request.at;
+    if(elapsed<600)return;
+    const state=this.player!.getPlayerState();
+    if(state===1)return this.handleState(state);
+    const idle=state===2||state===5||state===-1;
+    if(elapsed>=12000 || (idle && request.retried && elapsed>=2000)){
+      this.startFailed();
+      this.player!.pauseVideo();
+      return;
+    }
+    // Retry an ignored command once. Never restart buffering or retry a
+    // browser-blocked start without another user gesture.
+    if(!request.retried && idle){
+      request.retried=true;
+      try{this.player!.playVideo();}catch{this.startFailed();}
+    }
+  }
+  private startFailed(){
+    if(!this.startRequest)return;
+    this.retry=true;
+    this.buffering=false;
+    this.paused=true;
+    this.startRequest.reject(new Error(tr('Press Play to start YouTube without another count-in.')));
+    this.startRequest=undefined;
+    this.callbacks.state(false,false);
+  }
+  private cancelStart(){
+    this.retry=false;
+    if(!this.startRequest)return;
+    this.startRequest.reject(new DOMException('Playback cancelled','AbortError'));
+    this.startRequest=undefined;
+    this.buffering=false;
+    // A Play sent straight from CUED may still be in the iframe's queue.
+    if(this.cued&&!this.disposed)this.player?.pauseVideo();
+    if(!this.disposed)this.callbacks.state(false,false);
   }
   pause(){
     this.preparing?.abort();
+    this.cancelStart();
     if(this.readyState&&!this.cued)this.player?.pauseVideo();
   }
   private fail(message:string){if(!this.disposed) this.callbacks.error(message);}
   destroy(){
     this.disposed=true;
     this.preparing?.abort();
+    this.cancelStart();
     clearInterval(this.timer);
     this.player?.destroy();
     this.player=undefined;
