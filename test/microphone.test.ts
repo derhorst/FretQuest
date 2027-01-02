@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {writable} from 'svelte/store';
 import {GuitarListener} from '../src/engine/listener.ts';
 import {openMic,cancelMicStart} from '../src/audio/microphone.ts';
 
@@ -8,6 +9,59 @@ function replace(target:object,key:string,value:unknown){
   Object.defineProperty(target,key,{value,configurable:true});
   return ()=>before?Object.defineProperty(target,key,before):Reflect.deleteProperty(target,key);
 }
+
+function playerFixture(){
+  let subscribed=false;
+  const ready=writable(false,()=>{
+    subscribed=true;
+    return ()=>{subscribed=false;};
+  });
+  let starts=0;
+  const input={audioContext:null,start:async()=>{starts++;},stop(){}};
+  const button=new EventTarget() as HTMLButtonElement;
+  return {open:()=>openMic(input,button,ready),ready,subscribed:()=>subscribed,starts:()=>starts};
+}
+
+test('capture waits for synth initialization only on a cold start',async t=>{
+  t.after(replace(globalThis,'window',new EventTarget()));
+  t.after(cancelMicStart);
+  const player=playerFixture();
+  const first=player.open();
+  assert.equal(player.starts(),0);
+  assert.ok(player.subscribed());
+  player.ready.set(true);
+  assert.equal(await first,true);
+  assert.equal(player.starts(),1);
+  assert.equal(player.subscribed(),false);
+  const next=player.open();
+  assert.equal(player.starts(),2);
+  assert.equal(await next,true);
+});
+
+test('cancelling while the output loads never opens a late microphone',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const player=playerFixture();
+  const pending=player.open();
+  cancelMicStart();
+  assert.equal(await pending,false);
+  assert.equal(player.subscribed(),false);
+  player.ready.set(true);
+  t.mock.timers.tick(3000);
+  assert.equal(player.starts(),0);
+});
+
+test('a stalled synth does not block recording practice or start capture twice',async t=>{
+  t.after(replace(globalThis,'window',new EventTarget()));
+  t.after(cancelMicStart);
+  t.mock.timers.enable({apis:['setTimeout']});
+  const player=playerFixture();
+  const pending=player.open();
+  t.mock.timers.tick(2000);
+  assert.equal(await pending,true);
+  assert.equal(player.subscribed(),false);
+  player.ready.set(true);
+  assert.equal(player.starts(),1);
+});
 
 test('permission precedes audio activation and late tracks are released',t=>{
   let grant!: (stream:unknown)=>void;

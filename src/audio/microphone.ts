@@ -1,5 +1,5 @@
 import {tr} from '../i18n/i18n.ts';
-import {get,writable} from 'svelte/store';
+import {get,writable,type Readable} from 'svelte/store';
 import {offerTuning} from './tuner.ts';
 import type {GuitarListener} from 'fretted';
 
@@ -32,10 +32,23 @@ export function cancelMicStart(){
   micState.set('off');
 }
 
+// A stalled player must not permanently block microphone practice.
+async function waitForPlayer(ready:Readable<boolean>,signal:AbortSignal){
+  let release!:()=>void;
+  const wait=new Promise<void>(resolve=>{release=resolve;});
+  const unsubscribe=ready.subscribe(value=>{if(value)release();});
+  const timer=setTimeout(release,2000);
+  signal.addEventListener('abort',release);
+  await wait;
+  clearTimeout(timer);
+  unsubscribe();
+  signal.removeEventListener('abort',release);
+}
+
 // Autoplay policies can leave resume() pending until the next interaction.
 // Reuse the original context and permission request on that interaction.
 export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioContext'>,
-  button=document.getElementById('mic') as HTMLButtonElement){
+  button=document.getElementById('mic') as HTMLButtonElement,ready?:Readable<boolean>){
   cancelMicStart();
   const events=new AbortController();
   const options={capture:true,signal:events.signal};
@@ -47,6 +60,10 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
   pending=task;
   micState.set('starting');
   try{
+    if(ready&&!get(ready)){
+      await waitForPlayer(ready,events.signal);
+      if(pending!==task)return false;
+    }
     const start=input.start();
     const context=input.audioContext;
     function resume(){

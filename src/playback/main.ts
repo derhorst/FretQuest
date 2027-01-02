@@ -13,7 +13,7 @@ import {reviewSpan} from '../progress/song-review.ts';
 import {finishSelection} from '../progress/setlist.ts';
 import {read as loadProgress,save as saveProgress} from '../progress/profile.ts';
 import {chordLabels,compactNotation,followStaff} from "./practice-notation.ts";
-import {get} from 'svelte/store';
+import {derived,get,writable} from 'svelte/store';
 import {videoFormOpen,countProgress,playLabel,playDisabled,playbackReady,exerciseDone,loopPending,roundLabel,bestTempo,
   autoLabel,testSignal,scoreDetails,scoreName,tuningLabel,trackChoices,selectedTrack} from './practice-state.ts';
 import {listenLabel,listenDisabled,recordingInfo,recordingDuration,cursorLead} from '../sync/recording-controls.ts';
@@ -1571,6 +1571,12 @@ function setMode(next: Mode): void {
 
 // ---------------------------------------------------------------- audio input
 
+// Opening another audio worklet while the synth starts and the recording is
+// being analyzed can hang Firefox. Only gate startup, never interrupt capture.
+const outputReady=writable(!api.player||api.player.isReady);
+api.player?.ready.on(()=>outputReady.set(true));
+const captureReady=derived([outputReady,analyzing],([ready,busy])=>ready&&!busy);
+
 async function start(useSynth: boolean): Promise<void> {
   if (listener || useSynth) stop();
   setMessage('');
@@ -1587,7 +1593,7 @@ async function start(useSynth: boolean): Promise<void> {
     created.on('error', (error) => setMessage(error.message));
     if(useSynth) await created.start();
     else {
-      if(!await openMic(created))return;
+      if(!await openMic(created,$<HTMLButtonElement>('mic'),captureReady))return;
       watchMic(created,stop);
     }
     created.setFretboard(fretboard);
