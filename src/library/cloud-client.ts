@@ -5,7 +5,15 @@ import {maxProject,uploadBody,type Upload,type Project,type CloudPage} from '../
 import {ui} from '../progress/profile.ts';
 import {fileId} from './file-id.ts';
 
+class DailyLimit extends CommunityError {
+  action:'uploads'|'downloads';
+  constructor(action:'uploads'|'downloads'){super(429);this.action=action;}
+}
+
 export function cloudError(error:unknown){
+  if(error instanceof DailyLimit)return error.action==='uploads'
+    ?ui('The daily upload limit has been reached. Uploads resume at 00:00 UTC.','Das tägliche Upload-Limit ist erreicht. Uploads sind ab 00:00 UTC wieder möglich.')
+    :ui('The daily download limit has been reached. Downloads resume at 00:00 UTC.','Das tägliche Download-Limit ist erreicht. Downloads sind ab 00:00 UTC wieder möglich.');
   if(error instanceof CommunityError){
     switch(error.status){
       case 401:return ui('Sign in again.','Bitte erneut anmelden.');
@@ -14,6 +22,8 @@ export function cloudError(error:unknown){
       case 409:return ui('Another version exists or storage is full. Refresh and check your copies.','Andere Version vorhanden oder Speicher voll. Aktualisiere und prüfe deine Kopien.');
       case 413:return ui('Maximum 4 MiB per score and 24 MiB per project.','Maximal 4 MiB pro Partitur und 24 MiB pro Projekt.');
       case 429:return ui('Rate limit reached. Retry in a minute.','Zu viele Anfragen. Versuche es in einer Minute erneut.');
+      case 507:return ui('Shared storage is full. Local songs and existing downloads are still available.',
+        'Der gemeinsame Speicher ist voll. Lokale Songs und bisherige Downloads bleiben verfügbar.');
       case 501:return ui('Score storage is not enabled on this server. Tab links and sync markers are available in Community.',
         'Der Partiturspeicher ist auf diesem Server noch nicht aktiviert. Tab-Links und Synchronisationsmarker findest du unter Community.');
       case 400:return ui('Check the project, credit and license details.','Prüfe Projekt, Urheber- und Lizenzangaben.');
@@ -35,6 +45,10 @@ export function cloud(token:string,signal:AbortSignal){
     });
     if(!response.ok){
       if(response.status===401&&token)clearSession(token);
+      if(response.status===429){
+        const result=await readJson(response,512).catch(()=>null);
+        if(result?.limit==='uploads'||result?.limit==='downloads')throw new DailyLimit(result.limit);
+      }
       throw new CommunityError(response.status);
     }
     return response;

@@ -565,6 +565,11 @@ version. Conflicts offer **Use local** and **Use cloud**. Sync does not propagat
 deletions, publish projects or upload unrelated songs. A local deletion can be
 restored by the next sync. Remove the cloud copy separately to stop syncing it.
 
+The default deployment shares a 7.5 GB storage allowance across all Fretted
+accounts. It allows up to 1,000 upload attempts and 20,000 download attempts per
+UTC day. The admin screen shows the current [storage limits](community/README.md#global-r2-limits).
+Local songs remain playable if a limit is reached.
+
 **Share publicly** publishes the original score and its embedded metadata. Check
 the file, enter an arrangement label and credit, choose the applicable license,
 provide the source where required, and confirm permission to share. Optional

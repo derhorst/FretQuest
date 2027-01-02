@@ -1,3 +1,4 @@
+import {reserveUpload} from './cloud-budget.ts';
 import type {Parsed} from './cloud-project.ts';
 import {tabSource} from '../src/sync/tab-source.ts';
 import {searchText} from '../src/sync/community-catalog.ts';
@@ -51,11 +52,21 @@ export async function store(env:Storage,owner:string,file:Parsed,reply:Reply){
       p?.label.trim()??null,p?.license??null,p?.credit.trim()??null,tabSource(p?.url)??null,
       pub?searchText([name.title,name.artist,p?.label,p?.credit,p?.url,recordingId].join(' ')):null,
       bytes,quota,owner,parent??null,parent??null);
-  await env.SCORES.put(key,project.stream());
+  const admission=await reserveUpload(db,key,bytes);
+  if(admission!=='ok')return reply({limit:admission},admission==='storage'?507:429);
   let saved;
-  try{saved=await write.first<string>('id');}
-  finally{
-    if(!saved&&!await db.prepare('SELECT 1 FROM projects WHERE object_key=?').bind(key).first())await env.SCORES.delete(key);
+  try{
+    await env.SCORES.put(key,project.stream());
+    saved=await write.first<string>('id');
+  }finally{
+    if(!saved){
+      // A conditional write may fail after PUT, or succeed despite a lost
+      // response. Queue only an unreferenced object and retain its reservation
+      // until R2 acknowledges deletion, including on a later retry.
+      await db.prepare(`INSERT OR IGNORE INTO discarded_objects
+        SELECT ? WHERE NOT EXISTS(SELECT 1 FROM projects WHERE object_key=?)`).bind(key,key).run();
+      await collect(env).catch(()=>{});
+    }
   }
   if(!saved)return reply(null,409);
   return reply({id:saved,digest},201);

@@ -44,6 +44,34 @@ file. Open a report from the catalog when a score needs attention. Publication
 has no manual approval step. Deleting a version removes its votes and reports.
 Earlier versions remain discoverable unless separately withdrawn.
 
+### Global R2 limits
+
+Apply migration `0009.sql` before deploying the Worker, including on installations
+without a bucket. The admin screen shows the binding state, reserved storage and
+the two daily operation counters. The defaults apply across all users, public
+versions and private backups managed by this database.
+
+| Limit | Default | When reached |
+| --- | ---: | --- |
+| Simultaneously reserved bytes | 7,500,000,000 (7.5 decimal GB) | New uploads return 507 until enough space is released. |
+| PUT attempts per UTC day | 1,000 | Uploads return 429 with `limit: "uploads"`. |
+| GET attempts per UTC day | 20,000 | Downloads return 429 with `limit: "downloads"`. |
+
+Daily operation budgets roll over at 00:00 UTC. Reads and writes are counted
+before the R2 call, including failed attempts. Each file needs free capacity for
+the whole upload while the previous version still exists. Uncommitted and queued
+objects keep their reservations until cleanup confirms deletion. An interrupted
+Worker can leave a conservative reservation behind. Investigate unreferenced
+keys against the bucket before repairing a ledger. Never clear counters to
+resolve a failed transfer.
+
+A database operator may lower `max_bytes`, `max_puts` and `max_gets` on the
+singleton `r2_budget` row. Set an operation cap to zero to pause that operation.
+The limits still permit deletion and catalog access. Keep the bucket private,
+dedicated to this Worker and connected to the same D1 ledger. The limits
+do not cover other account usage, direct bucket access, Workers or D1 charges.
+See [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+
 ## Run locally
 
 Use Node.js 22.19 or newer. From the repository root, start the app in one terminal.

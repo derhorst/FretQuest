@@ -249,6 +249,7 @@ test('admin access requires a fresh session for the configured GitHub subject',a
   await post('admin-change',{...block,admin:true},github.token,403);
   const page=await read(owner.token,200);
   assert.equal(page.items.length,4);
+  assert.deepEqual(page.storage,{active:true,bytes:0,capacity:7500000000,uploads:0,uploadLimit:1000,downloads:0,downloadLimit:20000});
   assert.ok(page.until<=Date.now()/1000+900);
   assert.ok(page.items.every(item=>Object.keys(item).sort().join(',')==='blocked,count,id,self'));
   assert.equal((await post('mine',{},owner.token)).admin,true);

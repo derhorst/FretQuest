@@ -300,3 +300,53 @@ test('only the author of an existing timing can enable content matching for its 
   assert.deepEqual(result.items[0].print,print);
   assert.equal((await post('mine',{version:1},author)).items[0].hasPrint,true);
 });
+
+test('storage is reserved globally before PUT, including replacement overlap, and freed only after deletion',async()=>{
+  const a=uploadBody(bundle('A'),{access:'private'});
+  const size=bundle('A').size;
+  await db.prepare('UPDATE r2_budget SET max_bytes=?').bind(size).run();
+  const first=await cloud('upload',a,author,201);
+  assert.deepEqual(await cloud('upload',a,voter,507),{limit:'storage'});
+  const update=uploadBody(bundle('B'),{access:'private',previous:first.digest});
+  await cloud('upload',update,author,507);
+  assert.equal((await cloud('get',first,author)).size,size);
+  const usage=()=>db.prepare('SELECT reserved, puts, gets FROM r2_usage').first();
+  assert.deepEqual(await usage(),{reserved:size,puts:1,gets:1});
+  await db.prepare('UPDATE r2_budget SET max_bytes=?').bind(2*size).run();
+  const next=await cloud('upload',update,author,201);
+  await cloud('upload',update,author,409);
+  assert.deepEqual(await usage(),{reserved:size,puts:3,gets:1});
+  await db.prepare('UPDATE r2_budget SET max_puts=0,max_gets=0').run();
+  await cloud('remove',next,author);
+  assert.deepEqual(await usage(),{reserved:0,puts:3,gets:1});
+  const bucket=(await server.getWorker().getEnv()).SCORES;
+  assert.equal((await bucket.list()).objects.length,0);
+});
+
+test('one slot admits only one concurrent writer and one reader across accounts, then rolls over in UTC',async()=>{
+  await db.prepare('UPDATE r2_budget SET max_puts=1,max_gets=1').run();
+  const body=uploadBody(bundle(),{access:'public',permission});
+  const statuses=await Promise.all([author,voter].map(token=>server.fetch('/v1/cloud-upload',{
+    method:'POST',headers:{Origin:origin,Authorization:'Bearer '+token},body
+  }).then(r=>r.status)));
+  assert.deepEqual(statuses.sort(),[201,429]);
+  assert.deepEqual(await cloud('upload',body,voter,429),{limit:'uploads'});
+  const [p]=(await cloud('search')).items;
+  const get={id:p.id,digest:p.digest};
+  await cloud('get',{...get,digest:'wrong'},author,409);
+  assert.equal((await cloud('get',get)).size,bundle().size);
+  assert.deepEqual(await cloud('get',get,voter,429),{limit:'downloads'});
+  assert.equal((await cloud('search')).items.length,1);
+  assert.equal((await post('search',{version:1,query:''})).items.length,0);
+  await db.prepare('UPDATE r2_budget SET get_day=get_day-1,put_day=put_day-1').run();
+  assert.equal((await cloud('get',get,voter)).size,bundle().size);
+  await cloud('upload',body,author,201);
+  const usage=await db.prepare('SELECT puts,gets,reserved FROM r2_usage').first();
+  assert.deepEqual(usage,{puts:1,gets:1,reserved:2*bundle().size});
+});
+
+test('a failed or missing budget cannot authorize a new object',async()=>{
+  await db.prepare('DELETE FROM r2_budget').run();
+  await cloud('upload',uploadBody(bundle(),{access:'private'}),author,503);
+  assert.equal((await (await server.getWorker().getEnv()).SCORES.list()).objects.length,0);
+});

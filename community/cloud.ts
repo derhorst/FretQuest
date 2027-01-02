@@ -1,4 +1,5 @@
 import {member,isOwner,type AuthEnv} from './auth.ts';
+import {reserveDownload} from './cloud-budget.ts';
 import {parseUpload} from './cloud-project.ts';
 import {store,list,collect,visible,type Reply,type Storage} from './cloud-store.ts';
 import {maxProject,maxOptions,textField} from '../src/sync/cloud-wire.ts';
@@ -62,6 +63,7 @@ export async function cloudRequest(request:Request,env:Env,headers:Record<string
         .bind(id,user).first<{object_key:string;digest:string}>();
       if(!row)return reply(null,404);
       if(data.digest!==row.digest)return reply(null,409);
+      if(!await reserveDownload(db))return reply({limit:'downloads'},429);
       const object=await env.SCORES.get(row.object_key);
       if(!object)return reply(null,404);
       return new Response(object.body,{headers:{...headers,'Content-Type':'application/octet-stream',
