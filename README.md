@@ -18,9 +18,11 @@ under **Settings → Profile & language**. Changing the language reloads the pag
    with five modules of four lessons. Each module explains the skill and gives
    you a way to check it by ear or by feel. Use **By topic** to focus on one
    skill, such as fingerpicking, CAGED shapes or ear training.
-3. Choose a short, standard or intensive exercise. Earn a star for finishing, another for
-   playing without mistakes or hints, and a third for playing the entire exercise with
-   the microphone. Each new star adds 50 XP.
+3. Choose a short, standard or intensive exercise. Finish it for one star.
+   Earn two, three or four stars at 60%, 80% or 90% accuracy. Five stars
+   require 100% without hints. Accuracy is hits divided by hits plus mistakes.
+   On-screen practice and microphone input use the same scale. The result
+   shows this attempt and your personal best. Each new star adds 50 XP.
 4. Repeat the lesson or advance to the next one. Where the strum shortcut is available,
    mute the strings until the meter fills. When the arrow moves across the strings,
    strum several strings once to activate the displayed action.
@@ -38,7 +40,11 @@ Dots below the tablature show the latest attempt at each note or chord.
 Green means correct and red means wrong. In timed exercises, blue means early,
 orange means late and a hollow circle marks a skipped note. Hover over a dot
 or focus it to see the timing in milliseconds. Choose **Review notes** on the
-results screen to see all rounds again.
+results screen to see all rounds again. Click or tap a note or dot to practice
+from there. During playback the metronome keeps the beat. When paused,
+press **Play** for a fresh count-in. Replaying a note replaces its dot while
+earlier mistakes still count. Skipping part of a lesson lets you practice a
+section without earning stars or marking the whole lesson complete.
 
 In rhythm lessons, set **Start BPM** (35–120) and press **Play**. The app
 remembers your starting tempo for each lesson. Adaptive tempo changes only
@@ -81,8 +87,9 @@ bring back the target tempo. Play two more clean passes to finish. A mistake
 clears the streak, and the passage continues to the end at the same tempo. **Back to
 results** returns to the original score and setlist without changing them.
 
-Free practice has an optional BPM button. Two mistakes slow the pulse by
-10 BPM and two clean rounds raise it by 5 BPM, between 35 and 120 BPM.
+Free practice has an optional BPM button. In regular lessons, two clean
+rounds raise the tempo by 5 BPM up to 120 BPM. Mistakes reset the streak
+and leave the tempo unchanged.
 
 Under **Theory & playing techniques**, compare the sound of two chords, then
 identify one by ear. Use standard tuning for the hammer-on, pull-off, slide and
@@ -531,7 +538,7 @@ If another device changes the file during a sync, retry from the latest version.
 
 Transfers include lesson stars, reviews, practice statistics, bar results and
 rankings, which can include song titles. Scores, recordings, input profiles
-and sync markers stay local. The merge combines stars, keeps personal bests
+and sync markers stay local. The merge keeps the highest star rating per lesson and other personal bests
 and takes the larger value for overlapping counters. This avoids counting a
 repeat import twice but may undercount independent practice on two devices
 on the same day. Sync runs only when requested.

@@ -39,7 +39,7 @@
   }
   import LessonScore from './LessonScore.svelte';
   import RhythmCoach from './RhythmCoach.svelte';
-  import type {RhythmPlayback} from './rhythm-clock.ts';
+  import {rhythmJump,type RhythmJump,type RhythmPlayback} from './rhythm-clock.ts';
   import SpotPractice from './SpotPractice.svelte';
   import {repairPlanner,type PracticeSpot} from './spot-practice.ts';
   import {lessonScore} from './lesson-score.ts';
@@ -57,13 +57,15 @@
   import {tuningFrame,tuningOffer} from '../audio/tuner.ts';
   import {explainSound,type Question} from './ear-drills.ts';
   import {roundPace,schedule,type Review} from '../progress/training.ts';
-  import {lessonRounds} from './lesson-rounds.ts';
+  import {lessonPosition,lessonRounds} from './lesson-rounds.ts';
   import {isLegato,playExample,listeningHints,listeningPause} from './listening.ts';
   import {grades,levelCheck,lessonLocation} from './lesson-map.ts';
   import {majorLessons,octave,phraseSteps} from './major-course.ts';
   import {pattern,drawPattern,markPattern} from '../scales/pattern.ts';
   import {noteName,Fretboard,GuitarListener,WaitModePractice} from 'fretted';
-  import {course,award,stars,played,clean,type Lesson,type Progress} from './course.ts';
+  import {course,type Lesson,type Progress} from './course.ts';
+  import {lessonRating,maxStars,readStars,starDisplay,starRecord} from './lesson-rating.ts';
+  import StarGuide from './StarGuide.svelte';
   import {autoMic,openMic,cancelMicStart,watchMic} from '../audio/microphone.ts';
   import {records,storeRecord} from '../progress/shared.ts';
   import {courseTarget} from './course-target.ts';
@@ -86,15 +88,17 @@
   let spot=$state.raw<PracticeSpot>();
   let quiz=$state.raw<Question[]>([]);
   let which=$state(0), recognized=$state(false), rejected=$state<string[]>([]);
-  let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,byHand=false,firstTry=0;
-  let rhythmHits=$state(0);
+  let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,firstTry=0;
+  let jump=$state.raw<RhythmJump>();
   let rhythmPlayback=$state.raw<RhythmPlayback>();
   const marks=new SvelteMap<number,TimingMark>();
+  const scoreHits=$derived([...marks.values()].filter(m=>m.result==='onTime').length);
   let reviewScore=$state(false);
   let touch=$state(false), earPaused=$state(false), waitingForPitch=$state(false), playingPitch=$state(false);
   let heard=$state(false), soundTitle=$state(''), quizFeedback=$state(''), feedback=$state('');
   let disposeMic:(()=>void)|undefined;
   let path=$state(''), reward=$state(''), summary=$state('');
+  let rating=$state.raw<ReturnType<typeof lessonRating>>();
   let following=$state.raw<Lesson|undefined>();
   let strikeText=$state(''), strikeKind=$state('');
   let choices=$state<string[]>([]), selected=$state<Record<number,number>>({});
@@ -103,7 +107,7 @@
   let returnY=0;
   let flagged=$state<number[]>([]);
   let planRepair=repairPlanner();
-  let roundErrors=0,cleanRounds=0;
+  let roundClean=true,cleanRounds=0;
   let initialBpm=$state(80),bpm=$state(80),pulse=$state(false);
   function setTempo(value:number){
     initialBpm=bpm=startingTempo(lesson,value);
@@ -136,6 +140,7 @@
   let notationFailed=$state(false),scoreReady=$state(false);
   const ear=$derived(lesson.id.startsWith('ear'));
   const part=$derived(lessonScore(rounds.map(r=>r.lesson),board));
+  const hits=$derived(part?scoreHits:rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0));
   const loadingScore=$derived(active&&!!part&&!notationFailed&&!scoreReady);
   const canRepair=$derived(!examLevel&&!ear&&!lesson.recall&&!lesson.id.startsWith('gym'));
   const roundTips=$derived([...new Set(rounds.map(r=>r.lesson.tip))]);
@@ -221,7 +226,7 @@
     }
   }
   function read(){
-    for(const l of course) progress[l.id]=Number(records.getItem(prefix+l.id))&7;
+    for(const l of course) progress[l.id]=readStars(records.getItem(prefix+l.id));
   }
 
   function selectRound(i:number){
@@ -230,6 +235,24 @@
     index=which=0;
     rejected=[];
     recognized=false;
+  }
+  function seek(step:number){
+    const target=lessonPosition(rounds,step);
+    if(!target||!part)return;
+    if(phase==='result')start(lesson,'restart');
+    if(!active)return;
+    cancelPlayback();
+    selectRound(target.round);
+    index=target.index;
+    // Keep earlier verdicts and the attempt's error count. Replaying a note
+    // replaces its dot and cannot earn another hit for that same position.
+    for(const i of marks.keys())if(i>=step)marks.delete(i);
+    streak=cleanRounds=0;
+    roundClean=target.index===0;
+    feedback=strikeText=strikeKind='';
+    if(timed)jump=rhythmJump(index,rhythmPlayback);
+    show();
+    listen();
   }
   function map(){
     cancelPlayback();
@@ -270,7 +293,7 @@
       disposeMic=autoMic(()=>void connect(),stop);
     }
     // Keep the original questions and variations when repeating a lesson.
-    planRepair=repairPlanner();roundErrors=cleanRounds=0;spot=undefined;
+    planRepair=repairPlanner();roundClean=true;cleanRounds=0;spot=undefined;
     if(mode!=='restart')pulse=false;
     if(mode==='new'){
       const adaptive=hub?saved('earLevel.'+l.id,0):0;
@@ -284,14 +307,15 @@
 
     selectRound(0);
     initialBpm=bpm=startingTempo(lesson,saved<number|undefined>('rhythm.bpm.'+lesson.id,undefined));
-    rhythmHits=errors=hints=firstTry=streak=0;
+    jump=undefined;
+    errors=hints=firstTry=streak=0;
     l=lesson;
     if(!examLevel){
       const url=new URL(location.href);
       url.searchParams.set('lesson',l.id);url.hash='';
       history.replaceState(null,'',url);
     }
-    byHand=false;
+    rating=undefined;
     feedback=strikeText=strikeKind='';
     patternSteps=['major3','major4','major9'].includes(l.id)?majorLessons[1][2].split(' '):l.steps;
     scaleFrets=(/^(scale|bridge|major|link)/.test(l.id)||l.id==='blues1')?
@@ -417,11 +441,8 @@
     }
   }
   function miss(msg:string,advance=false){
-    roundErrors++;
+    roundClean=false;
     if(canRepair)planRepair.record(lesson,index,Math.max(bpm,initialBpm),barOffset);
-    if(canRepair&&!timed&&rounds.length>1&&roundErrors===2){
-      bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;
-    }
     strike(false);
     errors++;streak=0;log('miss');
     if(timed)strikeText=msg;
@@ -431,11 +452,9 @@
   function hit(manual=false){
     if(!active||playingPitch)return;
     strike(true);streak++;log('hit');
-    if(timed)rhythmHits++;
     advanceStep(manual);
   }
   function advanceStep(manual:boolean){
-    byHand ||= manual;
     index++;
 
     if(quiz[which+1]?.start===index){which++;recognized=false;rejected=[];}
@@ -445,11 +464,9 @@
       return;
     }
     if(roundIndex+1<rounds.length){
-      // Changing BPM reschedules the clock. Wait for the next round in a play-through.
-      if(timed&&canRepair&&roundErrors>=2)bpm=roundPace(bpm,roundErrors,0);
-      cleanRounds=roundErrors?0:cleanRounds+1;
-      if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
-      roundErrors=0;
+      cleanRounds=roundClean?cleanRounds+1:0;
+      if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,cleanRounds);cleanRounds=0;}
+      roundClean=true;
       const previous=lesson.steps.at(-1);
       selectRound(roundIndex+1);
       feedback='';
@@ -459,23 +476,25 @@
     }
     phase='result';judge=undefined;
     spot=planRepair.suggestion();
+    const full=!part||(timed?marks.size:scoreHits)===part.labels.length;
     if(examLevel<0){
-      examClean=errors===0&&hints===0;
+      examClean=full&&errors===0&&hints===0;
       following=examClean?examItems[examStep+1]:undefined;
       summary=following?ui('Continue to the next level.','Weiter zur nächsten Stufe.'):ui('Recommended start · ','Empfohlener Einstieg · ')+grades[examStep].title;
       reward=ui('Placement','Einstufung')+' · '+(examStep+1);
       void tick().then(()=>continueButton.focus());
       return;
     }
-    const matched=!timed||rhythmHits>0||[...marks.values()].some(m=>m.result==='early'||m.result==='late');
-    if(matched)recordCompletion();
+    const matched=!timed||scoreHits>0||[...marks.values()].some(m=>m.result==='early'||m.result==='late');
+    if(full&&matched)recordCompletion();
     else{
       // The clock can finish without the player. Keep the score review, but
       // leave course progress and today's setlist untouched.
       stopTracking();
       examClean=false;
-      reward=ui('No matching attacks','Keine passenden Anschläge');
-      summary=ui('Try again at a slower tempo.','Versuche es noch einmal mit einem langsameren Tempo.');
+      reward=full?ui('No matching attacks','Keine passenden Anschläge'):ui('Section practiced','Abschnitt geübt');
+      summary=full?ui('Try again at a slower tempo.','Versuche es noch einmal mit einem langsameren Tempo.'):
+        ui('Play the whole exercise to earn stars.','Spiele für Sterne die ganze Übung.');
     }
     following=examLevel?examItems[examStep+1]:hub||$setlistAction?undefined:courseMap.following(lesson,progress);
     void tick().then(()=>continueButton.focus({preventScroll:true}));
@@ -486,11 +505,9 @@
     reviews[lesson.id]=schedule(reviews[lesson.id],errors+hints);
     save('reviews',reviews);
     read();
-    const before=progress[lesson.id];
-    const mask=award(lesson,progress,errors,hints,!byHand);
-    progress[lesson.id]=mask;earProgress={...progress};
-    storeRecord(prefix+lesson.id,String(mask));
-    reward='★'.repeat(stars(mask))+'☆'.repeat(3-stars(mask))+'  +'+(stars(mask)-stars(before))*50+' XP';
+    rating=lessonRating(hits,errors,hints,progress[lesson.id]);
+    progress[lesson.id]=rating.best;earProgress={...progress};
+    storeRecord(prefix+lesson.id,starRecord(rating.best));
     const cleanRun=errors===0&&hints===0;
     log(cleanRun?'perfect':'finish');
     if(hub)save('earLevel.'+lesson.id,Math.max(0,Math.min(2,saved('earLevel.'+lesson.id,0)+(cleanRun?1:-1))));
@@ -498,9 +515,8 @@
       examClean=examClean&&cleanRun;
       if(examStep===examItems.length-1&&examClean)save('badge.'+examLevel,true);
     }
-    summary=(quiz.length?firstTry+tr(' of ')+(quiz.length*rounds.length)+tr(' correct on the first try. '):tr('Well done! '))+(rounds.length>1?rounds.length+tr(' rounds · '):'')+errors+tr(' Mistakes · ')+hints+tr(' hints.')+
-      (!(mask&clean)?tr(' Earn another star by finishing without errors or hints.'):'')+
-      (!(mask&played)?tr(' Earn another star by playing with the microphone.'):'')+
+    summary=(quiz.length?firstTry+tr(' of ')+(quiz.length*rounds.length)+tr(' correct on the first try. '):'')+
+      (rounds.length>1?rounds.length+tr(' rounds · '):'')+hints+tr(' hints.')+
       (course.every(l=>progress[l.id])?tr(' All lessons completed!'):'');
   }
   function stop(){
@@ -622,7 +638,7 @@
         <progress id="bar" max={Math.max(1,rounds.reduce((n,r)=>n+r.lesson.steps.length,0))} value={roundStart+index}></progress>
         {#if timed&&(active||phase==='paused')}
           {#key attemptId}
-            <RhythmCoach {lesson} {bpm} {initialBpm} {setTempo} {board} {index} {shown} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
+            <RhythmCoach {lesson} {bpm} {initialBpm} {setTempo} {board} {index} {shown} {roundIndex} {jump} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
               firstStep={roundStart} hasNext={roundIndex+1<rounds.length} bind:playback={rhythmPlayback}
               rewind={i=>{index=i;flagged=[];}} {hit} {miss} mark={(i,value)=>marks.set(roundStart+i,value)}/>
           {/key}
@@ -680,7 +696,7 @@
                 {#if loadingScore}
                   <div class="loadingScore" role="status">{ui('Loading score…','Partitur wird geladen …')}</div>
                 {/if}
-                <LessonScore {part} {marks} playback={rhythmPlayback} bind:ready={scoreReady} index={roundStart+shown} follow={active&&!touch} failed={()=>notationFailed=true}/>
+                <LessonScore {part} {marks} {seek} playback={rhythmPlayback} bind:ready={scoreReady} index={roundStart+shown} follow={active&&!touch} failed={()=>notationFailed=true}/>
               </div>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>
@@ -751,7 +767,14 @@
               place.unit.lessons.filter(l=>earProgress[l.id]).length+' / '+place.unit.lessons.length}</p>
             <p>{place.unit.check}</p>
           {/if}
-          <Result title={reward} hits={timed?rhythmHits:rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
+          {#if rating}
+            <Result title={starDisplay(rating.earned)+' · '+rating.percent+' %'} {hits} {errors}
+              detail={ui('Personal best','Bestleistung')+' · '+rating.best+'/'+maxStars+' ★ · +'+rating.xp+' XP'}>
+              <StarGuide earned={rating.earned}/>
+            </Result>
+          {:else}
+            <Result title={reward} {hits} {errors}/>
+          {/if}
           {#if spot}
             <SpotPractice {spot} {board} {listener} manual={touch} repeat={()=>start(lesson,'repeat')}/>
           {/if}
@@ -770,7 +793,7 @@
           <details bind:open={reviewScore}>
             <summary>{ui('Review notes','Noten ansehen')}</summary>
             {#if reviewScore}
-              <LessonScore {part} {marks} index={-1} follow={false} failed={()=>notationFailed=true}/>
+              <LessonScore {part} {marks} {seek} index={-1} follow={false} failed={()=>notationFailed=true}/>
             {/if}
           </details>
         {/if}

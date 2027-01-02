@@ -9,7 +9,8 @@ import {defaultClickVolume} from '../audio/count-in.ts';
 import {recognitionOptions,type Recognition} from '../audio/recognition.ts';
 import {language} from '../i18n/i18n.ts';
 import {records} from './shared.ts';
-import {course,stars} from '../course/course.ts';
+import {course} from '../course/course.ts';
+import {readStars,xpPerStar} from '../course/lesson-rating.ts';
 
 export const ui=(en:string,de:string)=>language==='de'?de:en;
 export const defaults={guitar:'',threshold:-55,clickVolume:defaultClickVolume,recognition:'relaxed' as Recognition,light:true,device:'',tuning:'standard' as 'standard'|'dropD'|'halfStepDown'|'dadgad'|'openG',capo:0,left:false,
@@ -28,7 +29,7 @@ export function profile(now=new Date()){
   let streak=0;
   for(let i=week[6].hits?0:1;i<3660&&day(dayKey(now,-i)).hits;i++)streak++;
   let xp=read('dailyXP',0);
-  try{for(const l of course)xp+=stars(Number(records.getItem('guitar-detect.learn.v1.'+l.id))&7)*50;}catch{/* No records yet. */}
+  try{for(const l of course)xp+=readStars(records.getItem('guitar-detect.learn.v1.'+l.id))*xpPerStar;}catch{/* No records yet. */}
   return {week,streak,xp,level:1+Math.floor(xp/500)};
 }
 export type Activity={label:string;href:string};

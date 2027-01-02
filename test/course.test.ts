@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {course,recommended,award,stars,type Progress} from '../src/course/course.ts';
+import {course,recommended,type Progress} from '../src/course/course.ts';
+import {lessonRating,starRecord,readStars,starDisplay} from '../src/course/lesson-rating.ts';
 import {courseTarget,firstFret} from '../src/course/course-target.ts';
 import {Fretboard} from 'fretted';
 const board=new Fretboard();
@@ -15,7 +16,7 @@ test('two shared lessons lead to six paths with independent finales',()=>{
   for(const l of course.slice(2,-2)){
     assert.equal(recommended(course.at(-1)!,p),!!(p.caged6&&p.scale6));
     assert.ok(recommended(l,p));
-    p[l.id]=award(l,p,3,1,false);
+    p[l.id]=lessonRating(3,3,1).best;
   }
   assert.deepEqual(open(),['final1','bridge1']);
   delete p.caged6;
@@ -23,15 +24,24 @@ test('two shared lessons lead to six paths with independent finales',()=>{
   p.caged6=1;delete p.neck4;
   assert.ok(open().includes('bridge1')&&!open().includes('final1'));
 });
-test('replays keep best achievements without farming points',()=>{
-  const p:Progress={},l=course[0];
-  p[l.id]=award(l,p,0,1,false);
-  assert.equal(stars(p[l.id]),1);
-  p[l.id]=award(l,p,0,0,false);
-  assert.equal(stars(p[l.id]),2);
-  p[l.id]=award(l,p,1,0,true);
-  assert.equal(stars(p[l.id]),3);
-  assert.equal(award(l,p,4,0,false),7);
+test('completed attempts earn stars at exact accuracy thresholds, with no hints for the fifth',()=>{
+  for(const [hits,n] of [[0,1],[59,1],[60,2],[79,2],[80,3],[89,3],[90,4],[99,4],[100,5]]){
+    const result=lessonRating(hits,100-hits,0);
+    assert.deepEqual(result,{earned:n,best:n,xp:50*n,percent:hits});
+    assert.equal(readStars(starRecord(n)),n);
+    assert.equal(starDisplay(n).length,5);
+  }
+  assert.equal(lessonRating(300,1,0).earned,4);
+  assert.equal(lessonRating(20,0,1).earned,4);
+});
+test('replays show the current grade but preserve the old best and award XP just once',()=>{
+  assert.deepEqual([undefined,null,'0','1','3','5','7','junk'].map(readStars),[0,0,0,1,2,2,3,0]);
+  const first=lessonRating(36,2,0,readStars('7'));
+  assert.deepEqual(first,{percent:94,earned:4,best:4,xp:50});
+  const perfect=lessonRating(36,0,0,first.best);
+  assert.equal(perfect.xp,50);
+  assert.deepEqual(lessonRating(36,18,0,perfect.best),{percent:66,earned:2,best:5,xp:0});
+  assert.equal(lessonRating(36,0,0,perfect.best).xp,0);
 });
 test('every lesson has playable steps on the touch board',()=>{
   assert.equal(new Set(course.map(l=>l.id)).size,course.length);
@@ -64,8 +74,8 @@ test('major scale transposes five frets, including double digit positions',()=>{
 test('every lesson independently earns stars without completing earlier lessons',()=>{
   for(const l of course){
     const p:Progress={};
-    p[l.id]=award(l,p,0,0,true);
-    assert.deepEqual(p,{[l.id]:7});
+    p[l.id]=lessonRating(l.steps.length,0,0,p[l.id]).best;
+    assert.deepEqual(p,{[l.id]:5});
   }
 });
 

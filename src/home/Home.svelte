@@ -7,7 +7,8 @@
   let revision=$state(0);
   import {onMount} from 'svelte';
   import {tr} from '../i18n/i18n.ts';
-  import {course,stars,type Progress} from '../course/course.ts';
+  import {course,type Progress} from '../course/course.ts';
+  import {maxStars,readStars} from '../course/lesson-rating.ts';
   import {ordered,grades} from '../course/lesson-map.ts';
   import {initRecords,records} from '../progress/shared.ts';
   let today=$state(dailyGoals());
@@ -16,7 +17,7 @@
   function refresh(){
     today=dailyGoals();revision++;changed.update(n=>n+1);
     try {
-      progress=Object.fromEntries(course.map(l=>[l.id,Number(records.getItem('guitar-detect.learn.v1.'+l.id))&7]));
+      progress=Object.fromEntries(course.map(l=>[l.id,readStars(records.getItem('guitar-detect.learn.v1.'+l.id))]));
       changes=readChanges(records.getItem(historyKey));
     } catch { /* The menu also works without storage. */ }
   }
@@ -31,7 +32,7 @@
       window.removeEventListener('pageshow',refresh);
     };
   });
-  const next=$derived(ordered.find(l=>!progress[l.id])??course.find(l=>progress[l.id]!==7)??course[0]);
+  const next=$derived(ordered.find(l=>!progress[l.id])??course.find(l=>progress[l.id]<maxStars)??course[0]);
   const level=$derived(grades.findIndex(g=>g.lessons.includes(next))+1);
   const completed=$derived(course.filter(l=>progress[l.id]).length);
   const pair=$derived(next.id==='chord3'||next.id==='chord4');

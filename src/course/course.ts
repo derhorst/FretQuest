@@ -130,9 +130,4 @@ path(tr('CAGED & scales'),'bridge',['caged6','scale6'],[
 ]);
 
 export type Progress=Record<string,number>;
-export const passed=1,clean=2,played=4;
-export const recommended=(l:Lesson,p:Progress)=>l.requires.every(id=>!!(p[id]&passed));
-export const stars=(mask:number)=>Number(!!(mask&passed))+Number(!!(mask&clean))+Number(!!(mask&played));
-export function award(l:Lesson,p:Progress,errors:number,hints:number,micOnly:boolean){
-  return (p[l.id]||0)|passed|(errors+hints===0?clean:0)|(micOnly?played:0);
-}
+export const recommended=(l:Lesson,p:Progress)=>l.requires.every(id=>p[id]>0);

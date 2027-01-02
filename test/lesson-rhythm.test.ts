@@ -6,7 +6,7 @@ import {lessonRounds} from '../src/course/lesson-rounds.ts';
 import {repairPlanner,spotPass,startSpot} from '../src/course/spot-practice.ts';
 import {lessonMeter,repairPhrase,startingTempo,timedLesson} from '../src/course/lesson-rhythm.ts';
 import {handMarks,rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/course/rhythm-practice.ts';
-import {rhythmClock,rhythmPosition} from '../src/course/rhythm-clock.ts';
+import {rhythmClock,rhythmJump,rhythmPosition} from '../src/course/rhythm-clock.ts';
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {strictMatcher} from '../src/drills/chord-drill.ts';
 import {courseTarget} from '../src/course/course-target.ts';
@@ -57,6 +57,30 @@ test('one count-in leads into consecutive rounds, including a tempo change and a
   assert.equal(rhythmPosition(resumed).counting,true);
   assert.equal(rhythmPosition(resumed).index,15);
   assert.ok(Math.abs(resumed.current.end-resumed.current.downbeat-2)<1e-8);
+});
+
+test('seeking to an upstroke keeps the live beat, while a paused selection counts in',()=>{
+  const {ctx,clicks,start}=audioClock();
+  const plan=rhythmPlan(em,100);
+  const a=start().startRound(plan,0,0,10);
+  assert.equal(rhythmJump(4,a).anchor,undefined);
+  ctx.currentTime=a.current.downbeat+.75;
+  const jump=rhythmJump(4,a);
+  const first=clicks.length;
+  const b=start().startRound(plan,0,jump.step,10,jump.anchor);
+  assert.equal(rhythmPosition(b).index,4);
+  assert.equal(rhythmPosition(b).counting,false);
+  assert.deepEqual(clicks.slice(first).map(t=>Math.round((t-a.current.downbeat)*1000)),[1200,1800,2400,3000,3600,4200]);
+  ctx.currentTime=b.current.attack;
+  assert.equal(rhythmPosition(b).slot,7);
+  assert.equal(rhythmPosition(b).pulse,1);
+  ctx.currentTime+=.301;
+  assert.equal(rhythmPosition(b).index,5);
+  const paused=rhythmJump(4);
+  const c=start().startRound(plan,0,paused.step,10,paused.anchor);
+  assert.equal(rhythmPosition(c).counting,true);
+  assert.equal(rhythmPosition(c).index,4);
+  assert.ok(Math.abs(c.current.attack-c.current.countStart!-2.7)<1e-8);
 });
 
 test('score movement depends on audio time, with no pulse on silent counts or wait for a late verdict',()=>{

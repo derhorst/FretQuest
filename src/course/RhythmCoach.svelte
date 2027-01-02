@@ -9,13 +9,13 @@
   import {strictMatcher} from '../drills/chord-drill.ts';
   import {courseTarget} from './course-target.ts';
   import {rhythmAttempt,rhythmPlan,type RhythmVerdict} from './rhythm-practice.ts';
-  import {rhythmClock,rhythmPosition,type RhythmPlayback} from './rhythm-clock.ts';
+  import {rhythmClock,rhythmPosition,type RhythmJump,type RhythmPlayback} from './rhythm-clock.ts';
   import HandGuide from './HandGuide.svelte';
   import type {Lesson} from './course.ts';
 
   let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,mark,practiceSpot=false,
-    firstStep=0,hasNext=true,playback=$bindable()}:{
-    firstStep?:number;hasNext?:boolean;playback?:RhythmPlayback;
+    firstStep=0,hasNext=true,jump,playback=$bindable()}:{
+    firstStep?:number;hasNext?:boolean;jump?:RhythmJump;playback?:RhythmPlayback;
     lesson:Lesson;bpm:number;initialBpm:number;setTempo?:(bpm:number)=>void;practiceSpot?:boolean;board:Fretboard;index:number;shown:number;roundIndex:number;
     listener?:GuitarListener;touch:boolean;enableTap:()=>void;active:boolean;playingPitch:boolean;
     rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string,advance?:boolean)=>void;
@@ -29,7 +29,9 @@
   const suspended=$derived(!active||playingPitch||$tuningOffer||hidden);
   const position=$derived(index%plan.perBar);
   const counter=$derived(countLabel(Math.floor(slot/plan.division)+1,plan.beats));
-  const prompt=$derived(!running?ui('Start on 1','Auf 1 starten'):counting?ui('Count-in','Einzählen'):
+  let consumed:RhythmJump|undefined;
+  const entry=$derived(!running&&jump&&jump!==consumed?plan.labels[position]:'1');
+  const prompt=$derived(!running?ui('Start on '+entry,'Auf '+entry+' starten'):counting?ui('Count-in','Einzählen'):
     ui('Play on ','Spiele auf ')+plan.labels[position]);
   function editTempo(field:HTMLInputElement){
     if(Number.isFinite(field.valueAsNumber))setTempo?.(field.valueAsNumber);
@@ -52,13 +54,13 @@
       default:return ui('Missed beat ','Zählzeit verpasst · ')+beat;
     }
   }
-  function run(clock:ReturnType<typeof rhythmClock>,input:GuitarListener|undefined,pending:Frame[]){
-    const from=practiceSpot?0:index-position;
+  function run(clock:ReturnType<typeof rhythmClock>,input:GuitarListener|undefined,pending:Frame[],request?:RhythmJump){
+    const from=request?.step??(practiceSpot?0:index-position);
     if(index!==from)rewind(from);
     const next=practiceSpot?0:hasNext?firstStep+lesson.steps.length:undefined;
-    const transport=clock.startRound(plan,firstStep,from,next);
+    const transport=clock.startRound(plan,firstStep,from,next,request?.anchor);
     playback=transport;
-    const {ctx,current:{downbeat}}=transport;
+    const {ctx,current:{attack}}=transport;
     const targets=lesson.steps.map(step=>courseTarget(step,board));
     const matcher=input&&targets.some(t=>t.notes.length>1)?strictMatcher(input):input;
     const attempt=rhythmAttempt(plan,from,targets,matcher,recognition,result=>{
@@ -70,20 +72,20 @@
       const position=rhythmPosition(transport);
       slot=position.slot;
       counting=position.counting;
-      if(!input)attempt.touch(ctx.currentTime-downbeat,false);
+      if(!input)attempt.touch(ctx.currentTime-attack,false);
     }
     update();
     const timer=setInterval(update,20);
     // An onset can finish the last chord's analysis and also be the first
     // attack of the next round. Preserve frames beyond the last note window.
-    const deadline=downbeat+plan.times.at(-1)!-plan.times[from]+plan.window;
-    for(const frame of pending.splice(0))attempt.frame(frame,frame.time-downbeat-latency);
+    const deadline=attack+plan.times.at(-1)!-plan.times[from]+plan.window;
+    for(const frame of pending.splice(0))attempt.frame(frame,frame.time-attack-latency);
     const unsubscribe=input?.on('frame',frame=>{
       const time=frame.time-latency;
       if(next!==undefined&&time>deadline)pending.push(frame);
-      attempt.frame(frame,time-downbeat);
+      attempt.frame(frame,time-attack);
     });
-    tap=()=>attempt.touch(ctx.currentTime-downbeat,true);
+    tap=()=>attempt.touch(ctx.currentTime-attack,true);
     return ()=>{
       clearInterval(timer);
       unsubscribe?.();
@@ -97,10 +99,13 @@
     if(!ctx){running=false;return;}
     const clock=rhythmClock(ctx,prefs.clickVolume);
     const pending:Frame[]=[];
+    const selection=jump;
     $effect(()=>{
       // Even two identical rounds need a fresh judge, but share the clock.
       void roundIndex;
-      return untrack(()=>run(clock,input,pending));
+      const request=consumed===selection?undefined:selection;
+      consumed=selection;
+      return untrack(()=>run(clock,input,pending,request));
     });
     return ()=>{
       clock.stop();

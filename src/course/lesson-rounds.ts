@@ -3,6 +3,15 @@ import {questions} from './ear-drills.ts';
 import {variation} from './listening.ts';
 import {variations} from './course-studies.ts';
 
+export function lessonPosition(rounds:readonly {lesson:Lesson}[],step:number){
+  if(!Number.isInteger(step)||step<0)return;
+  for(const [round,indexed] of rounds.entries()){
+    const length=indexed.lesson.steps.length;
+    if(step<length)return {round,index:step};
+    step-=length;
+  }
+}
+
 export function roundCount(l:Lesson,length:string){
   if(length==='short')return 1;
   // Listening rounds include identification and playback. Other exercises end on a full phrase.

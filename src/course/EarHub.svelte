@@ -1,6 +1,7 @@
 <script lang="ts">
   import PageHeader from '../shared/PageHeader.svelte';
-  import {course,stars,type Lesson,type Progress} from './course.ts';
+  import {course,type Lesson,type Progress} from './course.ts';
+  import {starDisplay} from './lesson-rating.ts';
   import {tr} from '../i18n/i18n.ts';
   import {ui,read,save,track,focusPlay} from '../progress/profile.ts';
   import Result from '../shared/Result.svelte';
@@ -64,7 +65,7 @@
       <h2>{label}</h2>
       {#each ids as id}
         {let task=$derived(course.find(l=>l.id==='ear'+id)!)}
-        <button onclick={()=>{close();start(task)}}>{task.title}<span>{'★'.repeat(stars(progress[task.id]))} →</span></button>
+        <button onclick={()=>{close();start(task)}}>{task.title}<span>{progress[task.id]?starDisplay(progress[task.id]):''} →</span></button>
       {/each}
     </section>
   {/each}

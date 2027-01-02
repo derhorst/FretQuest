@@ -12,7 +12,7 @@
   import {spotPass,startSpot,type PracticeSpot} from './spot-practice.ts';
   import LessonScore from './LessonScore.svelte';
   import RhythmCoach from './RhythmCoach.svelte';
-  import type {RhythmPlayback} from './rhythm-clock.ts';
+  import {rhythmJump,type RhythmJump,type RhythmPlayback} from './rhythm-clock.ts';
 
   let {spot,board,listener,manual=false,repeat}:{
     spot:PracticeSpot;board:Fretboard;listener?:GuitarListener;manual?:boolean;repeat:()=>void;
@@ -22,6 +22,7 @@
   let session=$state.raw<ReturnType<typeof startSpot>>();
   let index=$state(0),pass=$state(0),touch=$state(false);
   let playback=$state.raw<RhythmPlayback>();
+  let jump=$state.raw<RhythmJump>();
   let cleanPass=true;
   const marks=new SvelteMap<number,TimingMark>();
   let ready=$state(false),failed=$state(false),message=$state('');
@@ -48,6 +49,7 @@
   const slower=$derived(startSpot(spot.bpm).bpm);
 
   function open(){
+    jump=undefined;
     marks.clear();
     ready=failed=false;
     touch=manual||!listener;
@@ -56,6 +58,13 @@
     message='';
     session=startSpot(spot.bpm);
     dialog.showModal();
+  }
+  function seek(step:number){
+    index=step;
+    jump=rhythmJump(step,playback);
+    cleanPass=step===0;
+    message='';
+    for(const i of marks.keys())if(i>=step)marks.delete(i);
   }
   function advance(){
     if(!session||session.done)return;
@@ -104,7 +113,7 @@
         {#if touch}{ui('Tapping checks timing only.','Beim Tippen zählt nur das Timing.')}{/if}
       </p>
       <RhythmCoach {lesson} bpm={session.bpm} initialBpm={session.bpm} {board} {index} shown={index}
-        roundIndex={pass} {listener} {touch} enableTap={()=>touch=true} practiceSpot bind:playback
+        roundIndex={pass} {listener} {touch} {jump} enableTap={()=>touch=true} practiceSpot bind:playback
         active={ready||failed||!part} playingPitch={false} rewind={i=>{index=i;cleanPass=true;}}
         hit={()=>{message='';advance();}} {miss} mark={(i,value)=>marks.set(i,value)}/>
       <div class={{notice:true,error:!!message}} role="status">
@@ -123,7 +132,7 @@
         {/each}
       </div>
       {#if part&&!failed}
-        <LessonScore {part} {index} {marks} {playback} bind:ready follow={false} failed={()=>failed=true}/>
+        <LessonScore {part} {index} {marks} {playback} {seek} bind:ready follow={false} failed={()=>failed=true}/>
       {/if}
     {/if}
   {/if}

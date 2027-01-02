@@ -24,8 +24,8 @@ export function dueLesson(reviews:Record<string,Review>,today=dayKey()){
   return Object.keys(reviews).filter(id=>reviews[id].due<=today)
     .sort((a,b)=>reviews[a].due.localeCompare(reviews[b].due)||reviews[b].errors-reviews[a].errors)[0];
 }
-export function roundPace(bpm:number,misses:number,clean:number){
-  return Math.min(120,Math.max(35,bpm+(misses>=2?-10:clean>=2?5:0)));
+export function roundPace(bpm:number,clean:number){
+  return Math.min(120,Math.max(35,bpm+(clean>=2?5:0)));
 }
 export function recoverySteps(steps:string[],index:number){
   // One pass through the change. The practice clock handles repetitions.

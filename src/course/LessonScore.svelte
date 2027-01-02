@@ -3,13 +3,13 @@
   import {notationAsset} from '../notation/assets.ts';
   import {markHint,markPosition,type TimingMark} from '../notation/score-overlay.ts';
   import {compactNotation,tabCursorBounds} from '../playback/practice-notation.ts';
-  import {prefs} from '../progress/profile.ts';
+  import {prefs,ui} from '../progress/profile.ts';
   import {lessonScroll,type lessonScore} from './lesson-score.ts';
   import {rhythmPosition,type RhythmPlayback} from './rhythm-clock.ts';
 
-  let {part,index,marks,playback,follow,failed,ready=$bindable(false)}:{
+  let {part,index,marks,playback,follow,failed,seek,ready=$bindable(false)}:{
     part:NonNullable<ReturnType<typeof lessonScore>>;index:number;marks:ReadonlyMap<number,TimingMark>;
-    playback?:RhythmPlayback;follow:boolean;failed:()=>void;ready?:boolean
+    playback?:RhythmPlayback;follow:boolean;failed:()=>void;seek?:(step:number)=>void;ready?:boolean
   }=$props();
   let host:HTMLDivElement;
   let cursor=$state.raw<ReturnType<typeof marker>>();
@@ -18,8 +18,26 @@
   function marker(bounds:rendering.BeatBounds,width:number){
     const bar=bounds.barBounds.masterBarBounds;
     const row=bar.staffSystemBounds?.realBounds??bar.realBounds;
-    return {...tabCursorBounds(bounds),top:row.y,bottom:row.y+row.h,
+    return {...tabCursorBounds(bounds),top:row.y,bottom:row.y+row.h,center:bounds.onNotesX,left:bar.visualBounds.x,
       right:bar.visualBounds.x+bar.visualBounds.w,dot:markPosition(bounds,width)};
+  }
+  // Divide each staff at the midpoints between attacks so the whole string
+  // column is a touch target, even on a narrow display or after reflow.
+  const targets=$derived(positions.map((note,i)=>{
+    if(!note)return;
+    const before=positions[i-1],after=positions[i+1];
+    const left=before?.top===note.top?(before.center+note.center)/2:note.left;
+    const right=after?.top===note.top?(after.center+note.center)/2:note.right;
+    const top=Math.max(note.top,note.y-18);
+    return {left,top,width:right-left,height:note.dot.top-top};
+  }));
+  function navigate(event:KeyboardEvent & {currentTarget:HTMLButtonElement}){
+    const button=event.currentTarget;
+    const next=event.key==='ArrowRight'?button.nextElementSibling:event.key==='ArrowLeft'?button.previousElementSibling:null;
+    if(next instanceof HTMLButtonElement){
+      event.preventDefault();
+      next.focus();
+    }
   }
   function highlight(i:number){
     const current=positions[i];
@@ -145,6 +163,19 @@
 
 <div class="lessonScore" aria-busy={!ready}>
   <div bind:this={host}></div>
+  {#if seek&&ready}
+    <div class="seekTargets">
+      {#each targets as target,i}
+        {#if target}
+          <button type="button" class="seekNote" tabindex={i===Math.max(0,index)?0:-1}
+            aria-label={ui('Jump to note ','Zu Note ')+(i+1)+(part.labels[i]?' · '+part.labels[i]:'')}
+            style:left={target.left+'px'} style:top={target.top+'px'}
+            style:width={target.width+'px'} style:height={target.height+'px'}
+            onkeydown={navigate} onclick={()=>seek?.(i)}></button>
+        {/if}
+      {/each}
+    </div>
+  {/if}
   {#if cursor}
     <div class="cue scoreCursor" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
       style:transform={'translate3d('+shift+'px,0,0)'} style:--pulse={pulse}
@@ -156,6 +187,7 @@
       {let hint=$derived(markHint(mark))}
       {#if pos}
         <button type="button" class={['mark',mark.result]} data-hint={hint} aria-label={hint}
+          onclick={()=>seek?.(step)} style:cursor={seek?'pointer':undefined}
           style:left={pos.left+'px'} style:top={pos.top+'px'} style:--shift={pos.shift}></button>
       {/if}
     {/each}
@@ -166,6 +198,14 @@
   .lessonScore{position:relative;background:white;color:var(--black);border-radius:5px;min-height:110px;
     overflow-x:auto;overflow-anchor:none}
   .lessonScore[aria-busy=true]>div{opacity:0}
+  .seekTargets button.seekNote{
+    position:absolute;z-index:1;padding:0;min-width:0;min-height:0;border:0;background:transparent;
+    border-radius:3px;touch-action:manipulation;cursor:pointer;
+  }
+  .seekTargets button.seekNote:focus-visible{outline:2px solid #206ca6;outline-offset:-2px}
+  @media(hover:hover){
+    .seekTargets button.seekNote:hover{background:#206ca612}
+  }
   .cue.scoreCursor{
     background:rgb(32 108 166 / calc(.065 + .28 * var(--pulse)));
     box-shadow:0 0 0 3px rgb(32 108 166 / calc(.15 * var(--pulse)));

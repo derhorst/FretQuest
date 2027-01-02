@@ -1,4 +1,5 @@
 import type {Review} from './training.ts';
+import {readStars,starRecord} from '../course/lesson-rating.ts';
 import {dailyXP} from './daily-goals.ts';
 import {records,storeRecord} from './shared.ts';
 type Snapshot=Record<string,string>;
@@ -16,7 +17,7 @@ export function snapshot(){
 const count=(n:unknown)=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=1e13?n:0;
 // Repeated transfers are idempotent. Shared counters use the higher observation.
 function merge(key:string,a:string|undefined,b:string){
-  if(key.startsWith('guitar-detect.learn.'))return String((Number(a)|Number(b))&7);
+  if(key.startsWith('guitar-detect.learn.'))return starRecord(Math.max(readStars(a),readStars(b)));
   if(key.startsWith('fq.badge.'))return String(a==='true'||b==='true');
   if(key.startsWith('fq.earLevel.')||key==='fq.rhythmLevel')return String(Math.min(2,Math.floor(Math.max(count(Number(a)),count(Number(b))))));
   if(key.startsWith('fq.bars.')){

@@ -23,9 +23,10 @@ test('daily blocks add up, spaced reviews cross the year and do not compound on 
   assert.equal(schedule(b,1,new Date(2027,0,2)).interval,1);
 });
 test('adaptive rounds keep the transition and protect the tempo limits',()=>{
-  assert.equal(roundPace(80,2,0),70);
-  assert.equal(roundPace(35,3,0),35);
-  assert.equal(roundPace(120,0,2),120);
+  assert.equal(roundPace(80,0),80);
+  assert.equal(roundPace(80,1),80);
+  assert.equal(roundPace(80,2),85);
+  assert.equal(roundPace(120,2),120);
   assert.deepEqual(recoverySteps(['G','C','D','Em'],3),['D','Em']);
   assert.equal(skillFor('practice.html?scales&exercise=x'),'speed');
   assert.equal(skillFor('learn.html?lesson=chord2'),'chords');
@@ -107,7 +108,9 @@ test('sync merges achievements and personal bests without replacing private pref
   const data={ [prefix]:'5',[tempo]:'80',[day]:'{"hits":31,"errors":2}' };
   const remote={ [prefix]:'3',[tempo]:'75',[day]:'{"hits":20,"errors":3}', 'fq.preferences':'{}','fq.resume':'{}','fq.badge.1':'true' };
   const result=combine(data,remote);
-  assert.equal(result[prefix],'7');
+  assert.equal(result[prefix],'3'); // Both old records represent two stars.
+  assert.equal(combine(result,{[prefix]:'15'})[prefix],'15');
+  assert.equal(combine({[prefix]:'31'},remote)[prefix],'31');
   assert.equal(result[tempo],'80');
   assert.equal(result['fq.preferences'],undefined);
   assert.equal(result['fq.resume'],undefined);

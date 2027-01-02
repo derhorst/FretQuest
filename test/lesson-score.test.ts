@@ -5,8 +5,17 @@ import {Fretboard} from 'fretted';
 import {course} from '../src/course/course.ts';
 import {courseTarget} from '../src/course/course-target.ts';
 import {lessonScore,lessonScroll} from '../src/course/lesson-score.ts';
-import {lessonRounds} from '../src/course/lesson-rounds.ts';
+import {lessonPosition,lessonRounds} from '../src/course/lesson-rounds.ts';
 import {recoverySteps} from '../src/progress/training.ts';
+
+test('a score click selects the exact note across rounds of different lengths',()=>{
+  const rounds=[3,5,2].map(n=>({lesson:{...course[0],steps:Array(n).fill('60')}}));
+  assert.deepEqual(lessonPosition(rounds,0),{round:0,index:0});
+  assert.deepEqual(lessonPosition(rounds,3),{round:1,index:0});
+  assert.deepEqual(lessonPosition(rounds,7),{round:1,index:4});
+  assert.deepEqual(lessonPosition(rounds,9),{round:2,index:1});
+  for(const step of [-1,2.1,10])assert.equal(lessonPosition(rounds,step),undefined);
+});
 
 const board=new Fretboard();
 test('a round change keeps visible rows still and only scrolls by the missing space',()=>{

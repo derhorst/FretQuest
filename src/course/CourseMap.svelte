@@ -5,7 +5,9 @@
   import {tick} from 'svelte';
   import {ui,read} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
-  import {course, recommended, stars, type Lesson, type Progress} from './course.ts';
+  import {course, recommended, type Lesson, type Progress} from './course.ts';
+  import {maxStars,starDisplay,xpPerStar} from './lesson-rating.ts';
+  import StarGuide from './StarGuide.svelte';
   import {grades, ordered, findLessons, nextLesson, lessonLocation} from './lesson-map.ts';
   import {roundCount} from './lesson-rounds.ts';
 
@@ -91,16 +93,16 @@
   let browsing=$derived(!topics&&!cards&&!query.trim()&&!unfinished);
   let matches=$derived(groups.reduce((sum,g)=>sum+g.visible.length,0));
   let done=$derived(course.filter(l=>progress[l.id]).length);
-  let total=$derived(course.reduce((sum,l)=>sum+stars(progress[l.id]),0));
+  let total=$derived(course.reduce((sum,l)=>sum+(progress[l.id]??0),0));
   let first=$derived(ordered.find(l=>!progress[l.id]));
   let next=$derived(route>=0?(itinerary.find(l=>!progress[l.id])??itinerary[0]):(topics?ordered.find(l=>recommended(l,progress)&&!progress[l.id]):first)
-    ??course.find(l=>progress[l.id]!==7)??course[0]);
+    ??course.find(l=>progress[l.id]<maxStars)??course[0]);
 </script>
 
 <PageHeader photo title={tr('Your practice plan')}
-  eyebrow={ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]+' · '+total*50+' XP'}>
+  eyebrow={ranks[done===course.length?4:done>=10?3:done>=6?2:done>=2?1:0]+' · '+total*xpPerStar+' XP'}>
   <div class="courseMeta">{grades.length} {ui('levels','Stufen')} · {grades.reduce((n,g)=>n+g.units.length,0)} {ui('modules','Module')} · {course.length} {tr('lessons')}</div>
-  <p id="stats">{done} / {course.length} {tr('complete')} · ★ {total} / {course.length*3}</p>
+  <p id="stats">{done} / {course.length} {tr('complete')} · ★ {total} / {course.length*maxStars}</p>
   <progress id="progress" max={course.length} value={done}></progress>
   <button id="resume" class="appAction" onclick={()=>start(next)}>
     {done===course.length?tr('Repeat'):done?tr('Next'):tr('Get started')} · {next.title} →
@@ -158,7 +160,7 @@
 <p class="resultLine"><span id="matches" role="status">{matches?matches+tr(' of ')+course.length+tr(' lessons'):tr('No matching lessons. Change your search or filter.')}</span> {tr('· All lessons available')}</p>
 <details class="rules">
   <summary>{tr('How do I earn stars?')}</summary>
-  {tr('Earn one star for finishing, one for completing every round without mistakes or hints, and one for playing the entire exercise with the microphone. Each new star earns 50 XP.')}
+  <StarGuide/>
 </details>
 <div id="paths">
   {#each groups as group (group.title)}
@@ -230,12 +232,12 @@
 {#snippet lessonList(lessons:Lesson[],all:Lesson[])}
   <div class="list">
     {#each lessons as lesson (lesson.id)}
-      {let n=$derived(stars(progress[lesson.id]))}
+      {let n=$derived(progress[lesson.id])}
       <button class={{recommended:lesson===next,completed:n>0}} onclick={()=>start(lesson)}>
         <strong>{all.indexOf(lesson)+1} · {lesson.title}</strong>
         <span class="lessonBrief">{lessonLocation(lesson).unit.objectives[lesson.id]}</span>
         <span>{topics?tr('Level ')+lessonLocation(lesson).level:lesson.path} · {lengthText(lesson)}</span>
-        <span>{n?'★'.repeat(n)+'☆'.repeat(3-n)+tr(' · Repeat'):
+        <span>{n?starDisplay(n)+tr(' · Repeat'):
           (topics?recommended(lesson,progress):lesson===first)?tr('Recommended →'):tr('Start →')}</span>
       </button>
     {/each}

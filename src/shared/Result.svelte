@@ -1,11 +1,16 @@
 <script lang="ts">
   import {ui} from '../progress/profile.ts';
-  let {hits,errors,detail='',title=''}:{hits:number;errors:number;detail?:string;title?:string}=$props();
+  import type {Snippet} from 'svelte';
+  let {hits,errors,detail='',title='',children}:{hits:number;errors:number;detail?:string;title?:string;children?:Snippet}=$props();
 </script>
 <div class="roundResult" role="status">
   <strong>{title||(errors===0&&hits?ui('Perfect round','Fehlerfreie Runde'):ui('Round complete','Runde beendet'))}</strong>
   <div>{hits} {ui('hits','Treffer')} · {errors} {ui('mistakes','Fehler')}</div>
-  <div class="accuracy"><i style:width={100*hits/Math.max(1,hits+errors)+'%'}></i></div>
+  {#if children}
+    {@render children()}
+  {:else}
+    <div class="accuracy"><i style:width={100*hits/Math.max(1,hits+errors)+'%'}></i></div>
+  {/if}
   {#if detail}<div>{detail}</div>{/if}
 </div>
 <style>
