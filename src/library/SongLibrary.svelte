@@ -15,7 +15,7 @@
   import CommunitySongs from './CommunitySongs.svelte';
   import {libraryScore} from '../studio/community-import.ts';
   import {selectedVideo,type TabChoice} from '../studio/tab-import.ts';
-  import type {CatalogPage,CatalogSong} from '../sync/community-catalog.ts';
+  import type {CatalogSong} from '../sync/community-catalog.ts';
   import Contributions from './Contributions.svelte';
   import {endpoint} from '../sync/community-session.ts';
 
@@ -31,10 +31,11 @@
   let ready=$state(false);
   const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
   const showCommunity=$derived(!!endpoint&&hash==='#community');
-  let results=$state.raw<CatalogPage & {query:string;page:number}>();
+  // Keep the search term across library views. The catalog belongs to each visit.
+  let lastQuery=$state('');
   let choice=$state.raw<TabChoice>();
   function choose(item:CatalogSong){
-    const query=hash==='#community'?results?.query:'';
+    const query=hash==='#community'?lastQuery:'';
     const saved=libraryScore(rows,item);
     const moreVideos=!!(saved&&synced(saved)&&item.videoIds?.length);
     const video=saved?.backing?.kind==='local'&&!moreVideos?undefined:selectedVideo(item,query,moreVideos)??item.shared?.videoId;
@@ -121,9 +122,7 @@
     hash=location.hash;
     if(hash!=='#import')choice=undefined;
     if(hash!=='#add')dropped=[];
-    // Returning from import keeps the search. Editing a contribution can
-    // change the public results, so refresh on the next visit.
-    if(showContributions||hash==='#admin'||hash.startsWith('#share='))results=undefined;
+    if(showContributions||hash==='#admin'||hash.startsWith('#share='))lastQuery='';
     if(!studio)void refresh();
     window.scrollTo(0,0);
   }
@@ -166,7 +165,7 @@
       <a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
   </nav>
   {#if showCommunity}
-    <CommunitySongs songs={rows} {refresh} {choose} bind:results/>
+    <CommunitySongs songs={rows} {refresh} {choose} bind:lastQuery/>
   {:else if showContributions}
     <Contributions songs={rows} {choose}/>
   {:else if showStarters}

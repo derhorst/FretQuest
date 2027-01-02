@@ -14,10 +14,12 @@
   import {libraryScore} from '../studio/community-import.ts';
   import type {Song} from './song-store.ts';
 
-  let {songs,choose,refresh,results=$bindable()}:{
-    songs:Song[];refresh:()=>Promise<void>;choose:(item:CatalogSong)=>void;results?:(CatalogPage & {query:string;page:number});
+  let {songs,choose,refresh,lastQuery=$bindable('')}:{
+    songs:Song[];refresh:()=>Promise<void>;choose:(item:CatalogSong)=>void;lastQuery?:string;
   }=$props();
   let query=$state(''),busy=$state(false),error=$state('');
+  let results=$state.raw<CatalogPage & {query:string;page:number}>();
+  let unavailable=$state(false);
   let pending:AbortController|undefined;
   let importing=$state(''),failed=$state('');
   const entries=$derived([
@@ -30,12 +32,17 @@
     pending=undefined;
     busy=false;
     importing=failed=error='';
+    unavailable=false;
   }
   onMount(()=>{
-    if(results)query=results.query;
-    else void search();
+    query=lastQuery;
+    void search();
     return cancel;
   });
+  function revisit(){
+    // Only reissue a submitted search. Never send text still being edited.
+    if(!document.hidden&&!pending&&query.trim()===lastQuery)void search();
+  }
   async function install(shared:SharedScore,video:string|undefined,item?:CatalogSong){
     if(pending)return;
     const controller=pending=new AbortController();
@@ -45,14 +52,21 @@
       const {installScore}=await import('./install-score.ts');
       await installScore(endpoint,controller.signal,songs,shared,video,item);
       if(!controller.signal.aborted)await refresh();
-    }catch{
-      if(!controller.signal.aborted)failed=id;
+    }catch(e){
+      if(controller.signal.aborted)return;
+      if(e instanceof CommunityError&&(e.status===404||e.status===410)){
+        // A withdrawal can race with a click. Refresh the whole result so a
+        // still-public marker contribution can fall back to manual import.
+        void search(0,true);
+      }else failed=id;
     }finally{
       if(pending===controller){pending=undefined;importing='';}
     }
   }
-  async function search(page=0){
+  async function search(page=0,withdrawn=false){
     cancel();
+    unavailable=withdrawn;
+    if(!page)results=undefined;
     const text=query.trim(),words=terms(text);
     if((text&&!words.length)||words.length>16){
       error=ui('Enter 1 to 16 search terms.','Gib 1 bis 16 Suchbegriffe ein.');
@@ -66,6 +80,7 @@
       const {items,more,scores=[]}=catalogPage(data);
       const files=page&&results?[...results.scores??[],...scores]:scores;
       const rows=page&&results?[...results.items,...items]:items;
+      lastQuery=text;
       results={query:text,page,more,scores:[...new Map(files.map(s=>[s.id,s])).values()],items:[...new Map(rows.map(row=>[row.id,row])).values()]};
     }catch(e){
       if(!controller.signal.aborted)error=e instanceof CommunityError&&e.status===429
@@ -75,6 +90,8 @@
   }
 </script>
 
+<svelte:document onvisibilitychange={revisit}/>
+<svelte:window onpageshow={event=>{if(event.persisted)revisit()}}/>
 <section aria-label={ui('Community songs','Community-Songs')}>
   <form role="search" onsubmit={e=>{e.preventDefault();void search()}}>
     <input type="search" aria-label={ui('Search community songs','Community-Songs suchen')} maxlength={queryLimit}
@@ -93,10 +110,14 @@
       <a href="#add">{ui('Add your own score','Eigene Partitur hinzufügen')}</a>
     {/if}
   </p>
+  {#if unavailable}
+    <p role="status">{ui('This score is no longer shared. Your saved songs are unchanged.',
+      'Diese Partitur wird nicht mehr geteilt. Deine gespeicherten Songs bleiben erhalten.')}</p>
+  {/if}
   {#if busy}<p role="status">{ui('Searching…','Suche …')}</p>{/if}
   {#if error}<p role="alert">{error} <a href="#add">{ui('Import files','Dateien importieren')} →</a></p>{/if}
   {#if matches&&results}
-    {#if !entries.length&&!busy&&!error}
+    {#if !entries.length&&!busy&&!error&&!unavailable}
       <p role="status">{results.query?ui('No matching songs. Try fewer words.','Keine passenden Songs. Versuche es mit weniger Suchbegriffen.'):
         ui('No songs with public names or links yet.','Noch keine Songs mit öffentlichen Namen oder Links.')}
         <a href="#contributions">{ui('My contributions','Meine Beiträge')} →</a>

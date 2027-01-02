@@ -68,8 +68,8 @@
   </div>
 {:else}
   <div class="account">
-    {#each providers.filter(provider=>!githubOnly||provider==='github') as provider}
-      <button class="provider" disabled={disabled||!!pending||!active.includes(provider)} onclick={()=>login(provider)}>
+    {#each active.filter(provider=>!githubOnly||provider==='github') as provider}
+      <button class="provider" disabled={disabled||!!pending} onclick={()=>login(provider)}>
         {ui('Continue with','Weiter mit')} {names[provider]}
       </button>
     {/each}
@@ -83,7 +83,7 @@
     <p>{ui('GitHub sign-in is not configured for this service.','Für diesen Dienst ist die GitHub-Anmeldung noch nicht eingerichtet.')}</p>
   {:else if !active.length}
     <p>{ui('GitHub and Google sign-in have not been configured yet.','Die Anmeldung mit GitHub und Google ist noch nicht eingerichtet.')}</p>
-  {:else if !githubOnly}
+  {:else if !githubOnly&&active.length>1}
     <p>{ui('Use the same provider each time. GitHub and Google have separate contributions.',
       'Nutze immer denselben Anbieter. Beiträge von GitHub und Google bleiben getrennt.')}</p>
   {/if}
