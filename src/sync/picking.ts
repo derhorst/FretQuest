@@ -96,4 +96,45 @@ export function refinePicking(req:RequestData,anchors:Anchor[],audio:Float32Arra
     if(extra)a.extraBars=extra;
     if(Math.abs(span/expected[i]-1)>.2)a.confidence=Math.min(.6,a.confidence);
   }
+
+  // Free-start DTW aligns the *last* occurrence of a repeated opening figure.
+  // Walk back over complete matching bars, not silence or a different intro.
+  // Leave the first distinct chord and the rest of the path exactly in place.
+  const first=cues[0];
+  if(first.length<4 || first.length>32 || first[0].fraction>.01 ||
+    new Set(first.flatMap(c=>c.pcs)).size<3 || anchors[0].seconds<expected[0]*.85)return;
+  const sameFigure=(i:number)=>cues[i].length===first.length && first.every((c,j)=>
+    Math.abs(c.fraction-cues[i][j].fraction)<.01 && c.pcs.join()===cues[i][j].pcs.join());
+  let written=1;
+  while(written<n && sameFigure(written) && Math.abs(lengths[written]/lengths[0]-1)<.02)written++;
+  if(written>8 || anchors.slice(0,written+1).some(a=>a.confidence===undefined || a.extraBars))return;
+  const boundary=anchors[written].seconds;
+  const pace=(boundary-anchors[0].seconds)/written;
+  if(Math.abs(pace/expected[0]-1)>.12)return;
+  const original=evidence(0,anchors[0].seconds,pace);
+  for(let extra=4;extra>=1;extra--){
+    const count=written+extra;
+    const predicted=boundary-count*pace;
+    let best=0,start=-1;
+    for(let j=Math.max(0,Math.floor((predicted-pace*.22)*200));j<=(predicted+pace*.22)*200;j++){
+      const t=j/200,span=(boundary-t)/count;
+      if(flux[j]<.28 || audio[Math.round(t*20)*13+12]<.3)continue;
+      const quality=evidence(0,t,span);
+      if(quality<Math.max(.62,original-.08))continue;
+      let total=quality;
+      for(let b=1;b<count;b++){
+        const fit=evidence(0,t+b*span,span);
+        if(fit<.52){total=0;break;}
+        total+=fit;
+      }
+      if(!total || total/count<.64)continue;
+      const value=total/count+.12*Math.min(1,flux[j]);
+      if(value>best){best=value;start=t;}
+    }
+    if(start<0)continue;
+    for(let i=0;i<written;i++)anchors[i].seconds=start+i*(boundary-start)/count;
+    anchors[written-1].extraBars=extra;
+    anchors[written-1].confidence=Math.min(.6,anchors[written-1].confidence!);
+    break;
+  }
 }

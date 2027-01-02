@@ -4,7 +4,7 @@ import {sections,nextRate,currentIndex,upcomingIndex,type Section} from './secti
 import {Take,takeState} from './take.ts';
 import {starterKey,starterLink,partNames} from '../library/starter-songs.ts';
 import {starterScore} from '../library/starter-score.ts';
-import {activeStarter,barHistory,coachedBar} from './practice-state.ts';
+import {activeStarter,barHistory,coachedBar,songCapo,capoLocked} from './practice-state.ts';
 import {directPlay,songBook,songLoop,songReport,overviewOpen,overviewError,songRoute,inLead} from './practice-state.ts';
 import {analyzing,repeatStatus} from '../sync/repeat-panel.ts';
 import {SongBook,type SongLoop} from './song-book.ts';
@@ -111,6 +111,7 @@ let score: alphaTab.model.Score | null = null;
 let trackIndex = 0;
 let fretboard = new Fretboard();
 let appliedTranspose = 0;
+let capoOverride:number|undefined;
 let mode: Mode = 'wait';
 let listener: GuitarListener | null = null;
 let context: AudioContext | null = null;
@@ -442,7 +443,8 @@ function recordTake(){
 
 function rememberSong() {
   if (scoreFile&&score) void library?.remember(scoreFile,scoreId,trackIndex,backing,backingFile,
-    songDetails(fretboard.tuning,fretboard.uniformCapo??0,targets.filter(t=>t.notes.length).length,score.masterBars.length,score.tempo));
+    songDetails(fretboard.tuning,fretboard.uniformCapo??0,targets.filter(t=>t.notes.length).length,score.masterBars.length,score.tempo),
+    capoOverride);
 }
 
 function clearSong(overview=false) {
@@ -603,7 +605,10 @@ const scoreMarkers = new ScoreMarkers(editor, () => currentTimeline()?.masterBar
   return {x:bounds.visualBounds.x,y:bar.y,w:bar.x+bar.w-bounds.visualBounds.x,h:bar.h};
 });
 
-playerView.subscribe(()=>{
+let editing=false;
+playerView.subscribe(view=>{
+  editing=view==='edit';
+  api.settings.player.scrollMode=scalePage||editing?alphaTab.ScrollMode.Off:alphaTab.ScrollMode.Continuous;
   editor.refreshSync();
   scoreMarkers.refresh();
 });
@@ -634,7 +639,7 @@ function togglePlayback() {
   if (editor.map&&editor.audio.ended) editor.audio.currentTime = 0;
   const start=editor.map?playRecording:()=>api.play();
   // After a blocked start, keep the next Play inside the user's click.
-  if(!editor.video?.needsGesture && $<HTMLInputElement>('countIn').checked)return beginCount(start);
+  if(!editing && !editor.video?.needsGesture && $<HTMLInputElement>('countIn').checked)return beginCount(start);
   start();
 }
 
@@ -896,6 +901,7 @@ api.scoreLoaded.on((loaded) => {
   trackChoices.set(get(activeStarter)?tracks.slice(0,1):tracks);
   const pending = loadingScore;
   loadingScore = undefined;
+  capoOverride=pending?.song?.capoOverride;
   if((pending||get(activeStarter))&&!scalePage){
     const direct=playOnOpen&&!!(pending?.song||get(activeStarter));
     playOnOpen=false;
@@ -1013,8 +1019,17 @@ api.beatMouseDown.on((beat) => {
   placeCursor(false);
 });
 
+function recordingPitch(){
+  const written=score?.tracks[trackIndex]?.staves[0]?.capo??0;
+  const detected=editor.map?.transpose??0;
+  editor.manualTranspose=capoOverride===undefined?undefined:capoOverride-written;
+  if(!scalePage)songCapo.set(scoreFile?{automatic:Math.max(0,written+detected),override:capoOverride}:undefined);
+  return editor.manualTranspose??detected;
+}
+
 function configureTargets(transpose:number){
   if(!score)return;
+  if(transpose || appliedTranspose)api.changeTrackTranspositionPitch(score.tracks,transpose);
   appliedTranspose=transpose;
   fretboard = fretboardFor(score.tracks[trackIndex].staves[0],transpose);
   targets = targetsFor(score, trackIndex, 0, transpose);
@@ -1037,7 +1052,7 @@ function selectTrack(index: number, render: boolean): void {
   if (playing || cancelCount || editor.map) stopPlayback();
   trackIndex = index;
   const track = score.tracks[index];
-  configureTargets(editor.map?.transpose??0);
+  configureTargets(recordingPitch());
   buildTempo();
   if(editor.map) updateRecording();
   setVerdict('', '');
@@ -1049,7 +1064,7 @@ function selectTrack(index: number, render: boolean): void {
 
 /** The tempo mode follows alphaTab's own time axis, which exists once the MIDI data is there. */
 function buildTempo(): void {
-  const transpose=editor.map?.transpose??0;
+  const transpose=recordingPitch();
   if(transpose!==appliedTranspose)configureTargets(transpose);
   marks.clear();
   drawMarks();
@@ -1113,7 +1128,7 @@ function movePlaybackCursor(time:number,scroll:boolean){
 
 function placeCursor(scroll:boolean){
   const beat=mode==='wait'?practice?.current?.data:playbackBeat;
-  overlay.placeCursor(api,beat,scroll,scalePage,!!editor.video);
+  overlay.placeCursor(api,beat,scroll&&!editing,scalePage,!!editor.video);
 }
 
 function followingVideo(){
@@ -1496,7 +1511,7 @@ function finishRound() {
 function showExerciseEnd(){
   if(measuring || !score || !targets.length) return;
   exerciseDone.set(true);
-  if(!scalePage&&get(songReport))requestAnimationFrame(()=>window.scrollTo(0,0));
+  if(!scalePage&&get(songReport))requestAnimationFrame(()=>{if(!editing)window.scrollTo(0,0);});
 }
 
 function repeatExercise(){
@@ -1578,6 +1593,7 @@ function setMode(next: Mode): void {
   if (training() || (scalePage && next === 'tempo')) stopPlayback();
   const previous=mode;
   mode = next;
+  capoLocked.set(next==='rank');
   if(mode!=='tempo')loopRange.set({});
   if(previous!==next){streak.set(0);performanceResult.set(null);stopTracking();}
   if(previous!==next&&score&&!scalePage&&prefs.window!==90)buildTempo();
@@ -1907,6 +1923,20 @@ async function loadFile(file:File){
   catch(error) { setMessage(file.name+tr(' Could not open. ')+(error instanceof Error?error.message:'')); }
 }
 
+function changeCapo(fret?:number){
+  if(!score || !scoreFile || mode==='rank' || get(analyzing) || fret===capoOverride)return;
+  if(fret!==undefined && (!Number.isInteger(fret)||fret<0||fret>24))return;
+  directPlay.set(false);
+  stopAuto();
+  pausePlayback();
+  capoOverride=fret;
+  buildTempo();
+  renderStatus();
+  placeCursor(false);
+  rememberSong();
+  if(editor.map && !editor.video)void editor.analyze();
+}
+
 function changeTrack(index:number){
   directPlay.set(false);
   selectedTrack.set(index);
@@ -2056,7 +2086,7 @@ export const controls={
   markLoop,reviewMistake,trainBar,recordTake,clearTake:()=>take.clear(),
   hearTake:()=>{pausePlayback();void take.replay();},
   markers:editor.markers,
-  loadFile,selectAudio,loadExample,changeTrack,loadVideo,showDiagram,play,restart,
+  loadFile,selectAudio,loadExample,changeTrack,changeCapo,loadVideo,showDiagram,play,restart,
   repeatExercise,advance,changeSpeed:chooseSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
   saveLead:(value:number)=>editor.saveLead(value),
   detach:()=>editor.close(),

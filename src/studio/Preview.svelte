@@ -6,7 +6,7 @@
   import {compactNotation} from '../playback/practice-notation.ts';
   import {playExample} from '../course/listening.ts';
   import {ui} from '../progress/profile.ts';
-  let {score,track=0,current,jump}:{score:at.model.Score;track?:number;current?:number;jump?:(i:number)=>void}=$props();
+  let {score,track=0,transpose=0,current,jump}:{score:at.model.Score;track?:number;transpose?:number;current?:number;jump?:(i:number)=>void}=$props();
   let view:HTMLDivElement;
   let boxes=$state.raw<{x:number;y:number;w:number;h:number;index:number}[]>([]);
   $effect(()=>{
@@ -50,7 +50,7 @@
     if(playing){playing.abort();playing=undefined;return;}
     const source=playing=new AbortController();
     try{
-      const events=targetsFor(score,track).filter(t=>t.notes.length&&t.data.voice.bar.index>=(current??0));
+      const events=targetsFor(score,track,0,transpose).filter(t=>t.notes.length&&t.data.voice.bar.index>=(current??0));
       const notes=events.filter(t=>(t.time??0)-(events[0]?.time??0)<12).slice(0,64);
       await playExample(notes.map(t=>[...t.notes]),false,source.signal,0,notes.map((n,i)=>({
         spacing:Math.max(.14,Math.min(4,notes[i+1]?(notes[i+1].time??0)-(n.time??0):n.duration??1)),up:false

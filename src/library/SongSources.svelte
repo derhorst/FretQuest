@@ -1,5 +1,7 @@
 <script lang="ts">
-  import {actions,libraryStatus,trackChoices,selectedTrack,videoFormOpen} from '../playback/practice-state.ts';
+  import {actions,libraryStatus,trackChoices,selectedTrack,videoFormOpen,songCapo,capoLocked} from '../playback/practice-state.ts';
+  import {analyzing,repeatStatus} from '../sync/repeat-panel.ts';
+  import CapoSelect from './CapoSelect.svelte';
   import {tr} from '../i18n/i18n.ts';
   let video:HTMLInputElement;
   $effect(()=>{if($videoFormOpen)video.focus();});
@@ -20,6 +22,10 @@
       <option value={track.index} disabled={!track.playable}>{track.name}{track.playable?'':tr(' (no tab)')}</option>
     {/each}
   </select></label>
+  {#if $songCapo}
+    <CapoSelect id="playerCapo" automatic={$songCapo.automatic} override={$songCapo.override}
+      disabled={!$actions || $analyzing || $capoLocked || $repeatStatus.mode!=='idle'} change={fret=>$actions.changeCapo(fret)}/>
+  {/if}
   <button id="example" onclick={()=> $actions?.loadExample()}>Load example</button>
   <span id="libraryStatus" role="status">{$libraryStatus}</span>
 </div>

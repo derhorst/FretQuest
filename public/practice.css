@@ -355,7 +355,7 @@ body.playing #play::before {content:'Ⅱ'}
   .gameNav .inner .viewTab:not([aria-pressed]){min-width:28px}
   body.scales .playLine>label{font-size:0;gap:0}
 }
-.playLine label,.sources label.songOnly {display:flex;align-items:center;gap:8px}
+.playLine label,.sources label:not(.file) {display:flex;align-items:center;gap:8px}
 #track {max-width:min(40vw,260px)}
 .sources {gap:8px}
 .sources .file:first-child {background:var(--tint);color:var(--text);border-color:var(--accent)}

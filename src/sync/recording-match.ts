@@ -50,10 +50,17 @@ export function matchRecording(req:RequestData,audio:Float32Array){
   const pitched=timeline.events.filter(e=>e.attack && e.notes.length);
   const picked=!req.estimated && req.bars.length>=9 && pitched.length>=4*(req.bars.length-1)
     && pitched.filter(e=>e.notes.length===1).length>=.75*pitched.length;
+  const shift=(amount:number)=>({...timeline,events:timeline.events.map(e=>({...e,
+    notes:e.notes.map(n=>n+amount).filter(n=>n>=0 && n<=127)}))});
+  if(req.manualTranspose!==undefined){
+    const adjusted=req.manualTranspose ? shift(req.manualTranspose) : timeline;
+    // The manual choice lives on the song. Do not save it as an inferred shift.
+    return {timeline:adjusted,anchors:align(adjusted,audio,picked),transpose:0,picked};
+  }
   const anchors=align(timeline,audio,picked);
   const transpose=candidateShift(timeline,audio);
   if(transpose && timeline.events.every(e=>e.notes.every(n=>n+transpose>=0 && n+transpose<=127))){
-    const shifted={...timeline,events:timeline.events.map(e=>({...e,notes:e.notes.map(n=>n+transpose)}))};
+    const shifted=shift(transpose);
     const proposed=align(shifted,audio,picked);
     if(improves(anchors,proposed))return {timeline:shifted,anchors:proposed,transpose,picked};
   }

@@ -20,7 +20,7 @@ export class SongLibrary {
     libraryStatus.set('');
   }
 
-  async remember(score: File, scoreId: string, track: number, backing?: Backing, audio?: File,details?:Song['details']) {
+  async remember(score: File, scoreId: string, track: number, backing?: Backing, audio?: File,details?:Song['details'],capoOverride?:number) {
     const current=this.current?.scoreId===scoreId?this.current:undefined;
     const linked=current&&withSource(current,backing);
     const song: Song = {
@@ -29,7 +29,7 @@ export class SongLibrary {
       alternates:linked?.alternates,
       title:this.current?.title || get(scoreName) || score.name, artist:this.current?.artist,
       trackName:get(trackChoices)[track]?.name ?? '',
-      details,updated: Date.now()
+      details,capoOverride,updated: Date.now()
     };
     this.current = song;
     libraryStatus.set(tr('Saving locally…'));

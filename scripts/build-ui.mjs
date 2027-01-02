@@ -58,9 +58,11 @@ if(origin&&(new URL(origin).origin!==origin||!origin.startsWith('https://')))
   throw Error('FRETTED_COMMUNITY_ORIGIN must be an HTTPS origin without a path.');
 const browser={outdir,bundle:true,format:'esm',platform:'browser',target:'es2022',minify:true};
 await build({...browser,entryPoints:{'sync-worker':'src/sync/analysis-worker.ts'}});
+const assetVersion=async file=>createHash('sha256').update(await readFile(file)).digest('hex').slice(0,16);
+const workerVersion=await assetVersion(outdir+'/sync-worker.js');
 await build({
   ...browser,
-  define:{COMMUNITY_ORIGIN:JSON.stringify(origin)},
+  define:{COMMUNITY_ORIGIN:JSON.stringify(origin),SYNC_WORKER_VERSION:JSON.stringify(workerVersion)},
   entryPoints:(await readdir('src/entries')).filter(file=>file.endsWith('.ts')).map(file=>'src/entries/'+file),
   splitting:true,chunkNames:'chunks/[hash]',external:['@coderline/alphatab'],
   plugins:[{
@@ -76,6 +78,14 @@ await build({
     }
   }]
 });
+
+// A cached entry script must not start an analysis worker from an older release.
+for(const name of ['songs','practice']){
+  const file=site+'/'+name+'.html';
+  const entry='./dist/'+name+'.js';
+  const version=await assetVersion(outdir+'/'+name+'.js');
+  await writeFile(file,(await readFile(file,'utf8')).replace('src="'+entry+'"','src="'+entry+'?v='+version+'"'));
+}
 
 // Never cache user data. All URLs are relative to the deployed service worker.
 const files=(await readdir(site,{recursive:true})).map(file=>file.replaceAll('\\','/'))

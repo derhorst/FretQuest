@@ -161,3 +161,13 @@ test('truncated, altered and wrong-version projects are rejected before use',asy
   bytes[start+10]=50;
   await assert.rejects(unpack(new Blob([bytes])),/unsupported/);
 });
+
+test('projects preserve a manual capo independently of automatically detected pitch',async()=>{
+  for(const capoOverride of [0,2,7]){
+    const file=pack({...song,capoOverride},scoreFile,audio,{...settings,capoOverride},{score:true,audio:true});
+    const {manifest}=await unpack(file);
+    assert.equal(manifest.settings.capoOverride,capoOverride);
+    assert.equal(manifest.settings.timing?.transpose,undefined);
+  }
+  for(const capoOverride of [-1,1.5,25])assert.throws(()=>cleanSettings({capoOverride}));
+});

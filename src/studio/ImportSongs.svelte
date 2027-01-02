@@ -16,6 +16,7 @@
   import {unpack,type Manifest} from './project.ts';
   import {timingRecords,restorePractice,cleanTiming,type Timing} from './transfer.ts';
   import Preview from './Preview.svelte';
+  import CapoSelect from '../library/CapoSelect.svelte';
   import FindTabs from './FindTabs.svelte';
   import ContributionSummary from './ContributionSummary.svelte';
   import {exactSource,fetchMarkers,libraryScore,linkedVideo,videosFor} from './community-import.ts';
@@ -27,7 +28,7 @@
   import {endpoint} from '../sync/community-session.ts';
 
   let {rows,dropped,refresh,choice,importSource}:{rows:Song[];choice?:TabChoice;importSource:(selection:TabChoice)=>void;dropped:File[];refresh:()=>Promise<void>}=$props();
-  type Row={file:File;print?:Fingerprint;allowGrid?:boolean;pasted?:boolean;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
+  type Row={file:File;capoOverride?:number;print?:Fingerprint;allowGrid?:boolean;pasted?:boolean;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
     title:string;artist:string;audio?:File;audioId?:string;link:string;project?:Manifest;
     suggested?:{title:string;artist:string};album?:string;duration?:number;timing?:Timing;manual?:boolean;error:string;busy:boolean;version:number;complete?:boolean};
   let items=$state<Row[]>([]),audio=$state<File[]>([]),selected=$state(0),text=$state(''),status=$state(''),issue=$state('');
@@ -59,6 +60,9 @@
   const accept=scoreExtensions+',.fretted,audio/*,.flac,.ogg,.opus,.mp3';
   const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
   const playable=(r:Row)=>r.score?listTracks(r.score).filter(t=>t.playable):[];
+  const writtenCapo=(r:Row)=>r.parsed?.details?.capo??0;
+  const manualShift=(r:Row)=>r.capoOverride===undefined?undefined:r.capoOverride-writtenCapo(r);
+  const autoCapo=(r:Row)=>Math.max(0,writtenCapo(r)+(r.timing?.transpose??0));
   function key(r:Row){
     const id=videoId(r.link);
     return r.parsed?songKey(r.parsed.scoreId,r.audioId?{kind:'local',id:r.audioId,name:''}:id?{kind:'youtube',id}:undefined):'';
@@ -146,7 +150,7 @@
   }
   function add(file:File,sound?:File,m?:Manifest){
     items.push({file,title:'',artist:'',link:m?.source.recordingId.startsWith('youtube.')?'https://youtu.be/'+m.source.recordingId.slice(8):'',
-      audio:sound,project:m,error:'',busy:true,version:0});
+      audio:sound,project:m,capoOverride:m?.settings.capoOverride,error:'',busy:true,version:0});
     return items.at(-1)!;
   }
   function attach(r:Row,file?:File){
@@ -259,7 +263,7 @@
     const token=analysis=new AbortController();
     analysisText=tr('Starting analysis…');issue='';
     try{
-      const timing=await analyze(r.score,r.audio,r.audioId,token.signal,msg=>analysisText=msg);
+      const timing=await analyze(r.score,r.audio,r.audioId,token.signal,msg=>analysisText=msg,manualShift(r));
       if(token===analysis)r.timing=cleanTiming(timing);
     }
     catch(e){if(!token.signal.aborted)issue=errorText(e);}
@@ -271,7 +275,12 @@
     try{
       const [file,sound]=await readSong(existing);
       const settings=r.project.settings;
-      await saveSong(existing,file,sound,true,timingRecords(existing,settings.timing));
+      const merged={...existing};
+      if(existing.capoOverride===undefined && existing.track===r.project.source.track && settings.capoOverride!==undefined){
+        merged.capoOverride=settings.capoOverride;
+        if(existing.details)merged.details={...existing.details,capo:settings.capoOverride};
+      }
+      await saveSong(merged,file,sound,true,timingRecords(merged,settings.timing));
       if(!restorePractice({...existing,track:r.project.source.track},settings))throw Error(tr('Save failed. Please check browser memory.'));
       location.assign('practice.html?song='+existing.key);
     }catch(e){issue=errorText(e);}
@@ -318,8 +327,10 @@
             if(!shared||!canSave(r))return;
           }
           const {entry,file,sound}=await prepareSong({title:r.title.trim(),artist:r.artist.trim()},undefined,r.parsed,r.audio,r.link,r.audioId);
-          const settings=r.project?.settings??{timing:shared?.timing??r.timing};
+          const settings={...r.project?.settings,timing:shared?.timing??r.timing};
           const song:Song={...$state.snapshot(entry),workId:r.project?.workId??entry.scoreId,parentScoreId:r.project?.parentScoreId};
+          song.capoOverride=r.capoOverride;
+          if(song.details)song.details.capo=r.capoOverride??autoCapo(r);
           if(contribution?.shared&&contribution.scoreId===song.scoreId){
             const {id,credit,license,url}=contribution.shared;
             song.publication={id,credit,license,url};
@@ -418,7 +429,8 @@
               <div class="pair">
                 {#if !row.pasted}
                   <label>{tr('Track')}
-                    <select disabled={!!row.project} value={row.parsed!.track} onchange={e=>{
+                    <select disabled={!!row.project||!!analysis} value={row.parsed!.track} onchange={e=>{
+                      if(current.capoOverride!==undefined)current.timing=undefined;
                       current.parsed=selectTrack(current.file,current.parsed!.scoreId,current.score!,Number(e.currentTarget.value));
                       if(contribution?.print)void inspect(current,true);
                     }}>
@@ -472,6 +484,14 @@
             {:else}
               {@render fields()}
             {/if}
+            <div class="line">
+              <CapoSelect id="newCapo" automatic={autoCapo(current)} override={current.capoOverride}
+                disabled={!!analysis||saving||duplicate(current)} change={fret=>{
+                  current.capoOverride=fret;
+                  if(current.audio && !current.project)current.timing=undefined;
+                }}/>
+              <small>{ui('Written capo','Kapo laut Partitur')} {writtenCapo(current)}</small>
+            </div>
             {#if contribution&&!row.project}
               {#if matchKind(row)==='musical'}
                 <small>{ui('Same notes and rhythm · formatting differs','Gleiche Noten und gleicher Rhythmus · andere Formatierung')}</small>
@@ -496,7 +516,7 @@
             {#if row.timing}
               {let anchors=$derived(row.timing.anchors)}
               <p>{anchors.length} {ui('markers','Marker')} · {anchors.filter(a=>a.uncertain||(a.confidence??1)<.68).length} {ui('to review','zu prüfen')}{row.timing.meter?' · '+row.timing.meter:''}</p>
-              {#if row.timing.transpose}
+              {#if row.timing.transpose && row.capoOverride===undefined}
                 {let shift=$derived(row.timing.transpose)}
                 {let capo=$derived(row.score.tracks[row.parsed.track].staves[0].capo+shift)}
                 <small>{ui('Recording','Aufnahme')} {shift>0?'+':''}{shift} {ui('semitones','Halbtöne')}
@@ -524,7 +544,7 @@
                     <button class="primary" disabled={saving} onclick={()=>fillMarkers(current,existing!)}>{ui('Import markers & open','Marker übernehmen und öffnen')}</button>
                   {/if}
                 {/if}
-                {#if row.project&&(row.timing||row.project.settings.practice)}
+                {#if row.project&&(row.timing||row.project.settings.practice||row.project.settings.capoOverride!==undefined)}
                   <button disabled={saving} onclick={()=>merge(current,existing!)}>{ui('Fill missing settings & open','Fehlende Einstellungen ergänzen und öffnen')}</button>
                 {/if}
                 <a href={sourceLink(existing)}>{ui('Open saved song','Gespeicherten Song öffnen')}</a>
@@ -537,7 +557,7 @@
             {/if}
             <div class="facts">
               <b>{summary.tempo} BPM · {summary.meter} · {summary.bars} {ui('bars','Takte')}</b>
-              <span>{row.parsed.details?.tuning} · {row.timing?.transpose?ui('Written capo','Kapo laut Partitur'):'Capo'} {row.parsed.details?.capo} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
+              <span>{row.parsed.details?.tuning} · Capo {row.capoOverride??autoCapo(current)} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
               {#if row.album}<small>Album · {row.album}</small>{/if}
               {#if summary.key}<span>{ui('Key','Tonart')} · {summary.key}</span>{/if}
               {#if row.duration}<small>{tr('Recording')} · {Math.round(row.duration)} s</small>{/if}
@@ -545,7 +565,7 @@
               {#if summary.chords.length}<span>{summary.chords.slice(0,18).join(' · ')}{summary.chords.length>18?' …':''}</span>{/if}
               <small>{summary.parts.slice(0,10).map(p=>p.name).join(' → ')}{summary.parts.length>10?' …':''}</small>
             </div>
-            <Preview score={row.score} track={row.parsed.track}/>
+            <Preview score={row.score} track={row.parsed.track} transpose={manualShift(current)??row.timing?.transpose??0}/>
           {/if}
         </section>
       {/if}

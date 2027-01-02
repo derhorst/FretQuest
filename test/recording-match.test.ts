@@ -98,3 +98,42 @@ test('a slower picked bar with matching attacks is not mistaken for extra audio'
   assert.ok(anchors.every(a=>!a.extraBars));
   assert.ok(Math.abs(anchors[5].seconds-anchors[4].seconds-4)<.05);
 });
+
+test('explicit capo overrides inference, including no capo and a capo already in the score',()=>{
+  const {req,audio}=example(2);
+  for(const manualTranspose of [0,2,-1]){
+    const match=matchRecording({...req,manualTranspose},audio);
+    assert.deepEqual(match.timeline.events[0].notes,[48+manualTranspose]);
+    assert.equal(match.transpose,0);
+  }
+  const written={...req,events:req.events.map(e=>({...e,notes:e.notes.map(n=>n+2)}))};
+  const match=matchRecording({...written,manualTranspose:0},audio);
+  assert.deepEqual(match.timeline.events[0].notes,[50]);
+  assert.equal(match.anchors[0].seconds,1);
+});
+
+test('pick the earliest complete opening figure, keeping different intros and pinned starts intact',()=>{
+  const {req,audio,flux}=example(0);
+  const extended={...req,duration:req.duration+4};
+  for(const kind of ['repeated','different','silence','pinned']){
+    const frames=new Float32Array(extended.duration*20*13);
+    const attacks=new Float32Array(extended.duration*200);
+    frames.set(audio,4*20*13);
+    attacks.set(flux,4*200);
+    if(kind!=='silence')for(const sec of [1,3]){
+      frames.set(audio.slice(20*13,60*13),sec*20*13);
+      attacks.set(flux.slice(200,600),sec*200);
+      if(kind==='different')for(let j=sec*20;j<(sec+2)*20;j++){
+        frames.fill(0,j*13,j*13+12);
+        frames[j*13+11]=1;
+      }
+    }
+    const anchors:Anchor[]=req.bars.map(({time},bar)=>({bar,seconds:5+time,confidence:.85}));
+    if(kind==='pinned')anchors[0]={bar:0,seconds:5};
+    refinePicking(extended,anchors,frames,attacks);
+    assert.equal(anchors[0].seconds,kind==='repeated'?1:5,kind);
+    assert.equal(anchors[0].extraBars,kind==='repeated'?2:undefined,kind);
+    assert.equal(anchors[1].seconds,7);
+    assert.equal(anchors.at(-1)?.seconds,29);
+  }
+});

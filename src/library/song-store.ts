@@ -19,6 +19,8 @@ export interface Song {
   publication?:Pick<import('../sync/score-wire.ts').SharedScore,'id'|'credit'|'license'|'url'>;
   track: number;
   trackName: string;
+  /** Chosen fret, independent of automatic recording transposition. */
+  capoOverride?:number;
   backing?: Backing;
   alternates?: Backing[];
   updated: number;

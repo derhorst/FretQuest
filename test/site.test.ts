@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 
 const site='pages-dist';
@@ -27,6 +28,18 @@ test('the offline cache contains the full app and stays inside the Pages project
   }
 });
 
+test('import and player load versioned entry scripts and the current analysis worker',()=>{
+  const version=(path:string)=>createHash('sha256').update(readFileSync(resolve(site,path))).digest('hex').slice(0,16);
+  for(const name of ['songs','practice']){
+    const entry='./dist/'+name+'.js';
+    const page=readFileSync(resolve(site,name+'.html'),'utf8');
+    assert.ok(page.includes('src="'+entry+'?v='+version(entry)+'"'),name);
+  }
+  const workerVersion=version('./dist/sync-worker.js');
+  assert.ok([...files].some(path=>path.startsWith('./dist/chunks/') && path.endsWith('.js') &&
+    readFileSync(resolve(site,path),'utf8').includes(workerVersion)));
+});
+
 test('each page loads its scripts and styles from the site root or a project subdirectory',()=>{
   const home=readFileSync(resolve(site,'index.html'),'utf8');
   assert.match(home,/dist\/home\.js/);
@@ -37,6 +50,7 @@ test('each page loads its scripts and styles from the site root or a project sub
       for(const root of ['https://example.org/','https://example.org/Fretted/']){
         const url=new URL(asset,root+page+'.html');
         assert.ok(url.href.startsWith(root),page+' '+asset);
+        url.search='';
         assert.ok(files.has('./'+url.href.slice(root.length)),page+' '+asset);
       }
     }

@@ -3,6 +3,7 @@ import {tr} from '../i18n/i18n.ts';
 import {targetsFor,recordingTimeline,timelineBars,alignmentEvents} from '../notation/score.ts';
 import {names} from './arrangement.ts';
 import {estimatedScores} from '../notation/text-score.ts';
+import {analysisWorker} from '../sync/worker-client.ts';
 import {importSamples} from '../sync/recording-audio.ts';
 import {detectParts} from '../playback/song-parts.ts';
 import {TimeMap} from '../sync/sync.ts';
@@ -39,13 +40,13 @@ export function checkTimeline(score:model.Score,timing:Timing,duration?:number){
   const bars=timelineBars(recordingTimeline(score,new Settings()));
   new TimeMap(bars,duration||86400).restore(timing.anchors);
 }
-export async function analyze(score:model.Score,file:File,id:string,signal:AbortSignal,status:(text:string)=>void){
+export async function analyze(score:model.Score,file:File,id:string,signal:AbortSignal,status:(text:string)=>void,manualTranspose?:number){
   const lookup=recordingTimeline(score,new Settings());
   const bars=timelineBars(lookup),events=alignmentEvents(score,lookup);
   const estimated=estimatedScores.has(score);
   const {samples,duration}=await importSamples(file,signal);
   signal.throwIfAborted();
-  const worker=new Worker(new URL('./dist/sync-worker.js',document.baseURI),{type:'module'});
+  const worker=analysisWorker();
   try{
     return await new Promise<Timing>((resolve,reject)=>{
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
@@ -59,7 +60,7 @@ export async function analyze(score:model.Score,file:File,id:string,signal:Abort
           resolve({anchors:map.anchors,meter:data.meter,transpose:data.transpose||undefined});
         }catch(e){reject(e);}
       };
-      worker.postMessage({id,samples,estimated,bars,events,duration,fixed:[]},[samples.buffer]);
+      worker.postMessage({id,samples,estimated,bars,events,duration,fixed:[],manualTranspose},[samples.buffer]);
     });
   }finally{worker.terminate();}
 }

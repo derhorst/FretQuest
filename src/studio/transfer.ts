@@ -12,6 +12,7 @@ import type {Replay,Section} from '../sync/repeat.ts';
 
 export type Timing={anchors:Anchor[];meter?:Meter;transpose?:number;repeat?:'original'|{sections:Section[];replays:Replay[]}};
 export type Settings={
+  capoOverride?:number;
   timing?:Timing;
   practice?:{order:number[];layout?:Boundary[];lead:boolean};
 };
@@ -51,6 +52,10 @@ export function cleanTiming(t:Timing):Timing{
 }
 export function cleanSettings(input:Settings):Settings{
   const result:Settings={};
+  if(input.capoOverride!==undefined){
+    if(!Number.isInteger(input.capoOverride)||input.capoOverride<0||input.capoOverride>24)invalid();
+    result.capoOverride=input.capoOverride;
+  }
   if(input.timing)result.timing=cleanTiming(input.timing);
   const p=input.practice;
   if(p){
@@ -64,7 +69,7 @@ const partPrefix=(id:Identity)=>'parts.'+(syncKey(id)||id.scoreId)+'.'+id.track+
 export function settingsFor(song:Song):Settings{
   const id=identity(song),key=syncKey(id);
   const data=key&&JSON.parse(records.getItem(key)??'null');
-  const result:Settings={};
+  const result:Settings={capoOverride:song.capoOverride};
   if(data){
     const repeat=records.getItem(key+'.repeat');
     result.timing={anchors:Array.isArray(data)?data:data.anchors,

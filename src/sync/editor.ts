@@ -8,6 +8,7 @@ import {tr} from '../i18n/i18n.ts';
 import {fileId} from '../library/file-id.ts';
 import {scorePrint} from './fingerprint.ts';
 import {RecordingAudio} from './recording-audio.ts';
+import {analysisWorker} from './worker-client.ts';
 import {isHash} from './community-wire.ts';
 import {communityTarget} from './community-client.ts';
 import {bestMatches,type Match,type Profile,type MatchProvider} from './matching.ts';
@@ -34,6 +35,7 @@ const stamp = (s: number) => Math.floor(s / 60) + ':' + (s % 60).toFixed(2).padS
 
 
 export class Editor {
+  manualTranspose?:number;
   fingerprint?:import('./community-client.ts').CommunityTarget['fingerprint'];
   readonly local = new Audio();
   video?: Youtube;
@@ -317,7 +319,7 @@ export class Editor {
     if (this.map) this.status(tr('Analysis canceled'));
   }
 
-  private async analyze() {
+  async analyze() {
     this.matchRevision++;
     const map = this.map;
     if (!map || !this.source || document.body.dataset.mode === 'rank') return;
@@ -330,7 +332,7 @@ export class Editor {
     };
     let worker:Worker|undefined;
     try {
-      worker = this.worker = new Worker(new URL('./dist/sync-worker.js',document.baseURI),{type:'module'});
+      worker = this.worker = analysisWorker();
       analyzing.set(true);
       this.status(tr('Starting analysis…'));
       worker.onerror = ()=>{if(worker===this.worker) fail(tr('Could not start analysis.'));};
@@ -341,8 +343,9 @@ export class Editor {
         this.cancelAnalysis();
         try { map.restore(data.anchors); map.meter=data.meter; map.transpose=data.transpose??0; }
         catch { return fail(tr('No clear bar sequence found.')); }
-        this.save(data.adjusted===undefined ? undefined :
-          tr('Chord matching · ')+data.adjusted+tr(' markers adjusted'));
+        const first=map.anchors[0];
+        this.save(data.adjusted ? tr('Chord matching · ')+data.adjusted+tr(' markers adjusted')
+          : first?.bar===0 ? map.bars[0].label+' · '+stamp(first.seconds) : undefined);
         this.restoreVersion();
       };
       const source=this.source;
@@ -350,7 +353,7 @@ export class Editor {
       if(worker!==this.worker || source!==this.source)return;
       this.finishProfile(sound);
       if(!this.profile)throw Error('Missing recording profile');
-      worker.postMessage({pcm,id:this.profile.recordingId,estimated:source.estimated,
+      worker.postMessage({pcm,id:this.profile.recordingId,estimated:source.estimated,manualTranspose:this.manualTranspose,
         events:this.events,bars:map.bars,duration:map.duration,fixed});
     } catch { if(worker===this.worker)fail(tr('Analysis unavailable.')); }
   }

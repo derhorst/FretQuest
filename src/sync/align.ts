@@ -5,6 +5,8 @@ import type { Anchor, Bar } from './sync.ts';
 export interface EventNote { untimed?:boolean; time:number; duration:number; notes:number[]; attack:boolean }
 export interface RequestData {
   estimated?:boolean;
+  /** Explicit semitones relative to the written capo. Zero also disables inference. */
+  manualTranspose?:number;
   bars:Bar[]; events:EventNote[]; duration:number; fixed:Anchor[]; id:string;
 }
 const hz = 20, stride = 13; // twelve pitch classes and one onset channel
