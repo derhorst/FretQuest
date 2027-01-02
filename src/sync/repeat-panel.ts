@@ -1,6 +1,6 @@
 import {writable} from 'svelte/store';
 import {tr} from '../i18n/i18n.ts';
-import {restoreChoice,detectSections,makePracticeVersion,type PracticeVersion} from './repeat.ts';
+import {restoreChoice,suggestRepeats,makePracticeVersion,type PracticeVersion} from './repeat.ts';
 import type {TimeMap} from './sync.ts';
 import type {EventNote} from './align.ts';
 
@@ -45,11 +45,7 @@ export class RepeatPanel {
   }
 
   update(map:TimeMap,events:EventNote[]){
-    const sections=detectSections(map,events);
-    let suggestion:PracticeVersion|undefined;
-    if(sections.length){
-      try {suggestion=makePracticeVersion(map,sections);} catch { /* Allow manual setup. */ }
-    }
+    const suggestion=suggestRepeats(map,events);
     this.setup={map,suggestion,actions:this};
     repeatSetup.set(this.setup);
   }

@@ -2,7 +2,8 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {linkedVideo,fetchMarkers} from '../src/studio/community-import.ts';
 import {timingRecords} from '../src/studio/transfer.ts';
-import {sameVideoDuration,videoReference,videoTiming} from '../src/sync/video-reference.ts';
+import {sameVideoDuration,videoOverviewMap,videoReference,videoTiming} from '../src/sync/video-reference.ts';
+import {makePracticeVersion,repeatChoice} from '../src/sync/repeat.ts';
 import {TimeMap} from '../src/sync/sync.ts';
 import {connectCommunity} from '../src/sync/community-client.ts';
 import {rankMatches} from '../src/sync/matching.ts';
@@ -18,6 +19,34 @@ const entry={version:1,id:'take1',scoreId,recordingId:audio,videoIds:[video],dur
 const song:Song={key:songKey(scoreId),scoreId,title:'Test',name:'test.gp',track:0,trackName:'Guitar',
   updated:1,backing:{kind:'youtube',id:video}};
 const storage=(data:Map<string,string>)=>({getItem:(key:string)=>data.get(key)??null});
+
+test('a saved video overview uses local timing without consuming pending community markers',()=>{
+  const key=prefix+id;
+  const data=new Map([[key+'.reference',JSON.stringify(entry)]]);
+  const preview=()=>videoOverviewMap(storage(data),key,bars,()=>assert.fail('no repeats requested'));
+  assert.equal(preview()?.duration,12);
+  assert.equal(preview()?.hasSync,false);
+  data.set(key,JSON.stringify(anchors));
+  assert.equal(preview()?.duration,12.4);
+  data.set(key,JSON.stringify({version:2,anchors}));
+  data.set(key+'.duration','15');
+  assert.equal(preview()?.duration,15);
+  assert.equal(preview()?.media(6),7.8);
+  assert.equal(data.get(key+'.reference'),JSON.stringify(entry));
+  data.set(key,'invalid');
+  assert.equal(preview(),undefined);
+});
+
+test('the offline video overview follows the saved repeat version',()=>{
+  const key=prefix+id;
+  const original=new TimeMap(bars,15);
+  original.restore(anchors);
+  const plan=makePracticeVersion(original,[{first:0,end:3,missing:1}]);
+  const data=new Map([[key+'.duration','15'],[key,JSON.stringify(anchors)],[key+'.repeat',repeatChoice(plan)]]);
+  const preview=videoOverviewMap(storage(data),key,bars,()=>[]);
+  assert.equal(preview?.duration,plan.map.duration);
+  assert.equal(preview?.media(9),plan.map.media(9));
+});
 
 test('a cued video can round up to a whole second without stretching the recording',()=>{
   assert.ok(sameVideoDuration(187.16,188));

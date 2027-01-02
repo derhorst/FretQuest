@@ -72,6 +72,7 @@ export class Youtube {
   private at=0;
   buffering=false;
   private cued=false;
+  private counting=false;
   private startRequest?:StartRequest;
   private retry=false;
   get starting(){return !!this.startRequest;}
@@ -113,7 +114,7 @@ export class Youtube {
             data===100 ? tr('Video not available or private.') : tr('YouTube errors ')+data+tr('. Try another video.')),
           onPlaybackRateChange:({data}:{data:number})=>this.setRate(data),
           onAutoplayBlocked:()=>{
-            if(this.disposed)return;
+            if(this.disposed || this.counting)return;
             if(this.startRequest)return this.startFailed(true);
             this.buffering=false;
             this.paused=true;
@@ -149,6 +150,12 @@ export class Youtube {
   }
 
   private handleState(data:number){
+    if(this.counting){
+      // Some embeds briefly announce BUFFERING or PLAYING after seekTo.
+      // Keep these events out of the transport and the scoring clock.
+      if(data===1)this.player?.pauseVideo();
+      return;
+    }
     this.buffering=data===3;
     if(this.startRequest){
       if(data!==1 && data!==0)return;
@@ -169,6 +176,7 @@ export class Youtube {
   }
 
   private poll() {
+    if(this.counting)return;
     if(this.cued&&this.pending!==undefined)return;
     const now=performance.now(), time=this.player!.getCurrentTime();
     if(!Number.isFinite(time)) return;
@@ -246,11 +254,35 @@ export class Youtube {
     this.player!.setPlaybackRate(value);
   }
   get rates(){return this.player?.getAvailablePlaybackRates() ?? [1];}
+
+  /** CUED has only a thumbnail. Request the start position and pause in the
+   * same turn. On resume leave the already paused video and its buffer alone. */
+  holdForCountIn(){
+    const player=this.player;
+    if(!player || !this.readyState || this.disposed || this.starting || this.counting)return;
+    this.counting=true;
+    if(this.cued){
+      try{
+        player.seekTo(this.pending??0,true);
+        player.pauseVideo();
+      }catch{ /* A cued player can still be started normally on the downbeat. */ }
+    }else if(!this.paused){
+      this.paused=true;
+      player.pauseVideo();
+    }
+    return ()=>{
+      this.counting=false;
+      if(this.disposed)return;
+      // A blocked seek may still need to be sent when starting the section.
+      if(this.cued && player.getPlayerState()!==5 &&
+        (this.pending===undefined || Math.abs(player.getCurrentTime()-this.pending)<=.35))this.cued=false;
+    };
+  }
   // playVideo() returns immediately, even when the iframe stays paused.
   // Keep the transport pending until YouTube confirms actual playback.
   async play(){
     const player=this.player;
-    if(!player||!this.readyState||this.startRequest)throw new DOMException('Not ready','AbortError');
+    if(!player||!this.readyState||this.startRequest||this.counting)throw new DOMException('Not ready','AbortError');
     if(!this.paused)return;
     this.retry=false;
     return new Promise<void>((resolve,reject)=>{

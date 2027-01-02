@@ -48,6 +48,13 @@ export function detectSections(map:TimeMap,events:EventNote[]):Section[]{
   return regions;
 }
 
+export function suggestRepeats(map:TimeMap,events:EventNote[]){
+  const sections=detectSections(map,events);
+  if(sections.length){
+    try {return makePracticeVersion(map,sections);} catch { /* Allow manual setup. */ }
+  }
+}
+
 /** Build a separate, strictly increasing timeline. The source map and local
  * templates are never written back with virtual playback positions. */
 export function makePracticeVersion(original:TimeMap,sections:Section[]):PracticeVersion {

@@ -22,6 +22,7 @@ const local:RecordProvider={
 const allowed=/^guitar-detect\.(scale-best|rank|frets|chords|learn|sync)\.v1\./;
 let provider:RecordProvider|undefined;
 let cache=new Map<string,string>();
+let keys:string[]=[];
 function warn(){
   if(document.getElementById('dbNotice')) return;
   const note=document.createElement('div');
@@ -32,6 +33,7 @@ function warn(){
 export async function initRecords(source:RecordProvider=local){
   try {
     cache=await source.load();
+    keys=[];
     provider=source;
     // Keep legacy values as a fallback until the migration is durable.
     for(const key of Object.keys(localStorage)){
@@ -60,7 +62,13 @@ export function storeRecord(key:string,value:string){
 }
 export const records={
   get length(){return provider?cache.size:localStorage.length;},
-  key:(i:number)=>provider?[...cache.keys()][i]??null:localStorage.key(i),
+  key(i:number){
+    if(!provider)return localStorage.key(i);
+    // Updates preserve Map order and new entries only append. Avoid copying
+    // the whole library for every key while looking up a song's recordings.
+    if(keys.length!==cache.size)keys=Array.from(cache.keys());
+    return keys[i]??null;
+  },
   getItem:(key:string)=>provider?cache.get(key)??null:localStorage.getItem(key),
   setItem:storeRecord
 };

@@ -436,13 +436,10 @@ export class Editor {
         }
       } catch { this.status(tr('Could not load saved markers')); }
       if(this.video) this.guide.open(this.map,scoreId,this.active);
-      else {
-        try {
-          storeRecord(this.key+'.label',name+' · '+stamp(duration));
-          storeRecord(this.key+'.duration',String(duration));
-        }
-        catch { /* Older recordings can still be identified by their hash. */ }
-      }
+      try {
+        if(!this.video)storeRecord(this.key+'.label',name+' · '+stamp(duration));
+        if(records.getItem(this.key+'.duration')!==String(duration))storeRecord(this.key+'.duration',String(duration));
+      }catch{ /* Playback can proceed without cached overview metadata. */ }
       this.repeats.update(this.map,events);
       communityTarget.set(undefined);
       this.profile=undefined;

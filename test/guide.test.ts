@@ -2,9 +2,27 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {project,scoreTemplate,localTemplates,offsetDraft} from '../src/sync/guide.ts';
 import {TimeMap} from '../src/sync/sync.ts';
+import {initRecords,records,reflectRecords} from '../src/progress/shared.ts';
 
 const bars=[0,2,4,7,10].map((time,i)=>({time,label:String(i)}));
 const local={name:'take',local:true,times:[1,3,6,9,12]};
+
+test('looking up local video templates scans a large library once and picks up appended entries',async t=>{
+  for(const [key,value] of Object.entries({window:new EventTarget(),localStorage:{setItem(){}}})){
+    const old=Object.getOwnPropertyDescriptor(globalThis,key);
+    Object.defineProperty(globalThis,key,{configurable:true,value});
+    t.after(()=>{if(old)Object.defineProperty(globalThis,key,old);else Reflect.deleteProperty(globalThis,key);});
+  }
+  const data=new Map<string,string>();
+  for(let i=0;i<1000;i++)data.set('guitar-detect.sync.v1.other.'+i,'[]');
+  const keys=t.mock.method(data,'keys');
+  await initRecords({load:async()=>data,put:async()=>{}});
+  assert.equal(localTemplates(records,'score',bars).length,0);
+  assert.equal(keys.mock.callCount(),1);
+  reflectRecords(new Map([['guitar-detect.sync.v1.score.'+'a'.repeat(64),'[{"bar":0,"seconds":1}]']]));
+  assert.deepEqual(localTemplates(records,'score',bars)[0].times,[1,3,5,8,11]);
+  assert.equal(keys.mock.callCount(),2);
+});
 
 test('one video offset moves the whole performance without changing bar lengths or clipping markers',()=>{
   const map=new TimeMap(bars,13);

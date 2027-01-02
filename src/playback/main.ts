@@ -43,6 +43,8 @@ import {calibrationDots,calibrationText,heardNote,leaderboard,level,pauseMenu,pr
 import { mountScales, recordScaleStart, startBpm, goalBpm, stepBpm, nextRoot } from '../scales/scale-panel.ts';
 import { nextScaleRound, perfectScale, scaleBest } from '../scales/scales.ts';
 import { Youtube, videoId } from '../sync/youtube.ts';
+import {videoOverviewMap} from '../sync/video-reference.ts';
+import {identity,syncKey} from '../studio/transfer.ts';
 import { fileId } from '../library/file-id.ts';
 import { ScoreMarkers } from '../sync/score-markers.ts';
 import { Editor } from '../sync/editor.ts';
@@ -170,12 +172,12 @@ loopRange.subscribe(range=>{
   activeBar=undefined;passes=0;dirty=false;
   outcomes.clear();coachedBar.set(undefined);take.stop();
 });
-function setupBars(duration:number){
+function setupBars(duration:number,arrangement:string,mediaDuration?:number){
   activeBar=undefined;coachedBar.set(undefined);
   const last=played.at(-1);
-  historyId=scoreId&&!scalePage?'bars.'+(editor.arrangementKey||scoreId)+'.'+trackIndex:'';
+  historyId=scoreId&&!scalePage?'bars.'+arrangement+'.'+trackIndex:'';
   const stats=historyId?loadProgress<number[][]>(historyId,[]):[];
-  const length=editor.map?.duration??Math.max(duration,(last?.time??0)+(last?.duration??0));
+  const length=mediaDuration??Math.max(duration,(last?.time??0)+(last?.duration??0));
   bars=scalePage?[]:sections(played,length);
   bars.forEach((bar,i)=>{
     const row=stats[i];
@@ -200,7 +202,7 @@ function setupBars(duration:number){
     return {label,repeat,pattern:sounds.filter((v,j)=>v!==sounds[j-1]).join('/')};
   });
   const prior=session;
-  book=new SongBook({id:editor.arrangementKey||scoreId,scoreId,track:trackIndex,info,bars,tempo:score.tempo,
+  book=new SongBook({id:arrangement,scoreId,track:trackIndex,info,bars,tempo:score.tempo,
     duration:length,prefix:ui('Part','Teil')});
   songBook.set(book);
   if(prior){
@@ -261,9 +263,15 @@ function songHref(){
 
 function showOverview(){
   pauseForMenu();
+  // Going back during a slow load must cancel the pending start as well.
+  if(editor.video && !editor.video.readyState && library?.entry?.backing?.kind==='youtube'){
+    editor.close();
+    restore={song:library.entry};
+  }
   loopRange.set({});
   overviewOpen.set(true);
   playerView.set('play');
+  if(deferredVideo())buildTempo();
   window.scrollTo(0,0);
 }
 
@@ -285,8 +293,27 @@ function editParts(layout?:Boundary[]){
   songBook.set(book);
 }
 
+function deferredVideo(){
+  const song=restore?.song;
+  return inOverview && !restore?.audio && song?.backing?.kind==='youtube'?song:undefined;
+}
+
+// Keep the iframe out of the hidden player. Resolve section positions and
+// coaching speeds only after YouTube has supplied the real playback clock.
+function loadOverviewVideo(view:PlayerView,start:()=>void){
+  const song=deferredVideo();
+  if(song?.backing?.kind!=='youtube')return false;
+  restore=undefined;
+  playerView.set(view);
+  overviewOpen.set(false);
+  window.scrollTo(0,0);
+  openVideo(song.backing.id,start);
+  return true;
+}
+
 function openPlayer(){
   if(get(videoLoading))return;
+  if(loadOverviewVideo('play',openPlayer))return;
   playerView.set('play');
   overviewOpen.set(false);
   loopRange.set({});
@@ -332,11 +359,13 @@ function launch(span:Span,kind:'play'|SongLoop['kind'],lead:boolean,autoplay=tru
 }
 
 function startPart(span:Span,repeat:boolean,lead:boolean){
+  if(loadOverviewVideo(repeat?'practice':'play',()=>startPart(span,repeat,lead)))return;
   launch(span,repeat?'loop':'play',lead);
 }
 
 function openCoach(lead:boolean,span?:Span){
   if(!book)return;
+  if(loadOverviewVideo('practice',()=>openCoach(lead,span)))return;
   const plan=book.recommend(bars,rates(),span);
   launch(plan,'coach',lead,true,plan);
 }
@@ -472,6 +501,7 @@ function beginCount(start:()=>void){
   if(!editor.map)api.player?.output.activate();
   const ctx=new AudioContext({latencyHint:'interactive'});
   let silence: (()=>void) | undefined;
+  let releaseVideo: (()=>void) | undefined;
   // A direct link may load before the browser permits audio playback. Leave
   // Play available for the first user gesture instead of hanging at 0 / 4.
   const activation=window.setTimeout(()=>{
@@ -480,6 +510,7 @@ function beginCount(start:()=>void){
   const clear=()=>{
     clearTimeout(activation);
     silence?.();
+    releaseVideo?.();
     void ctx.close();
     cancelCount=undefined;
     countProgress.set('');
@@ -501,11 +532,10 @@ function beginCount(start:()=>void){
     countProgress.set(label);
     if(editor.map)listenLabel.set('■ '+label);
   };
-  // The iframe is already cued. Leave its clock and sound untouched for
-  // the full count-in, including when resuming from a paused position.
   display(0);
   void ctx.resume().then(()=>{
     if(!ctxIsActive()) return;
+    releaseVideo=editor.video?.holdForCountIn();
     silence=countIn(ctx,pattern,display,()=>{
       clear();
       start();
@@ -722,20 +752,23 @@ function loadVideo(link:string){
   openVideo(id);
 }
 
-function openVideo(id:string) {
+function openVideo(id:string,onReady?:()=>void) {
   const prepared=prepareRecording();
   if(!prepared){videoLoading.set(false);return;}
   editor.close();
   api.stop();
   videoLoading.set(true);
   setVideoRate(1);
+  $<HTMLInputElement>('youtubeUrl').value = 'https://youtu.be/'+id;
   videoFormOpen.set(false);
   $('videoBox').hidden=false;
   recordingInfo.set(tr('Loading YouTube…'));
   const frame=document.createElement('div');
+  const view=get(playerView);
   $('videoFrame').replaceChildren(frame);
   const video:Youtube=new Youtube({
     ready(duration){
+      const resume=onReady && !inOverview && get(playerView)===view;
       api.stop();
       document.body.classList.add('video');
       const song=library?.entry;
@@ -746,7 +779,8 @@ function openVideo(id:string) {
       rememberSong();
       speedSelect.replaceChildren(...video.rates.map(rate=>new Option(Math.round(rate*100)+' %',String(rate))));
       videoLoading.set(false);
-      startDirectSong();
+      if(resume)onReady();
+      else startDirectSong();
     },
     state(active,ended){
       videoLoading.set(video.starting?'starting':video.buffering);
@@ -764,6 +798,12 @@ function openVideo(id:string) {
     rate:setVideoRate,
     error(message){
       directPlay.set(false);
+      if(onReady && !video.readyState && library?.entry?.backing?.kind==='youtube'){
+        // Keep the selected song and let the next click retry YouTube.
+        showOverview();
+        overviewError.set(message);
+        return;
+      }
       editor.close();
       videoFormOpen.set(true);
       if(inOverview)overviewError.set(message);
@@ -860,7 +900,7 @@ api.scoreLoaded.on((loaded) => {
   selectedTrack.set(first.index);
   if (pending) {
     scoreFile = pending.file;
-    if(pending.song?.backing?.kind==='youtube'&&!pending.audio)videoLoading.set(true);
+    if(pending.song?.backing?.kind==='youtube'&&!pending.audio&&!inOverview)videoLoading.set(true);
     if (pending.song?.backing || pending.audio) restore = {song:pending.song,audio:pending.audio};
   }
   selectTrack(first.index, first.index !== 0);
@@ -887,9 +927,9 @@ api.midiLoaded.on(() => {
 function restoreRecording(){
   if(!restore || !score) return;
   const {song,audio} = restore;
-  restore = undefined;
+  if(deferredVideo())return;
+  restore=undefined;
   if (song?.backing?.kind === 'youtube' && !audio) {
-    $<HTMLInputElement>('youtubeUrl').value = 'https://youtu.be/'+song.backing.id;
     openVideo(song.backing.id);
   } else if (audio) void openAudio(audio);
 }
@@ -992,7 +1032,9 @@ function buildTempo(): void {
     return;
   }
   played = playbackTargetsFor(score, trackIndex, lookup);
-  const map = editor.map;
+  const saved=deferredVideo();
+  const arrangement=saved?syncKey(identity(saved)):editor.arrangementKey||scoreId;
+  const map=saved?videoOverviewMap(records,arrangement,timelineBars(lookup),()=>alignmentEvents(score!,lookup)):editor.map;
   cursorTimeline=cursorPoints(score.tracks[trackIndex].staves[0],lookup,map);
   visualTime=playhead();
   playbackBeat=cursorAt(cursorTimeline,visualTime);
@@ -1011,7 +1053,7 @@ function buildTempo(): void {
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
   }
   const finalBar=lookup.masterBars.at(-1);
-  setupBars(finalBar?lookup.tickToTime(finalBar.end,false)/1000:0);
+  setupBars(finalBar?lookup.tickToTime(finalBar.end,false)/1000:0,arrangement,map?.duration);
   tempo = new TempoModePractice<Beat>(matcher, played, {
     ...recognition,
     allowChangeNoise:!!map,onTime:scalePage||mode==='rank'?.09:prefs.window/1000,
@@ -1827,7 +1869,13 @@ function changeTrack(index:number){
   directPlay.set(false);
   selectedTrack.set(index);
   selectTrack(index,true);
-  if(library?.active && !restore && (!backing || editor.map))rememberSong();
+  const saved=deferredVideo();
+  if(saved){
+    // Changing tracks in the overview must keep the linked video even
+    // though its playback source has not been opened yet.
+    backing=saved.backing;
+    rememberSong();
+  }else if(library?.active && !restore && (!backing || editor.map))rememberSong();
 }
 
 function restart(){

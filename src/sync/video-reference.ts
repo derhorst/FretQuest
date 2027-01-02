@@ -3,10 +3,32 @@ import {cleanAnchors,type Anchor} from './anchors.ts';
 import {timingIssue} from './community-rating.ts';
 import {isHash,validDuration} from './community-wire.ts';
 import type {Template} from './guide.ts';
-import {TimeMap} from './sync.ts';
+import {TimeMap,type Bar} from './sync.ts';
+import {restoreChoice,suggestRepeats} from './repeat.ts';
+import type {EventNote} from './align.ts';
 
 type StorageReader=Pick<Storage,'getItem'>;
 type Reference={duration:number;anchors:Anchor[]};
+
+// The library overview only needs section times. Never accept or consume an
+// imported reference here: the actual video duration is checked on playback.
+export function videoOverviewMap(storage:StorageReader,key:string,bars:Bar[],events:()=>EventNote[]){
+  try{
+    const data=JSON.parse(storage.getItem(key)??'[]');
+    const duration=Number(storage.getItem(key+'.duration'));
+    const map=new TimeMap(bars,validDuration(duration)?duration:86400);
+    map.restore(data?.version===2?data.anchors:data);
+    // Older entries only stored the anchors. Estimate the end from the last
+    // segment, keeping the score's own duration if there is no mapping.
+    const end=validDuration(duration)?duration:map.media(bars.at(-1)!.time);
+    if(!validDuration(end))return;
+    const preview=new TimeMap(bars,end);
+    preview.restore(map.anchors);
+    const choice=storage.getItem(key+'.repeat');
+    if(!choice||choice==='original')return preview;
+    return restoreChoice(choice,preview,suggestRepeats(preview,events()))?.map??preview;
+  }catch{return;}
+}
 
 export function sameVideoDuration(recording:number,video:number){
   // A cued iframe may report the length rounded up to the next whole second.

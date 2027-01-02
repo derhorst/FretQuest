@@ -3,6 +3,7 @@
   import {nextName,streak,boosted,inLead,countProgress} from './practice-state.ts';
   import {ui} from '../progress/profile.ts';
   import {actions,upcoming,progress,verdict,heardNote,level} from './practice-state.ts';
+  let expanded=$state(false);
 </script>
 {#if $boosted}{#key $boosted}<div class="boostToast">↑ {$boosted} BPM</div>{/key}{/if}
 <div class="status">
@@ -26,10 +27,16 @@
     <div id="heard" class={["big",{idle:!$heardNote}]}>{$heardNote || "–"}</div>
     <div class="bar"><div id="level" style:width={$level+"%"}></div></div>
   </div>
-  <div>
-    <h2><span class="progressTitle">Progress</span> <span id="progressText" style="text-transform: none; letter-spacing: 0">{$progress.done}{tr(" of ")}{$progress.total}</span></h2>
+  <div class={["progressCard",{expanded}]}>
+    <div class="progressHeading">
+      <h2><span class="progressTitle">Progress</span> <span id="progressText">{$progress.done}{tr(" of ")}{$progress.total}</span></h2>
+      <button class="breakdown" aria-expanded={expanded} aria-controls="stats" aria-label={tr('Statistics')} title={tr('Statistics')} onclick={()=>expanded=!expanded}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" stroke-width="2"><path d="M3 14V9M8 14V3M13 14V6"/></svg>
+        <span>Statistics</span>
+      </button>
+    </div>
     <div class="bar"><div id="progress" style:width={($progress.total?100*$progress.done/$progress.total:0)+"%"}></div></div>
-    <details class="breakdown"><summary>Statistics</summary><div id="stats" class="sub">{$progress.details}</div></details>
-    <div id="verdict" class="verdict {$verdict.kind}">{$verdict.text}</div>
+    <div id="verdict" class="verdict {$verdict.kind}" title={$verdict.text}>{$verdict.text}</div>
+    <div id="stats" class="sub" hidden={!expanded}>{$progress.details}</div>
   </div>
 </div>

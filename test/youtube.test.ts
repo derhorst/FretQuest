@@ -17,7 +17,7 @@ function mockIframe(t:TestContext,Player:unknown){
 }
 
 async function waitingPlayer(t:TestContext){
-  let now=0, state=5, commands=0, active=false, time=0;
+  let now=0, state=5, commands=0, pauses=0, active=false, time=0;
   const seeks:number[]=[];
   t.mock.method(performance,'now',()=>now);
   let handlers!:{onReady(e:{target:Player}):void;onStateChange(e:{data:number}):void;onAutoplayBlocked():void};
@@ -32,7 +32,7 @@ async function waitingPlayer(t:TestContext){
     getPlaybackRate(){return 1;}
     seekTo(value:number){seeks.push(value);time=value;}
     playVideo(){commands++;}
-    pauseVideo(){emit(2);}
+    pauseVideo(){pauses++;emit(2);}
     destroy(){}
   }
   function emit(data:number){state=data;handlers.onStateChange({data});}
@@ -43,9 +43,43 @@ async function waitingPlayer(t:TestContext){
   handlers.onReady({target:player});
   emit(5);
   tick();
-  return {video,emit,advance,block:handlers.onAutoplayBlocked,commands:()=>commands,active:()=>active,
+  return {video,emit,advance,block:handlers.onAutoplayBlocked,commands:()=>commands,pauses:()=>pauses,active:()=>active,
     silentPlay:()=>{state=1;},seeks,position:(s:number)=>{time=s;}};
 }
+
+test('a cued video prepares the selected position and stays paused throughout the count-in',async t=>{
+  const {video,emit,commands,pauses,advance,active,seeks}=await waitingPlayer(t);
+  video.currentTime=16.5;
+  const release=video.holdForCountIn()!;
+  assert.equal(pauses(),1);
+  emit(3);
+  emit(1);
+  advance(3200);
+  assert.equal(pauses(),2);
+  assert.equal(commands(),0);
+  assert.equal(active(),false);
+  assert.equal(video.buffering,false);
+  assert.equal(video.currentTime,16.5);
+  release();
+  const started=video.play();
+  emit(1);
+  await started;
+  assert.deepEqual(seeks,[16.5]);
+  assert.equal(commands(),1);
+  assert.ok(active());
+});
+
+test('cancelling the count-in leaves YouTube stopped without rewinding or retrying',async t=>{
+  const {video,advance,commands,seeks,active}=await waitingPlayer(t);
+  const release=video.holdForCountIn()!;
+  advance(450);
+  release();
+  advance(8000);
+  assert.deepEqual(seeks,[0]);
+  assert.equal(commands(),0);
+  assert.equal(active(),false);
+  assert.ok(video.paused);
+});
 
 test('a cued video stays at zero until Play and starts without a rewind',async t=>{
   const {video,emit,advance,commands,active,seeks}=await waitingPlayer(t);
@@ -73,7 +107,9 @@ test('resuming a paused video does not play ahead or seek at the end of the coun
   await started;
   position(11.25);
   video.pause();
+  const release=video.holdForCountIn()!;
   advance(4000);
+  release();
   assert.equal(video.currentTime,11.25);
   assert.equal(commands(),1);
   const resumed=video.play();
