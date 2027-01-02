@@ -4,7 +4,7 @@ import {rocksmith} from './rocksmith.ts';
 import * as alphaTab from '@coderline/alphatab';
 import {parseMidi} from 'midi-file';
 
-export const scoreExtensions='.txt,.tab,.crd,.cho,.chopro,.chordpro,.chords,.pro,.psarc,.gp,.gp3,.gp4,.gp5,.gp6,.gp7,.gp8,.gpx,.xml,.musicxml,.mxl,.cap,.capx,.capxml,.tef,.atex,.alphatex,.mid,.midi';
+export {scoreExtensions} from './score-extensions.ts';
 const standard=[40,45,50,55,59,64];
 type Position={string:number;fret:number};
 

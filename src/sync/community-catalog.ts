@@ -1,4 +1,4 @@
-import {pair,validDuration,validId} from './community-wire.ts';
+import {isHash,pair,validDuration,validId} from './community-wire.ts';
 import {validFeedback,type Feedback} from './community-rating.ts';
 import {tabSource} from './tab-source.ts';
 import {relatedVideos,videoId} from './video-id.ts';
@@ -6,8 +6,18 @@ import {relatedVideos,videoId} from './video-id.ts';
 export const catalogSize=15;
 export const queryLimit=160;
 export type Listing={title:string;artist:string};
+export type Fingerprint={contentId:string;gridId:string;track:number};
+export function validPrint(p:Fingerprint){
+  return !!p&&isHash(p.contentId)&&isHash(p.gridId)&&Number.isInteger(p.track)&&p.track>=0&&p.track<1024&&
+    Object.keys(p).length===3;
+}
+export function scoreMatch(item:CatalogSong,id:string,print?:Fingerprint){
+  if(item.scoreId===id)return 'exact';
+  if(!print||!item.print||item.print.gridId!==print.gridId)return 'different';
+  return item.print.contentId===print.contentId?'musical':'grid';
+}
 export type CatalogSong=Feedback & {
-  id:string;scoreId:string;recordingId:string;duration:number;listing?:Listing;
+  id:string;scoreId:string;recordingId:string;duration:number;print?:Fingerprint;listing?:Listing;
   tabUrl?:string|null;videoIds?:string[];
 };
 export type CatalogPage={items:CatalogSong[];more:boolean};
@@ -63,7 +73,7 @@ export function catalogPage(data:CatalogPage):CatalogPage{
     const listed=listing||tabUrl||videoIds.length||recordingId.startsWith('youtube.');
     if(!validId(row.id)||!validDuration(row.duration)||!validFeedback(row)||row.standing==='low'||!listed)
       throw Error('Invalid community song');
-    return {id:row.id,scoreId,recordingId,duration:row.duration,listing,tabUrl,videoIds,
+    return {id:row.id,scoreId,recordingId,duration:row.duration,...(row.print&&validPrint(row.print)?{print:row.print}:{}),listing,tabUrl,videoIds,
       up:row.up,down:row.down,standing:row.standing};
   });
   return {items,more:data.more};

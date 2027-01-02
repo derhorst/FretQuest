@@ -46,19 +46,29 @@ export function importInfo(source:TabChoice['source'],score:Partial<Info>,fallba
   };
 }
 
+// Preserve chord columns. Strip only formatting artifacts and standalone
+// controls commonly copied alongside a tab. Try original bytes first.
+export function cleanPaste(text:string){
+  return text.replace(/[\u200b\u2060\ufeff]/g,'').replace(/[\u00a0\u202f]/g,' ')
+    .replace(/\r\n?/g,'\n').split('\n')
+    .filter(line=>!/^\s*(?:autoscroll|scroll speed|show chords|hide chords|add to favorites|print tab|listen backing track|font size|auto-scroll|transpose\s*[+-]?\d+)\s*$/i.test(line))
+    .join('\n');
+}
+
 // A textarea normalizes Windows line endings. Recover the exact file bytes
 // only for equivalent line endings and a final newline. Never trim chord
 // indentation or transfer timing to text with different musical content.
 export async function pastedTab(text:string,scoreId?:string){
   const file=(value:string)=>new File([value],'Tablature.txt',{type:'text/plain'});
-  if(!scoreId)return file(text);
+  const cleaned=cleanPaste(text);
+  if(!scoreId)return file(cleaned);
   const lf=text.replace(/\r\n?/g,'\n');
   const body=lf.replace(/\n+$/,'');
-  for(const value of new Set([lf,body,body+'\n'])){
+  for(const value of new Set([lf,body,body+'\n',cleaned,cleaned.trimEnd(),cleaned.trimEnd()+'\n'])){
     for(const encoded of new Set([value,value.replaceAll('\n','\r\n')])){
       const candidate=file(encoded);
       if(await fileId(await candidate.arrayBuffer())===scoreId)return candidate;
     }
   }
-  return file(text);
+  return file(cleaned);
 }

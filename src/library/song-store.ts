@@ -16,6 +16,7 @@ export interface Song {
   // A score hash identifies a revision. Work and parent survive edits and file transfers.
   workId?:string;
   parentScoreId?:string;
+  publication?:Pick<import('../sync/cloud-wire.ts').Project,'id'|'revision'|'credit'|'license'|'url'|'label'>;
   track: number;
   trackName: string;
   backing?: Backing;
@@ -41,7 +42,7 @@ async function localListSongs() {
 }
 
 // Metadata and files commit together. Reusing the content ID avoids duplicating large recordings.
-async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo = false, timing?:ReadonlyMap<string,string>) {
+async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo = false, timing?:ReadonlyMap<string,string>, replaceTiming=false) {
   if (song.backing?.kind === 'local' && !audio) throw new Error(tr('Missing recording'));
   const tx = (await database()).transaction(['songs','files','records'], 'readwrite');
   const transferred=new Map<string,string>();
@@ -50,7 +51,7 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
     const key=timing.keys().next().value!;
     const existing=store.get(key);
     existing.onsuccess=()=>{
-      if(existing.result!==undefined&&existing.result!=='[]')return;
+      if(!replaceTiming&&existing.result!==undefined&&existing.result!=='[]')return;
       timing.forEach((v,k)=>{store.put(v,k);transferred.set(k,v);});
     };
   }
@@ -71,6 +72,7 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
     const previous=savedOriginal(lookup.result,song);
     if(previous){
       song.key=previous.key;
+      song.publication??=previous.publication;
       // A player or edit dialog may have been open while another tab added a link.
       song.alternates=withSource(previous,song.backing).alternates;
       if(preserveInfo){
@@ -150,7 +152,7 @@ export interface LibraryProvider {
   selectSource(song:Song,key:string):Promise<void>;
   listSongs(): Promise<Song[]>;
   readSong(song: Song): Promise<File[]>;
-  saveSong(song: Song, score: File, audio?: File, preserveInfo?: boolean,timing?:ReadonlyMap<string,string>): Promise<void>;
+  saveSong(song: Song, score: File, audio?: File, preserveInfo?: boolean,timing?:ReadonlyMap<string,string>,replaceTiming?:boolean): Promise<void>;
   removeSong(song: Song): Promise<void>;
 }
 export const localLibrary:LibraryProvider={

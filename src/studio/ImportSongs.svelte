@@ -7,6 +7,8 @@
   import {findSource,sources,withSource,sourceLink} from '../library/song-sources.ts';
   import {splitFiles} from '../library/file-drop.ts';
   import {fileId} from '../library/file-id.ts';
+  import {scoreMatch,type Fingerprint} from '../sync/community-catalog.ts';
+  import {fingerprint} from '../notation/score-identity.ts';
   import {listTracks} from '../notation/score.ts';
   import {scoreExtensions} from '../notation/import-score.ts';
   import {videoId} from '../sync/youtube.ts';
@@ -24,7 +26,7 @@
   import {endpoint} from '../sync/community-session.ts';
 
   let {rows,dropped,refresh,choice,importSource}:{rows:Song[];choice?:TabChoice;importSource:(selection:TabChoice)=>void;dropped:File[];refresh:()=>Promise<void>}=$props();
-  type Row={file:File;pasted?:boolean;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
+  type Row={file:File;print?:Fingerprint;allowGrid?:boolean;pasted?:boolean;score?:Awaited<ReturnType<typeof inspectSong>>['score'];parsed?:ParsedSong;
     title:string;artist:string;audio?:File;audioId?:string;link:string;project?:Manifest;
     suggested?:{title:string;artist:string};album?:string;duration?:number;timing?:Timing;manual?:boolean;error:string;busy:boolean;version:number;complete?:boolean};
   let items=$state<Row[]>([]),audio=$state<File[]>([]),selected=$state(0),text=$state(''),status=$state(''),issue=$state('');
@@ -37,11 +39,18 @@
   const controller=new AbortController();
   let useMarkers=$state(true);
   const row=$derived(items[selected]);
+  function matchKind(r:Row){
+    if(!contribution||!r.parsed||r.project)return 'different';
+    return scoreMatch(contribution,r.parsed.scoreId,r.print?.track===r.parsed.track?r.print:undefined);
+  }
+  function matchedId(r:Row){
+    return matchKind(r)==='different'?'':contribution!.scoreId;
+  }
   function linked(r:Row){
-    if(contribution&&!r.project&&r.parsed)return linkedVideo(contribution,r.parsed.scoreId,r.audioId,r.link);
+    if(contribution&&!r.project&&r.parsed)return linkedVideo(contribution,matchedId(r),r.audioId,r.link);
   }
   function canImportMarkers(r:Row){
-    return !!(contribution&&!r.project&&r.parsed&&(linked(r)||exactSource(contribution,r.parsed.scoreId,r.audioId,r.link)));
+    return !!(contribution&&!r.project&&r.parsed&&(linked(r)||exactSource(contribution,matchedId(r),r.audioId,r.link)));
   }
   const summary=$derived(row?.score&&row.parsed?summarize(row.score,row.parsed.track):undefined);
   const ready=$derived(items.filter(canSave));
@@ -88,12 +97,18 @@
       const data=await inspectSong(r.file,r.audio,!!r.pasted);
       if(version!==r.version)return;
       if(!data.parsed||!data.score)throw Error(data.message||tr('No playable guitar track found.'));
-      const match=!r.project&&source?.scoreId===data.parsed.scoreId;
+      const suggestedTrack=contribution?.print?.track;
+      const preferred=suggestedTrack!==undefined&&listTracks(data.score).some(t=>t.playable&&t.index===suggestedTrack)?suggestedTrack:undefined;
+      const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??preferred??(source?.scoreId===data.parsed.scoreId?available?.track:undefined)??data.parsed.track;
+      const print=contribution?.print&&!r.project?await fingerprint(data.score,track):undefined;
+      if(version!==r.version)return;
+      r.print=print;r.allowGrid=false;
+      const match=!r.project&&(source?.scoreId===data.parsed.scoreId||
+        (contribution&&scoreMatch(contribution,data.parsed.scoreId,print)==='musical'));
       // A single score can be a different export of the selected song.
       // For a batch, only associate the entry with a matching file.
       const selectedSource=!r.project&&(match||items.length===1)?source:undefined;
-      const saved=match?available:undefined;
-      const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??saved?.track??data.parsed.track;
+      const saved=source?.scoreId===data.parsed.scoreId?available:undefined;
       r.score=data.score;r.album=data.album;r.duration=data.duration;
       r.parsed=selectTrack(r.file,data.parsed.scoreId,r.score,track);
       const suggested=saved?songInfo(saved):selectedSource?importInfo(selectedSource,data.score,data.info):data.info;
@@ -269,7 +284,7 @@
     }catch{failedMarkers();}
     finally{saving=false;}
   }
-  async function commit(batch:Row[]){
+  async function commit(batch:Row[],play=false){
     if(saving||analysis)return;
     if(detached.length&&batch.some(r=>!r.audio&&!r.link&&!r.project)&&
        !confirm(ui('Import scores without the unassigned recordings?','Noten ohne die nicht zugeordneten Aufnahmen importieren?')))return;
@@ -280,7 +295,7 @@
         if(!canSave(r))continue;
         try{
           let shared:Awaited<ReturnType<typeof sharedTiming>>;
-          if(canImportMarkers(r)&&useMarkers&&!r.timing){
+          if(canImportMarkers(r)&&(matchKind(r)==='grid'?r.allowGrid:useMarkers)&&!r.timing){
             try{shared=await sharedTiming(r);}
             catch{failedMarkers();return;}
             if(!shared||!canSave(r))return;
@@ -298,7 +313,7 @@
           await saveSong(song,file,sound,false,timingRecords(song,settings.timing,shared?.linkedDuration));
           r.complete=true;count++;
           if(!restorePractice(entry,settings)){issue=ui('Song saved. Practice preferences could not be saved.','Song gespeichert. Übungseinstellungen konnten nicht gespeichert werden.');continue;}
-          if(batch.length===1){location.assign('practice.html?song='+encodeURIComponent(song.key));return;}
+          if(batch.length===1){location.assign(sourceLink(song)+(play?'&play=1':''));return;}
         }catch(e){r.error=errorText(e);}
       }
       await refresh();
@@ -322,6 +337,11 @@
     <label class="paste">
       <strong>{ui('Paste tabs or chords','Tabs oder Akkorde einfügen')}</strong>
       <textarea id="songText" rows="4" wrap="off" maxlength="500000" bind:value={text} oninput={e=>changed(e.currentTarget.value)}
+        onkeydown={e=>{
+          if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&row?.pasted&&canSave(row)){
+            e.preventDefault();void commit([row],true);
+          }
+        }}
         placeholder={ui('Paste an ASCII tab, chord sheet or ChordPro…','ASCII-Tab, Akkordblatt oder ChordPro einfügen …')}></textarea>
     </label>
   </div>
@@ -379,6 +399,7 @@
                   <label>{tr('Track')}
                     <select disabled={!!row.project} value={row.parsed!.track} onchange={e=>{
                       current.parsed=selectTrack(current.file,current.parsed!.scoreId,current.score!,Number(e.currentTarget.value));
+                      if(contribution?.print)void inspect(current,true);
                     }}>
                       {#each playable(current) as t}<option value={t.index}>{t.name} · {t.strings}</option>{/each}
                     </select>
@@ -431,7 +452,12 @@
               {@render fields()}
             {/if}
             {#if contribution&&!row.project}
-              {#if row.parsed.scoreId!==contribution.scoreId}
+              {#if matchKind(row)==='musical'}
+                <small>{ui('Same notes and rhythm · formatting differs','Gleiche Noten und gleicher Rhythmus · andere Formatierung')}</small>
+              {:else if matchKind(row)==='grid'}
+                <small>{ui('Same beat grid, different notes. Check the markers in Edit.','Gleiches Taktraster, andere Noten. Prüfe die Marker unter Bearbeiten.')}</small>
+              {/if}
+              {#if matchKind(row)==='different'}
                 <small>{row.pasted?ui('The pasted tab differs from the original. You can save it without the shared timing.',
                   'Der eingefügte Tab weicht vom Original ab. Du kannst ihn ohne die geteilten Marker speichern.'):
                   ui('Different score. Shared markers will not be imported.','Andere Partitur. Geteilte Marker werden nicht übernommen.')}</small>
@@ -439,7 +465,8 @@
                 <small>{ui('Score matches. Choose the original recording for the shared markers.','Partitur passt. Wähle die Originalaufnahme für die geteilten Marker.')}</small>
               {:else if !duplicate(row)&&!row.timing}
                 <label class="check">
-                  <input type="checkbox" bind:checked={useMarkers}/>
+                  {#if matchKind(row)==='grid'}<input type="checkbox" bind:checked={row.allowGrid}/>
+                  {:else}<input type="checkbox" bind:checked={useMarkers}/>{/if}
                   {linked(row)?ui('Use the shared recording markers if the video duration matches','Aufnahmemarker übernehmen, wenn die Videolänge passt'):
                     ui('Import matching community markers · Keep existing sync','Passende Community-Marker übernehmen · Vorhandene Sync bleibt erhalten')}
                 </label>
@@ -475,6 +502,9 @@
                 <a href={sourceLink(existing)}>{ui('Open saved song','Gespeicherten Song öffnen')}</a>
               {/if}
             {:else}
+              {#if row.pasted}
+                <button class="appAction" disabled={!canSave(row)||saving||!!analysis} onclick={()=>commit([current],true)}>{ui('Paste & play','Einfügen und spielen')} ▶</button>
+              {/if}
               <button id="saveEntry" class="primary" disabled={!canSave(row)||saving||!!analysis} onclick={()=>commit([current])}>{tr('Save & open')}</button>
             {/if}
             <div class="facts">

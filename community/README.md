@@ -2,7 +2,47 @@
 
 Fretted shares bar markers for exact score and recording pairs. A contributor
 can include a public link to the tab so others can find it from the recording.
-The Worker uses a D1 binding named `DB`. The app works offline without this service.
+The Worker uses D1 (`DB`) for metadata and an optional project library backed by
+private R2 objects (`SCORES`). The app works offline without these services.
+
+## Stored projects
+
+Migration `0008.sql` adds tables for optional musical fingerprints, private
+projects, published editions, votes, reports and removal records. Existing
+marker-only entries remain separate. Use **Match reformatted tabs** on an older
+contribution to add hashes for its exact score and selected track.
+
+The local Worker emulates D1 and R2. Production requires an R2 bucket before
+deploying this binding. Keep r2.dev and custom public bucket domains disabled.
+The Worker streams objects only after checking visibility and requested version.
+Account-private storage uses access controls. Operators with storage access can
+read the files. There is no client-side encryption.
+
+| POST path | Purpose |
+| --- | --- |
+| `/v1/cloud-upload` | Authenticated binary project upload. A four-byte big-endian size prefixes the UTF-8 options JSON and the rest is a Fretted project. |
+| `/v1/cloud-mine` | All versions owned by the account, paged in groups of 20. |
+| `/v1/cloud-search` | Latest visible version per arrangement. Supply `family` for its versions and alternatives. |
+| `/v1/cloud-get` | Download a public or owned project by `id` and `digest`. |
+| `/v1/cloud-remove` | Delete an owned copy by `id` and `digest`. |
+| `/v1/cloud-vote` | Set a vote for another author's version. Use 0 to retract. |
+| `/v1/cloud-report` | Report a public version with a reason. |
+| `/v1/cloud-reports`, `cloud-dismiss`, `cloud-moderate` | List reports, dismiss reports or remove a public version. Requires a fresh admin GitHub session. |
+
+JSON cloud requests take `version: 1` and up to 8 KiB. Uploads require an explicit
+private or public access mode. The service limits scores to 4 MiB and projects to
+24 MiB. Each account can store 500 projects and up to 256 MiB across versions.
+Private updates require the previous digest. Stale writes return 409. R2 keys
+are generated on the server. D1 deletion triggers enqueue retired objects for
+cleanup after a write and retry on subsequent writes.
+
+Public submissions require a license, attribution, label and confirmation of
+rights. Public-domain declarations also require a public HTTPS source. These
+are contributor declarations. The service checks the envelope, sizes, declared
+types and digests. It cannot verify ownership or detect every embedded media
+file. Open a report from the catalog when a score needs attention. Publication
+has no manual approval step. Deleting a version removes its votes and reports.
+Earlier versions remain discoverable unless separately withdrawn.
 
 ## Run locally
 
@@ -136,7 +176,7 @@ or deletion endpoint. Operators with direct database access still control D1.
 The Worker checks marker order, duration and spacing during submission. Each
 interval must average 0.1 to 60 seconds per bar. Invalid submissions return an
 error immediately. No human approval is needed. Older unpublished submissions
-stay private. The Worker has no copy of the music to verify musical accuracy.
+stay private. Marker submissions provide no audio for checking musical accuracy.
 
 Each author has one visible revision per pair. A replacement retires the previous
 revision. Duplicate timelines are compared to the millisecond. Withdrawing a
@@ -169,8 +209,7 @@ offers both file selection and a text box. Shared song details and a linked
 video are prefilled even if a single score differs from the original. You can
 edit these suggestions. The app checks the score and recording IDs and looks up
 the selected revision again before importing markers. Existing sync maps take
-priority. Related videos need separate timing. The catalog serves links and
-metadata only. It never fetches the linked pages, tabs or recordings.
+priority. Related videos need separate timing. The marker catalog serves links and metadata only. It never fetches the linked pages, tabs or recordings.
 
 Authors can opt into **Share title and artist in community search** when
 publishing, or add, edit and remove the public name under **My contributions**.
@@ -208,19 +247,21 @@ of these public links.
 
 The editor requires consent for each pair. A lookup sends a score SHA-256 hash and
 a recording SHA-256 hash or `youtube.VIDEO_ID`. These IDs can reveal the song.
-A submission also includes recording duration, marker data and any optional
+A submission can also include hashes of the musical content and beat grid,
+recording duration, marker data and any optional
 tab link or public song name after confirmation. The client excludes files,
 acoustic fingerprints, practice history and high scores. Closing **Community sync** or revoking consent
 cancels pending editor requests. Account sign-out is separate. Neither action can
 undo a completed write.
 
-All routes take JSON via POST with `version: 1` and an allowed browser origin.
+All marker and account routes take JSON via POST with `version: 1` and an allowed browser origin.
 Requests are limited to 128 KiB. Managing contributions and voting require an individual
 `Authorization: Bearer <64 hex characters>` credential. Browser origin checks
 do not establish identity. The Worker rate limits requests per IP and writes per member.
 
 | Path | Additional fields | Result |
 | --- | --- | --- |
+| `/v1/fingerprint` | `id`, `scoreId`, `print` | Attach musical hashes to an owned marker contribution once |
 | `/v1/find` | `scoreId`, `recordingId`, optional revision `id` | Up to ten ranked suggestions or the selected visible revision |
 | `/v1/search` | `query` (up to 160 characters and 16 terms), optional zero-based `page` | Up to 15 public matches and a `more` flag |
 | `/v1/sources` | `recordingId` | Up to ten distinct tab links with score IDs and votes |
@@ -232,7 +273,7 @@ do not establish identity. The Worker rate limits requests per IP and writes per
 | `/v1/mine` | Optional `cursor` with `createdAt` and `id` | Up to 20 of the member's submissions, newest first, with status and votes |
 | `/v1/admin-list` | `view` of `contributions`, `members` or `history`, optional `query` and zero-based `page` | Up to 20 rows for the authorized owner |
 | `/v1/admin-change` | `action` of `block`, `unblock`, `remove` or `restore`, target `id`, `reason` | Apply and log one authorized change |
-| `/v1/submit` | Both IDs, `duration`, `anchors`, optional `tabUrl` and `listing` | Published revision ID |
+| `/v1/submit` | Both IDs, `duration`, `anchors`, optional `tabUrl`, `listing` and `print` | Published revision ID |
 | `/v1/listing` | `id`, `listing` (title and optional artist, or null) | Set or clear the public name of the author's visible revision |
 | `/v1/source` | `id`, `tabUrl` (HTTPS link or null) | Set or clear the source on the author's visible revision |
 | `/v1/video` | `id`, `videoId`, boolean `remove` | Add or remove a related YouTube video on the author's contribution |
@@ -272,6 +313,14 @@ Create the database with `npx wrangler d1 create fretted-community --jurisdictio
 and set `env.production.d1_databases[0].database_id` to its UUID. Choose the
 [database jurisdiction](https://developers.cloudflare.com/d1/configuration/data-location/)
 when creating the database. Leave the local development binding unchanged.
+
+For the first deployment of stored scores, enable R2 and use credentials that
+allow R2 bucket creation. Verify the configured private bucket and jurisdiction.
+Create it once if missing.
+
+```sh
+npx wrangler r2 bucket create fretted-scores --env production --jurisdiction eu --no-update-config
+```
 
 Review the [pending migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 then deploy and check the URL printed by Wrangler.

@@ -569,6 +569,14 @@ export const editor = new Editor(() => {
   updateRecording();
   placeCursor(false);
 }, seekRecording);
+editor.fingerprint=async()=>{
+  const file=scoreFile,track=trackIndex;
+  if(!file)return;
+  const {fingerprint}=await import('../notation/score-identity.ts');
+  const {importSong}=await import('../notation/import-score.ts');
+  const original=await importSong(new Uint8Array(await file.arrayBuffer()),undefined,file.name);
+  if(original&&original.tracks[track])return fingerprint(original,track);
+};
 
 const scoreMarkers = new ScoreMarkers(editor, () => currentTimeline()?.masterBars.map(
   bar => bar.masterBar.index

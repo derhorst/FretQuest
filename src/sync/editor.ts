@@ -34,6 +34,7 @@ const stamp = (s: number) => Math.floor(s / 60) + ':' + (s % 60).toFixed(2).padS
 
 
 export class Editor {
+  fingerprint?:import('./community-client.ts').CommunityTarget['fingerprint'];
   readonly local = new Audio();
   video?: Youtube;
   get audio(){return this.video?.readyState ? this.video : this.local;}
@@ -470,7 +471,7 @@ export class Editor {
     const available=()=>this.profile===profile&&this.map===map&&!this.original&&!this.preparing&&
       !this.worker&&document.body.dataset.mode!=='rank';
     if(isHash(profile.scoreId))communityTarget.set({
-      profile,bars:map.bars,
+      profile,bars:map.bars,fingerprint:this.fingerprint,
       markers:()=>available()?map.anchors:undefined,
       apply:proposal=>available()&&this.applyMatch(proposal,map)
     });

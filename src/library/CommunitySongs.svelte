@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PublishedScores from './PublishedScores.svelte';
   import {onMount} from 'svelte';
   import {ui} from '../progress/profile.ts';
   import {catalogPage,catalogQuery,queryLimit,sourceLabel,terms,type CatalogSong,type CatalogPage} from '../sync/community-catalog.ts';
@@ -13,9 +14,10 @@
   import {libraryScore} from '../studio/community-import.ts';
   import type {Song} from './song-store.ts';
 
-  let {songs,choose,results=$bindable()}:{
-    songs:Song[];choose:(item:CatalogSong)=>void;results?:(CatalogPage & {query:string;page:number});
+  let {songs,choose,refresh,results=$bindable()}:{
+    songs:Song[];refresh:()=>Promise<void>;choose:(item:CatalogSong)=>void;results?:(CatalogPage & {query:string;page:number});
   }=$props();
+  let submitted=$state<string>();
   let query=$state(''),busy=$state(false),error=$state('');
   let pending:AbortController|undefined;
   const matches=$derived(query.trim()===results?.query);
@@ -26,7 +28,7 @@
     error='';
   }
   onMount(()=>{
-    if(results)query=results.query;
+    if(results)submitted=query=results.query;
     else void search();
     return cancel;
   });
@@ -37,6 +39,7 @@
       error=ui('Enter 1 to 16 search terms.','Gib 1 bis 16 Suchbegriffe ein.');
       return;
     }
+    submitted=catalogQuery(text);
     const controller=pending=new AbortController();
     busy=true;
     try{
@@ -63,14 +66,18 @@
       <button type="button" onclick={()=>{query='';void search()}}>{ui('Show all','Alle anzeigen')}</button>
     {/if}
   </form>
+  {#if submitted!==undefined}
+    {#key submitted}<PublishedScores rows={songs} query={submitted} {refresh}/>{/key}
+  {/if}
+  <h2>{ui('Tab links & sync markers','Tab-Links und Synchronisationsmarker')}</h2>
   <p>{ui('Find shared tab links and sync markers. Bring your own score and any local recording.',
     'Finde geteilte Tab-Links und Synchronisationsmarker. Für den Import brauchst du deine eigene Partitur und gegebenenfalls die Aufnahme.')}</p>
   {#if busy}<p role="status">{ui('Searching…','Suche …')}</p>{/if}
   {#if error}<p role="alert">{error} <a href="#add">{ui('Import files','Dateien importieren')} →</a></p>{/if}
   {#if matches&&results}
     {#if !results.items.length&&!busy&&!error}
-      <p role="status">{results.query?ui('No matching songs. Try fewer words.','Keine passenden Songs. Versuche es mit weniger Suchbegriffen.'):
-        ui('No songs with public names or links yet.','Noch keine Songs mit öffentlichen Namen oder Links.')}
+      <p role="status">{results.query?ui('No matching links. Try fewer words.','Keine passenden Links. Versuche es mit weniger Suchbegriffen.'):
+        ui('No shared links or timing markers yet.','Noch keine geteilten Links oder Marker.')}
         <a href="#contributions">{ui('My contributions','Meine Beiträge')} →</a>
       </p>
     {/if}

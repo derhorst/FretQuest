@@ -548,7 +548,34 @@ The IndexedDB database `guitar-detect.songs` retains its original name for compa
 Version 2 stores library entries, files, records, sync maps and the search index.
 Existing localStorage values are migrated on startup. The analysis cache is separate.
 
-The optional [community sync Worker](community/README.md) runs locally with D1.
+### Community scores and private backups
+
+Open **My songs → Community → Ready to play** to browse shared scores.
+**Play** downloads a version, verifies its project and file hashes, saves a copy
+in IndexedDB and opens the player with the selected track and backing.
+**Save to My songs** skips playback. The original tab links and marker-only
+imports remain available below the playable results.
+
+For a saved song, select **… → Back up or share**. **Private backup** stores a
+copy for the signed-in account. Include a local recording and its markers only
+when desired. For a linked video, only the YouTube ID and timing travel with the
+score. Open **Cloud library** on another device with the same account and select
+**Sync private songs**. The app compares project hashes with the last common
+version. Conflicts offer **Use local** and **Use cloud**. Sync does not propagate
+deletions, publish projects or upload unrelated songs. A local deletion can be
+restored by the next sync. Remove the cloud copy separately to stop syncing it.
+
+**Share publicly** publishes the original score and its embedded metadata. Check
+the file, enter an arrangement label and credit, choose the applicable license,
+provide the source where required, and confirm permission to share. Optional
+section names need a separate selection. Public projects exclude the separate
+audio attachment. You can withdraw your version from **Cloud library**. Existing
+downloads remain on their devices. **Versions & arrangements** lets users browse
+older versions, publish alternatives and vote on specific versions.
+
+### Timing-only contributions
+
+The optional [community sync Worker](community/README.md) runs locally with D1 and R2.
 In **Edit → Community sync**, allow a lookup for one pair and select **Find markers**.
 The lookup sends exact identifiers that can reveal the song. **Publish markers**
 shares your timing and an optional public HTTPS link to the tab after confirmation.
@@ -566,14 +593,19 @@ YouTube video, a linked video if needed, or the linked video you searched for.
 Use **Edit song details and recording** to change the selection. For older
 entries without a name, Fretted can suggest one from an Ultimate Guitar link.
 
-Editing the tab keeps your changes to the song details. Shared timing requires
-an identical score. The importer can recover the original line endings and
-final newline of a pasted tab. Other differences leave the timing unassigned.
+Editing the tab keeps your changes to the song details. Use **Paste & play**
+or Ctrl/Cmd+Enter after previewing a pasted tab. The importer tries the original
+bytes, alternate line endings and a cleaned copy that preserves chord columns.
+New contributions can include hashes of the track's notes and beat grid.
+A musical match can reuse timing across differently formatted files. A matching
+grid with different notes requires an explicit selection. Incompatible grids
+leave timing unassigned. Authors with the original score can upgrade older
+entries under **My contributions → Match reformatted tabs**.
 For a video linked to a shared audio recording, the importer offers to use its
 markers after checking the actual video duration. For older imports, open
 **Edit → Community sync → Find markers**. If there is no exact video match,
 Fretted checks the linked recording and offers **Apply markers**. Your saved
-timing takes priority. No scores or audio are downloaded.
+timing takes priority. Marker-only imports download no score or audio.
 
 To make a contribution searchable by name, select **Share title and artist
 in community search** when publishing, or **Share song name** under **My

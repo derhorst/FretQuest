@@ -132,6 +132,7 @@
 {:else}
   {#if result}
     <nav class="sectionTabs" aria-label={ui('Administration','Verwaltung')}>
+      <a href="#cloud">{ui('Score reports','Partiturmeldungen')} →</a>
       {#each adminViews as section}
         <button disabled={busy} aria-pressed={section===view} onclick={()=>show(section,'',0)}>{views[section]}</button>
       {/each}

@@ -326,3 +326,25 @@ test('admin removal is atomic and never restores withdrawn or replaced contribut
   assert.equal((await list()).items.length,0);
   assert.equal((await post('admin-list',{view:'history'},token)).items.length,4);
 });
+
+test('only a fresh GitHub admin can review reports and remove a public score, never private backups',async()=>{
+  const {token}=await exchange(await start('github'),ownerId);
+  const writer=await exchange(await start('google'),'writer');
+  const reporter=await exchange(await start('google'),'listener');
+  const user=await db.prepare('SELECT member_id FROM sessions WHERE token_hash=?').bind(hash(writer.token)).first('member_id');
+  for(const [id,pub] of [['shared',1],['backup',0]]){
+    await db.prepare(`INSERT INTO projects(id,owner,object_key,digest,bytes,title,artist,score,recording,track,updated,markers,public,revision)
+      VALUES (?,?,?,?,1,'Study','Author',?,'',0,1,0,?,1)`).bind(id,user,id,hash(id),hash('study'),pub).run();
+  }
+  await post('cloud-report',{id:'shared',reason:'Check the credit'},reporter.token);
+  await post('cloud-reports',{},writer.token,403);
+  const reports=await post('cloud-reports',{},token);
+  assert.equal(reports[0].reason,'Check the credit');
+  await post('cloud-moderate',{id:'backup',reason:'Private'},token,404);
+  await post('cloud-moderate',{id:'shared',reason:'Wrong attribution'},token);
+  assert.equal((await post('cloud-reports',{},token)).length,0);
+  assert.equal((await post('cloud-mine',{},writer.token)).items[0].id,'backup');
+  assert.equal(await db.prepare('SELECT reason FROM project_removals').first('reason'),'Wrong attribution');
+  await db.prepare('UPDATE sessions SET github_until=1 WHERE token_hash=?').bind(hash(token)).run();
+  await post('cloud-reports',{},token,403);
+});

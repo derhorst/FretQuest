@@ -8,6 +8,7 @@ import type {Match,Profile} from './matching.ts';
 import type {Anchor,Bar} from './sync.ts';
 
 export interface CommunityTarget {
+  fingerprint?:()=>Promise<import('./community-catalog.ts').Fingerprint|undefined>;
   profile:Profile;
   bars:Bar[];
   markers:()=>Anchor[]|undefined;
@@ -27,7 +28,7 @@ export class CommunityError extends Error {
   constructor(status:number){super('Community request failed');this.status=status;}
 }
 
-type AccountAction='providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'search'|'listing'|'video'|'admin-list'|'admin-change';
+type AccountAction='fingerprint'|'providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'search'|'listing'|'video'|'admin-list'|'admin-change';
 export function transport(origin:string,token:string,signal:AbortSignal,send=fetch){
   return async(action:Action|AccountAction,payload:object)=>{
     if(!origin||signal.aborted)throw new CommunityError(0);

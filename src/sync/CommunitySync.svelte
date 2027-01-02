@@ -97,10 +97,13 @@
     if(publishName&&!listing)return;
     const label=listing?'\n'+ui('Public song','Öffentlicher Song')+' · '+[listing.title,listing.artist].filter(Boolean).join(' – '):'';
     const source=url?'\n'+ui('Public tab source','Öffentliche Tab-Quelle')+' · '+url:'';
-    if(!confirm(ui('Publish the two IDs, duration and '+anchors.length+' markers immediately? This replaces your previous suggestion for this pair.',
-        'Beide Kennungen, Dauer und '+anchors.length+' Marker sofort veröffentlichen? Dies ersetzt deinen bisherigen Vorschlag für dieses Paar.')+label+source))return;
+    if(!confirm(ui('Publish the score and recording IDs, musical fingerprints, duration and '+anchors.length+' markers immediately? This replaces your previous suggestion for this pair.',
+        'Beide Kennungen, musikalische Fingerabdrücke, Dauer und '+anchors.length+' Marker sofort veröffentlichen? Dies ersetzt deinen bisherigen Vorschlag für dieses Paar.')+label+source))return;
     void run(async service=>{
-      await service.submit({...target.profile,anchors},url,listing);
+      const selected=target;
+      const print=await selected.fingerprint?.().catch(()=>undefined);
+      if(selected!==target)return '';
+      await service.submit({...selected.profile,anchors},url,listing,print);
       publishName=false;
       link='';
       matches=[];

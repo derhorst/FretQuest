@@ -204,3 +204,99 @@ test('catalog results are unique by pair, ranked, paginated and limited to visib
   assert.equal(last.length,1);
   assert.ok(!page.items.some(item=>item.id===last[0].id));
 });
+
+import {uploadBody} from '../src/sync/cloud-wire.ts';
+
+const permission={license:'CC-BY-4.0',credit:'Test author',label:'Guitar',url:'',confirmed:true};
+const hash=data=>createHash('sha256').update(data).digest('hex');
+function bundle(title='Test',audio=''){
+  const score='Test score data',scoreId=hash(score);
+  const manifest={format:'fretted',version:1,title,artist:'Artist',workId:scoreId,score:{ext:'.txt',size:score.length},
+    source:{scoreId,track:0,recordingId:audio?hash(audio):''},settings:{},
+    audio:audio?{ext:'.ogg',size:audio.length}:undefined};
+  const json=JSON.stringify(manifest),length=Buffer.alloc(4);
+  length.writeUInt32BE(Buffer.byteLength(json));
+  return new Blob(['FRETTED\n',length,json,score,audio]);
+}
+async function cloud(action,data={},token,status=200){
+  const headers={Origin:origin};
+  if(token)headers.Authorization='Bearer '+token;
+  if(!(data instanceof Blob))headers['Content-Type']='application/json';
+  const body=data instanceof Blob?data:JSON.stringify({version:1,...data});
+  const res=await server.fetch('/v1/cloud-'+action,{method:'POST',headers,body});
+  assert.equal(res.status,status,action+' returned '+res.status);
+  return action==='get'&&res.ok?res.blob():res.json();
+}
+test('private R2 projects are isolated, compare-and-swap protected and deleted with their bytes',async()=>{
+  const backup=uploadBody(bundle('A','test audio'),{access:'private'});
+  await cloud('upload',backup,undefined,401);
+  const entry=await cloud('upload',backup,author,201);
+  assert.equal((await cloud('search')).items.length,0);
+  assert.equal((await cloud('mine',{},voter)).items.length,0);
+  await cloud('get',entry,undefined,404);
+  await cloud('get',entry,voter,404);
+  await cloud('remove',entry,voter,404);
+  assert.equal(await (await cloud('get',entry,author)).text(),await bundle('A','test audio').text());
+  const update=uploadBody(bundle('B','test audio'),{access:'private',previous:entry.digest});
+  const newer=await cloud('upload',update,author,201);
+  await cloud('upload',update,author,409);
+  assert.equal(newer.id,entry.id);
+  await cloud('get',entry,author,409);
+  assert.equal((await cloud('mine',{},author)).items[0].revision,2);
+  const bucket=(await server.getWorker().getEnv()).SCORES;
+  assert.equal((await bucket.list()).objects.length,1);
+  await cloud('remove',newer,author);
+  assert.equal((await bucket.list()).objects.length,0);
+});
+test('published projects require rights, exclude local audio, expose versions, votes and reports',async()=>{
+  const publish=(params={},file=bundle())=>uploadBody(file,{access:'public',permission:{...permission,...params}});
+  await cloud('upload',publish({},bundle('Title','test audio')),author,400);
+  const content=Buffer.from(await publish().arrayBuffer());
+  content[content.length-1]^=1;
+  await cloud('upload',new Blob([content],{type:'application/octet-stream'}),author,400);
+  const invalid=Buffer.from(await publish().arrayBuffer());
+  invalid.write('null',invalid.indexOf('true'));
+  await cloud('upload',new Blob([invalid],{type:'application/octet-stream'}),author,400);
+  const first=await cloud('upload',publish(),author,201);
+  const original=await cloud('get',first);
+  assert.equal(await original.text(),await bundle().text());
+  await cloud('upload',publish({revisionOf:first.id}),voter,403);
+  const next=await cloud('upload',publish({revisionOf:first.id}),author,201);
+  const other=await cloud('upload',publish({alternativeTo:first.id,label:'Acoustic'}),voter,201);
+  await cloud('vote',{id:next.id,rating:1},author,403);
+  await cloud('vote',{id:next.id,rating:1},voter);
+  const page=await cloud('search',{query:'test artist'});
+  assert.equal(page.items.length,2);
+  assert.equal(page.items[0].id,next.id);
+  assert.equal(page.items[0].up,1);
+  assert.equal(page.items[0].revision,2);
+  assert.equal(page.items[1].id,other.id);
+  assert.equal(page.items[1].license,permission.license);
+  assert.equal((await cloud('search',{family:first.id})).items.length,3);
+  await cloud('report',{id:next.id,reason:'Wrong attribution'},voter);
+  await cloud('reports',{},author,403);
+  await cloud('moderate',{id:next.id,reason:'Removed'},voter,403);
+  await cloud('remove',next,author);
+  await cloud('get',next,undefined,404);
+});
+test('musical and grid fingerprints are attached to a single public revision',async()=>{
+  const print={track:0,contentId:'c'.repeat(64),gridId:'d'.repeat(64)};
+  const data={...proposal,listing:{title:'Study'},print};
+  await post('submit',{...data,print:{...print,file:'private'}},author,400);
+  const id=await post('submit',data,author,201);
+  const result=await post('search',{version:1,query:'study'});
+  assert.equal(result.items[0].id,id);
+  assert.deepEqual(result.items[0].print,print);
+});
+test('only the author of an existing timing can enable content matching for its exact score',async()=>{
+  const print={track:0,contentId:'c'.repeat(64),gridId:'d'.repeat(64)};
+  const id=await post('submit',{...proposal,listing:{title:'Study'}},author,201);
+  const payload={version:1,id,print,scoreId:pair.scoreId};
+  await post('fingerprint',payload,voter,404);
+  await post('fingerprint',{...payload,scoreId:'e'.repeat(64)},author,404);
+  await post('fingerprint',payload,author);
+  const result=await post('search',{version:1,query:'study'});
+  assert.equal(result.items[0].id,id);
+  assert.deepEqual(result.items[0].print,print);
+  assert.equal((await post('mine',{version:1},author)).items[0].hasPrint,true);
+});

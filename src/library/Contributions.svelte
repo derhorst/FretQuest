@@ -15,7 +15,7 @@
   import {publicName,searchText,terms,type CatalogSong} from '../sync/community-catalog.ts';
   import ListingFields from '../sync/ListingFields.svelte';
   import {displaySong,songInfo} from './song-meta.ts';
-  import type {Song} from './song-store.ts';
+  import {readSong,type Song} from './song-store.ts';
   import {sources,sourceLink,withSource} from './song-sources.ts';
 
   let {songs,choose}:{songs:Song[];choose:(item:CatalogSong)=>void}=$props();
@@ -61,7 +61,7 @@
     return ()=>clearTimeout(timer);
   });
 
-  async function request(token:string,action:'mine'|'withdraw'|'source'|'video'|'listing',body:object,apply:(data:any)=>void){
+  async function request(token:string,action:'fingerprint'|'mine'|'withdraw'|'source'|'video'|'listing',body:object,apply:(data:any)=>void){
     const controller=pending=new AbortController();
     busy=true;
     error='';
@@ -85,6 +85,24 @@
       items=items.map(row=>row.id===item.id?{...row,videoIds}:row);
       editId=link='';
     });
+  }
+  async function enableMatching(token:string,item:Contribution,song:Song){
+    if(!confirm(ui('Share hashes of the notes and rhythm to match reformatted tabs? The score stays on this device.',
+      'Fingerabdrücke von Noten und Rhythmus für anders formatierte Tabs teilen? Die Partitur bleibt auf diesem Gerät.')))return;
+    busy=true;
+    try{
+      const [{fingerprint},{inspectSong},[file]]=await Promise.all([
+        import('../notation/score-identity.ts'),import('./song-form.ts'),readSong(withSource(song,undefined))
+      ]);
+      const {score,parsed}=await inspectSong(file,undefined,false);
+      if(!score||parsed?.scoreId!==item.scoreId)throw Error('Missing score');
+      const print=await fingerprint(score,song.track);
+      if(token!==$session?.token)return;
+      await request(token,'fingerprint',{id:item.id,scoreId:item.scoreId,print},()=>{
+        items=items.map(row=>row.id===item.id?{...row,hasPrint:true}:row);
+      });
+    }catch{error=ui('Could not read the original score.','Originalpartitur konnte nicht geladen werden.');}
+    finally{if(token===$session?.token)busy=false;}
   }
   function saveName(token:string,id:string,remove=false){
     const listing=remove?undefined:publicName(name);
@@ -126,6 +144,7 @@
 <section aria-labelledby="mineTitle">
   <div class="top">
     <h2 id="mineTitle">{ui('My contributions','Meine Beiträge')}</h2>
+    <a href="#cloud">{ui('My public scores','Meine öffentlichen Partituren')} →</a>
     <a href="#community">{ui('Search community songs','Community-Songs suchen')} →</a>
     {#if $session&&admin}<a class="admin" href="#admin">{ui('Administration','Verwaltung')} →</a>{/if}
     {#if $session}<button disabled={busy} onclick={()=>load($session!.token)}>{ui('Refresh','Aktualisieren')}</button>{/if}
@@ -139,8 +158,8 @@
   {#if $session}
     {#if busy}<p role="status">{ui('Updating…','Aktualisiere …')}</p>{/if}
     {#if !items.length&&!busy&&!error}
-      <p>{ui('No contributions yet. Open a song with a recording, then go to Edit → Community sync.',
-        'Noch keine Beiträge. Öffne einen Song mit Aufnahme und gehe zu Bearbeiten → Community-Synchronisation.')}</p>
+      <p>{ui('No shared markers yet. Open a song with a recording, then go to Edit → Community sync.',
+        'Noch keine geteilten Marker. Öffne einen Song mit Aufnahme und gehe zu Bearbeiten → Community-Synchronisation.')}</p>
       <a href="#saved">{ui('Choose a song','Song auswählen')} →</a>
     {:else if items.length}
       <input class="filter" type="search" bind:value={query} oninput={()=>editId=''}
@@ -170,6 +189,9 @@
           {item.status==='published'?(item.standing==='trusted'?standingLabel.trusted:titles.published):item.status==='hidden'&&item.standing==='low'?standingLabel.low:titles[item.status]}
         </strong>
         {#if item.status==='published'&&editId!==item.id}
+          {#if song&&!item.hasPrint}
+            <button disabled={busy} onclick={()=>enableMatching($session!.token,item,song)}>{ui('Match reformatted tabs','Anders formatierte Tabs erkennen')}</button>
+          {/if}
           {#if !song}
             <button disabled={busy} onclick={()=>choose(item)}>{ui('Import','Importieren')}</button>
           {/if}

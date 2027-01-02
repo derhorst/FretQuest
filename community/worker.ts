@@ -1,15 +1,17 @@
 import {isRecording,maxRequest,maxResponse,pair,submission,readJson,validId} from '../src/sync/community-wire.ts';
 import {tabSource} from '../src/sync/tab-source.ts';
 import {isVideoId,maxRelatedVideos} from '../src/sync/video-id.ts';
-import {publicName,queryLimit,terms} from '../src/sync/community-catalog.ts';
+import {validPrint,publicName,queryLimit,terms} from '../src/sync/community-catalog.ts';
 import {find,listProposals,nameFields,searchCatalog,sources,submit} from './proposals.ts';
 import {timingIssue} from '../src/sync/community-rating.ts';
 import {isProvider,providers,validCursor} from '../src/sync/community-account.ts';
 import {beginLogin,configured,finishLogin,isOwner,issueSession,member,type AuthEnv} from './auth.ts';
 import {adminViews,adminActions,reasonLimit,searchLimit} from '../src/sync/admin-types.ts';
 import {adminList,adminChange} from './administration.ts';
+import {cloudRequest} from './cloud.ts';
 
 interface Env extends AuthEnv {
+  SCORES:R2Bucket;
   APP_ORIGINS:string;
   REQUESTS:RateLimit;
   WRITES:RateLimit;
@@ -17,8 +19,8 @@ interface Env extends AuthEnv {
 
 const fields={
   find:['scoreId','recordingId','id'],
-  submit:['scoreId','recordingId','duration','anchors','tabUrl','listing'],
-  search:['query','page'],listing:['id','listing'],
+  submit:['scoreId','recordingId','duration','anchors','tabUrl','listing','print'],
+  fingerprint:['id','scoreId','print'],search:['query','page'],listing:['id','listing'],
   sources:['recordingId'],source:['id','tabUrl'],
   video:['id','videoId','remove'],
   'admin-list':['view','query','page'],'admin-change':['action','id','reason'],
@@ -44,6 +46,7 @@ export default {
       return new Response(data,{status,headers});
     };
     const url=new URL(request.url);
+    if(url.pathname.startsWith('/v1/cloud-'))return cloudRequest(request,env,headers);
     const action=url.pathname.split('/')[2] as Action;
     if(url.search||!Object.hasOwn(fields,action)||url.pathname!=='/v1/'+action)return reply(null,404);
     if(request.method==='OPTIONS')return new Response(null,{headers,status:204});
@@ -134,13 +137,19 @@ export default {
         if(data.tabUrl!==undefined&&!url)return reply(null,400);
         const listing=publicName(data.listing);
         if(data.listing!==undefined&&!listing)return reply(null,400);
-        const id=await submit(db,author!,proposal,url,listing);
+        if(data.print!==undefined&&!validPrint(data.print))return reply(null,400);
+        const id=await submit(db,author!,proposal,url,listing,data.print);
         return id?reply(id,201):reply(null,409);
       }
 
       if(!validId(data.id))return reply(null,400);
       let stmt:D1PreparedStatement;
-      if(action==='listing'){
+      if(action==='fingerprint'){
+        if(!validPrint(data.print)||typeof data.scoreId!=='string')return reply(null,400);
+        stmt=db.prepare(`INSERT OR IGNORE INTO proposal_fingerprints
+          SELECT id,?,?,? FROM community_visible WHERE id=? AND author_id=? AND score_id=?`)
+          .bind(data.print.contentId,data.print.gridId,data.print.track,data.id,author,data.scoreId);
+      }else if(action==='listing'){
         const listing=publicName(data.listing);
         if(data.listing!==null&&!listing)return reply(null,400);
         stmt=db.prepare(`UPDATE proposals SET public_title=?,public_artist=?,search_name=?

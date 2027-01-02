@@ -15,7 +15,7 @@ export const sessionLifetime=8*3600;
 export const pageSize=20;
 export type Cursor={createdAt:number;id:string};
 export type Contribution=Cursor & Feedback & {
-  scoreId:string;recordingId:string;duration:number;markers:number;
+  scoreId:string;recordingId:string;duration:number;markers:number;hasPrint?:boolean;
   tabUrl?:string|null;listing?:Listing;
   videoIds?:string[];
   status:'pending'|'published'|'hidden'|'revoked'|'superseded';

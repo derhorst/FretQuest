@@ -1,4 +1,4 @@
-import {catalogSize,searchText,type Listing,type CatalogSong} from '../src/sync/community-catalog.ts';
+import {catalogSize,searchText,type Listing,type Fingerprint,type CatalogSong} from '../src/sync/community-catalog.ts';
 import {pageSize,type Cursor,type Contribution} from '../src/sync/community-account.ts';
 import {maxRequest,pair,submission,validId} from '../src/sync/community-wire.ts';
 import {timingIssue,timingQuality,type Feedback} from '../src/sync/community-rating.ts';
@@ -39,10 +39,13 @@ export async function searchCatalog(db:D1Database,words:string[],page:number){
       SELECT *,row_number() OVER (PARTITION BY scoreId,recordingId ORDER BY rank DESC,id) AS position
       FROM searchable WHERE ${filters}
     )
-    SELECT id,scoreId,recordingId,duration,public_title,public_artist,tabUrl,up,down,standing,videos
-    FROM ranked WHERE position=1 ORDER BY rank DESC,created_at DESC,id LIMIT ? OFFSET ?`)
-    .bind(...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields>();
-  return {items:results.slice(0,catalogSize).map(publicFields),more:results.length>catalogSize};
+    SELECT id,scoreId,recordingId,duration,public_title,public_artist,tabUrl,up,down,standing,videos,
+      f.content_id,f.grid_id,f.track
+    FROM ranked LEFT JOIN proposal_fingerprints f ON f.proposal_id=ranked.id WHERE position=1 ORDER BY rank DESC,created_at DESC,id LIMIT ? OFFSET ?`)
+    .bind(...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields & {content_id:string;grid_id:string;track:number}>();
+  return {items:results.slice(0,catalogSize).map(({content_id,grid_id,track,...row})=>({
+    ...publicFields(row),...(content_id?{print:{contentId:content_id,gridId:grid_id,track}}:{})
+  })),more:results.length>catalogSize};
 }
 
 export async function listProposals(db:D1Database,author:string,cursor?:Cursor){
@@ -50,12 +53,13 @@ export async function listProposals(db:D1Database,author:string,cursor?:Cursor){
     SELECT id,score_id AS scoreId,recording_id AS recordingId,created_at AS createdAt,
       CASE WHEN status='revoked' THEN 'revoked' WHEN superseded=1 THEN 'superseded'
         WHEN standing='low' THEN 'hidden' ELSE status END AS status,
+      (SELECT content_id FROM proposal_fingerprints WHERE proposal_id=p.id) AS fingerprint,
       public_title,public_artist,duration,json_array_length(anchors) AS markers,up,down,standing,tab_url AS tabUrl,${videoList}
     FROM community_scores p WHERE author_id=?
       AND (created_at,id)<(?,?)
     ORDER BY created_at DESC,id DESC LIMIT ?`)
-    .bind(author,cursor?.createdAt??Number.MAX_SAFE_INTEGER,cursor?.id??'',pageSize+1).all<Contribution & PublicFields>();
-  const items=results.slice(0,pageSize).map(publicFields);
+    .bind(author,cursor?.createdAt??Number.MAX_SAFE_INTEGER,cursor?.id??'',pageSize+1).all<Contribution & PublicFields & {fingerprint:string|null}>();
+  const items=results.slice(0,pageSize).map(({fingerprint,...row})=>({...publicFields(row),...(fingerprint?{hasPrint:true}:{})}));
   return {items,more:results.length>pageSize};
 }
 
@@ -92,7 +96,7 @@ export async function sources(db:D1Database,recordingId:string){
   return readTabSources(results.map(row=>({...row,related:row.related===1})));
 }
 
-export async function submit(db:D1Database,author:string,proposal:ReturnType<typeof submission>,tabUrl?:string,listing?:Listing){
+export async function submit(db:D1Database,author:string,proposal:ReturnType<typeof submission>,tabUrl?:string,listing?:Listing,print?:Fingerprint){
   const {scoreId,recordingId,duration,anchors}=proposal;
   const id=crypto.randomUUID();
   const timeline=anchors.map(a=>[a.bar,Math.round(a.seconds*1000)]);
@@ -107,7 +111,9 @@ export async function submit(db:D1Database,author:string,proposal:ReturnType<typ
         AND author_id=? ORDER BY created_at DESC,rowid DESC LIMIT 1))
       ON CONFLICT DO NOTHING`)
       .bind(id,scoreId,recordingId,author,duration,JSON.stringify(anchors),
-        timingQuality(anchors,duration),timingId,tabUrl??null,...nameFields(listing),scoreId,recordingId,author)
+        timingQuality(anchors,duration),timingId,tabUrl??null,...nameFields(listing),scoreId,recordingId,author),
+    ...(print?[db.prepare('INSERT INTO proposal_fingerprints SELECT id,?,?,? FROM proposals WHERE id=?')
+      .bind(print.contentId,print.gridId,print.track,id)]:[])
   ]);
   return results[2].meta.changes?id:undefined;
 }
