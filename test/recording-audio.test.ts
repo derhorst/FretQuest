@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {RecordingAudio} from '../src/sync/recording-audio.ts';
+import {importSamples,RecordingAudio} from '../src/sync/recording-audio.ts';
 
 function fixture(){
   const work={decodes:0,channels:0};
@@ -24,6 +24,32 @@ test('playback with known duration and a hidden waveform does not decode audio',
   assert.deepEqual(work,{decodes:0,channels:0});
   assert.equal(await audio.duration(Infinity),.005);
   assert.deepEqual(work,{decodes:1,channels:0});
+});
+
+test('the import worker receives one transferable mono mix and cancellation skips mixing',async t=>{
+  const original=Object.getOwnPropertyDescriptor(globalThis,'OfflineAudioContext');
+  t.after(()=>original?Object.defineProperty(globalThis,'OfflineAudioContext',original):Reflect.deleteProperty(globalThis,'OfflineAudioContext'));
+  let reads=0;
+  const controller=new AbortController();
+  class Decoder {
+    async decodeAudioData(){
+      return {duration:2/22050,length:2,numberOfChannels:2,getChannelData(channel:number){
+        reads++;
+        return new Float32Array(channel?[0,-1]:[1,.5]);
+      }};
+    }
+  }
+  Object.defineProperty(globalThis,'OfflineAudioContext',{value:Decoder,configurable:true});
+  const file=new File([],'take.mp3');
+  const result=await importSamples(file,controller.signal);
+  const copy=structuredClone(result,{transfer:[result.samples.buffer]});
+  assert.equal(result.samples.byteLength,0);
+  assert.deepEqual(copy.samples,new Float32Array([.5,-.25]));
+  assert.equal(copy.duration,2/22050);
+  const cancelled=importSamples(file,controller.signal);
+  controller.abort();
+  await assert.rejects(cancelled,{name:'AbortError'});
+  assert.equal(reads,2);
 });
 
 test('opening the editor shares one decode with sync and reuses the multichannel peaks',async()=>{

@@ -5,6 +5,20 @@ import {refineChords,refineSheetPulse,refineFreeChanges} from './chord-sync.ts';
 import { estimateTimeline, align, features, refineAttacks, transients, type RequestData } from './align.ts';
 
 interface Analysis {audio:Float32Array;flux:Float32Array}
+type AudioInput={samples:Float32Array}|{pcm:Blob};
+
+async function extract(input:AudioInput):Promise<Analysis>{
+  const status=tr('Analyzing pitches and attacks…');
+  self.postMessage({status});
+  if('samples' in input){
+    const audio=features(input.samples,undefined,percent=>self.postMessage({status,percent}));
+    return {audio,flux:transients(input.samples)};
+  }
+  const response=await fetch(new URL('./spectrum.wasm',import.meta.url));
+  const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());
+  const pcm=new Float32Array(await input.pcm.arrayBuffer());
+  return {audio:features(pcm,instance.exports),flux:transients(pcm)};
+}
 
 function openCache():Promise<IDBDatabase> {
   return new Promise((resolve,reject)=>{
@@ -15,7 +29,7 @@ function openCache():Promise<IDBDatabase> {
   });
 }
 
-async function analyze(id:string, file:Blob) {
+async function analyze(id:string, input:AudioInput) {
   const db=await openCache().catch(()=>null);
   const key='v2.'+id;
   try {
@@ -27,11 +41,7 @@ async function analyze(id:string, file:Blob) {
       }).catch(()=>null);
       if(cached?.audio instanceof Float32Array && cached.flux instanceof Float32Array) return cached;
     }
-    self.postMessage({status:tr('Analyzing pitches and attacks…')});
-    const response=await fetch(new URL('./spectrum.wasm',import.meta.url));
-    const {instance}=await WebAssembly.instantiate(await response.arrayBuffer());
-    const pcm=new Float32Array(await file.arrayBuffer());
-    const data={audio:features(pcm,instance.exports),flux:transients(pcm)};
+    const data=await extract(input);
     if(db) {
       try {
         await new Promise<void>((resolve,reject)=>{
@@ -46,9 +56,9 @@ async function analyze(id:string, file:Blob) {
   } finally { db?.close(); }
 }
 
-self.onmessage=async({data}:MessageEvent<RequestData & {pcm:Blob}>)=>{
+self.onmessage=async({data}:MessageEvent<RequestData & AudioInput>)=>{
   try {
-    const {audio,flux}=await analyze(data.id,data.pcm);
+    const {audio,flux}=await analyze(data.id,data);
     self.postMessage({status:tr('Matching bars…')});
     const timeline=estimateTimeline(data);
     const anchors=align(timeline,audio);

@@ -7,12 +7,26 @@ async function decode(file:File){
   return new OfflineAudioContext(1,1,22050).decodeAudioData(await file.arrayBuffer());
 }
 
-function analysisData(buffer:Samples){
+function mixMono(buffer:Samples){
   const mono=new Float32Array(buffer.length);
   for(let c=0;c<buffer.numberOfChannels;c++){
     const channel=buffer.getChannelData(c);
     for(let i=0;i<mono.length;i++) mono[i]+=channel[i]/buffer.numberOfChannels;
   }
+  return mono;
+}
+
+// Import checks only run once. Transfer this buffer to the worker instead of
+// retaining a Blob for repeat analyses or computing an unused fingerprint.
+export async function importSamples(file:File,signal:AbortSignal){
+  signal.throwIfAborted();
+  const buffer=await decode(file);
+  signal.throwIfAborted();
+  return {samples:mixMono(buffer),duration:buffer.duration};
+}
+
+function analysisData(buffer:Samples){
+  const mono=mixMono(buffer);
   return {pcm:new Blob([mono]),sound:fingerprint(mono)};
 }
 

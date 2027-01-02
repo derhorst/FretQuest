@@ -255,10 +255,13 @@
     },250);
   }
   async function check(r:Row){
-    if(!r.score||!r.audio)return;
+    if(!r.score||!r.audio||!r.audioId||analysis)return;
     const token=analysis=new AbortController();
     analysisText=tr('Starting analysis…');issue='';
-    try{r.timing=cleanTiming(await analyze(r.score,r.audio,token.signal,msg=>analysisText=msg));}
+    try{
+      const timing=await analyze(r.score,r.audio,r.audioId,token.signal,msg=>analysisText=msg);
+      if(token===analysis)r.timing=cleanTiming(timing);
+    }
     catch(e){if(!token.signal.aborted)issue=errorText(e);}
     finally{if(token===analysis)stop();}
   }

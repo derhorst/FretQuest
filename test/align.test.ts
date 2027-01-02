@@ -19,6 +19,15 @@ for (const [i,e] of events.entries()) {
 }
 const data=features(pcm,wasm);
 
+test('import preview computes the same pitches, attacks and markers as the WASM player',()=>{
+  const progress:number[]=[];
+  const preview=features(pcm,undefined,value=>progress.push(value));
+  assert.deepEqual(progress,[10,20,30,40,50,60,70,80,90]);
+  assert.deepEqual(preview,data);
+  assert.deepEqual(align(req,preview),align(req,data));
+  assert.throws(()=>features(new Float32Array(22050)),/attacks/);
+});
+
 test('WASM chroma and DTW locate a lead-in, changing tempo and trailing silence',()=>{
   const results=align(req,data);
   assert.equal(results.length,bars.length);

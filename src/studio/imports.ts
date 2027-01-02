@@ -1,10 +1,9 @@
 import {Settings,type model} from '@coderline/alphatab';
 import {tr} from '../i18n/i18n.ts';
-import {fileId} from '../library/file-id.ts';
 import {targetsFor,recordingTimeline,timelineBars,alignmentEvents} from '../notation/score.ts';
 import {names} from './arrangement.ts';
 import {estimatedScores} from '../notation/text-score.ts';
-import {RecordingAudio} from '../sync/recording-audio.ts';
+import {importSamples} from '../sync/recording-audio.ts';
 import {detectParts} from '../playback/song-parts.ts';
 import {TimeMap} from '../sync/sync.ts';
 import type {Timing} from './transfer.ts';
@@ -40,14 +39,11 @@ export function checkTimeline(score:model.Score,timing:Timing,duration?:number){
   const bars=timelineBars(recordingTimeline(score,new Settings()));
   new TimeMap(bars,duration||86400).restore(timing.anchors);
 }
-export async function analyze(score:model.Score,file:File,signal:AbortSignal,status:(text:string)=>void){
+export async function analyze(score:model.Score,file:File,id:string,signal:AbortSignal,status:(text:string)=>void){
   const lookup=recordingTimeline(score,new Settings());
   const bars=timelineBars(lookup),events=alignmentEvents(score,lookup);
   const estimated=estimatedScores.has(score);
-  const source=new RecordingAudio(file,estimated);
-  const id=await fileId(await file.arrayBuffer());
-  signal.throwIfAborted();
-  const [{pcm},duration]=await Promise.all([source.analysis(),source.duration(0)]);
+  const {samples,duration}=await importSamples(file,signal);
   signal.throwIfAborted();
   const worker=new Worker(new URL('./dist/sync-worker.js',document.baseURI),{type:'module'});
   try{
@@ -55,7 +51,7 @@ export async function analyze(score:model.Score,file:File,signal:AbortSignal,sta
       signal.addEventListener('abort',()=>reject(signal.reason),{once:true});
       worker.onerror=()=>reject(Error(tr('Analysis unavailable.')));
       worker.onmessage=({data})=>{
-        if(data.status)return status(tr(data.status));
+        if(data.status)return status(tr(data.status)+(data.percent===undefined?'':' '+data.percent+' %'));
         if(data.error)return reject(Error(tr(data.error)));
         try{
           const map=new TimeMap(bars,duration);
@@ -63,7 +59,7 @@ export async function analyze(score:model.Score,file:File,signal:AbortSignal,sta
           resolve({anchors:map.anchors,meter:data.meter});
         }catch(e){reject(e);}
       };
-      worker.postMessage({id,pcm,estimated,bars,events,duration,fixed:[]});
+      worker.postMessage({id,samples,estimated,bars,events,duration,fixed:[]},[samples.buffer]);
     });
   }finally{worker.terminate();}
 }

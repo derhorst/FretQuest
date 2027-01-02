@@ -75,6 +75,13 @@ await initRecords();
 const scalePage = new URLSearchParams(location.search).has('scales');
 const narrowTab=matchMedia('(max-width:350px)');
 const sheet=$('wrap').parentElement!;
+// Firefox can stall even after the synth worklet has loaded, when capture
+// opens in a second context. Use alphaTab's alternate output for the synth
+// and calibration clicks. Capture stays on its low-latency audio worklet.
+const synthOutput = /\bFirefox\//.test(navigator.userAgent) &&
+  typeof globalThis.AudioContext?.prototype.createScriptProcessor==='function'
+  ? alphaTab.PlayerOutputMode.WebAudioScriptProcessor
+  : alphaTab.PlayerOutputMode.WebAudioAudioWorklets;
 const api = new alphaTab.AlphaTabApi($('score'), {
   core: { fontDirectory: notationAsset('font/'), enableLazyLoading: false },
   display: { staveProfile: alphaTab.StaveProfile.Tab, ...chordLabels(alphaTab) },
@@ -85,6 +92,7 @@ const api = new alphaTab.AlphaTabApi($('score'), {
   ...(scalePage?compactNotation(alphaTab,narrowTab.matches):matchMedia('(max-width:640px)').matches?compactNotation(alphaTab):{}),
   player: {
     playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+    outputMode: synthOutput,
     soundFont: notationAsset('soundfont/default.sf3'),
     enableCursor: true,
     enableUserInteraction: true,
@@ -1680,6 +1688,7 @@ function clickPlayer(): Promise<alphaTab.AlphaTabApi> {
       core: { fontDirectory: notationAsset('font/'), enableLazyLoading: false },
       player: {
         playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
+        outputMode: synthOutput,
         soundFont: notationAsset('soundfont/default.sf3'),
         enableCursor: false,
         enableUserInteraction: false,

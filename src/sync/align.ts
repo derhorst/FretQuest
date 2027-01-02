@@ -16,10 +16,22 @@ function normalize(data:Float32Array, i:number) {
   if (sum) for (let k=0;k<12;k++) data[i+k] /= Math.sqrt(sum);
 }
 
+// Same Goertzel recurrence and precision as spectrum.wat. The import preview
+// can run entirely in its JS worker, without fetching or compiling a module.
+function spectralPower(samples:Float32Array,coefficient:number){
+  let a=0,b=0;
+  for(let i=0;i<samples.length;i++){
+    const next=samples[i]+(coefficient*a-b);
+    b=a;
+    a=next;
+  }
+  return a*a+b*b-coefficient*(a*b);
+}
+
 // Input is decoded at 22050 Hz. Average four samples before the spectral analysis.
-export function features(pcm:Float32Array, wasm:WebAssembly.Exports) {
-  const window = new Float32Array((wasm.memory as WebAssembly.Memory).buffer,0,1024);
-  const power = wasm.power as (c:number)=>number;
+export function features(pcm:Float32Array, wasm?:WebAssembly.Exports,progress?:(percent:number)=>void) {
+  const window = wasm ? new Float32Array((wasm.memory as WebAssembly.Memory).buffer,0,1024) : new Float32Array(1024);
+  const power = wasm ? wasm.power as (c:number)=>number : (c:number)=>spectralPower(window,c);
   const rate = 22050/4;
   const signal = new Float32Array(Math.ceil(pcm.length/4));
   for (let i=0;i<pcm.length;i++) signal[i>>2] += pcm[i]*.25;
@@ -27,8 +39,12 @@ export function features(pcm:Float32Array, wasm:WebAssembly.Exports) {
   const coeff = Array.from({length:60},(_,i)=>2*Math.cos(2*Math.PI*110*2**((i-12)/12)/rate));
   const count = Math.ceil(signal.length*hz/rate);
   const data = new Float32Array(count*stride);
-  let prev = 0, peak = 0;
+  let prev = 0, peak = 0, nextPercent = 10;
   for (let t=0;t<count;t++) {
+    if(progress && t*100>=nextPercent*count){
+      progress(nextPercent);
+      nextPercent+=10;
+    }
     const start = Math.round(t*rate/hz);
     const i = t*stride;
     for (let j=0;j<1024;j++) window[j] = hann[j]*(signal[start+j-374] || 0);
