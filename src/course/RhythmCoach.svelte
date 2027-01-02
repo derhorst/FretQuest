@@ -18,16 +18,15 @@
     rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string,advance?:boolean)=>void;
     mark:(step:number,mark:TimingMark)=>void;
   }=$props();
-  const plan=$derived(rhythmPlan(lesson,bpm,!!lesson.keepPulse&&!practiceSpot));
+  const plan=$derived(rhythmPlan(lesson,bpm));
   const ready=$derived(touch||!!listener);
   let running=$state(false),counting=$state(true),hidden=$state(document.hidden);
-  let slot=$state(-1),retry=$state(0),missedStart=$state(false);
+  let slot=$state(-1);
   let tapContext:AudioContext|undefined,tap:(()=>void)|undefined;
   const suspended=$derived(!active||playingPitch||$tuningOffer||hidden);
   const position=$derived(index%plan.perBar);
   const counter=$derived(countLabel(Math.floor(slot/plan.division)+1,plan.beats));
-  const prompt=$derived(missedStart?ui('Missed beat 1','Einsatz verpasst'):
-    !running?ui('Start on 1','Auf 1 starten'):counting?ui('Count-in','Einzählen'):
+  const prompt=$derived(!running?ui('Start on 1','Auf 1 starten'):counting?ui('Count-in','Einzählen'):
     ui('Play on ','Spiele auf ')+plan.labels[position]);
   function editTempo(field:HTMLInputElement){
     if(Number.isFinite(field.valueAsNumber))setTempo?.(field.valueAsNumber);
@@ -39,8 +38,6 @@
       tapContext??=new AudioContext();
       void tapContext.resume();
     }else void listener?.audioContext?.resume();
-    missedStart=false;
-    retry=0;
     running=true;
   }
   function explain(result:RhythmVerdict,beat:string){
@@ -58,31 +55,8 @@
     const targets=lesson.steps.map(step=>courseTarget(step,board));
     const matcher=input&&targets.some(t=>t.notes.length>1)?strictMatcher(input):input;
     const attempt=rhythmAttempt(plan,from,targets,matcher,recognition,result=>{
-      if(result.type==='hit'){
-        hit(!input);
-        return;
-      }
-      if(result.type==='pause'){
-        running=false;
-        miss(ui('No matching notes this bar. Press Play to rejoin.','Kein passender Ton in diesem Takt. Mit Spielen wieder einsteigen.'));
-        rewind(index-position);
-        return;
-      }
-      const why=explain(result,plan.labels[position]);
-      if(plan.keepPulse){
-        miss(why,result.type!=='extra');
-        return;
-      }
-      // Do not accumulate errors when the player hasn't joined the count yet.
-      if(result.type==='missed'&&index===from){
-        running=false;
-        missedStart=!practiceSpot;
-        if(practiceSpot)miss(why);
-        return;
-      }
-      miss(practiceSpot?why:why+' · '+ui('Repeat bar ','Takt wiederholen · ')+(Math.floor(index/plan.perBar)+1));
-      rewind(practiceSpot?0:index-position);
-      retry++;
+      if(result.type==='hit')hit(!input);
+      else miss(explain(result,plan.labels[position]),result.type!=='extra');
     },mark);
     const latency=readLatency()/1000;
     const clock=rhythmClock(ctx,plan,from,delay,(current,lead,time)=>{
@@ -106,9 +80,9 @@
     const ctx=touch?tapContext:input?.audioContext;
     if(!ctx){running=false;return;}
     // New rounds can reuse the same lesson object. Advancing a single note
-    // must not restart the clock, but a new round, tempo or retry must.
+    // must not restart the clock, but a new round or tempo must.
     const beat=plan.beat;
-    const delay=roundIndex+retry>0?beat:.07;
+    const delay=roundIndex>0?beat:.07;
     return untrack(()=>run(ctx,input,delay));
   });
   onDestroy(()=>{void tapContext?.close();});

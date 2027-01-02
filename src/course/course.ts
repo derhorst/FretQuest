@@ -6,8 +6,8 @@ import {majorLessons} from './major-course.ts';
 // Numeric steps start with the string (1 = high E), followed by the fret.
 export type Lesson={id:string;path:string;title:string;tip:string;steps:string[];requires:string[];recall:boolean;
   rhythm?:'halves'|'quarters'|'eighths'|'waltz'|'sixEight';hold?:boolean|'bar';
-  /** Keep playing through individual mistakes instead of restarting the bar. */
-  keepPulse?:boolean;
+  /** Start slower and allow a wider timing window for this exercise. */
+  relaxedTiming?:boolean;
   // Eight hand movements per bar (D/U or - for a silent pass), or one held grip per picking bar.
   strum?:string;picking?:string[]};
 export const course:Lesson[]=[];

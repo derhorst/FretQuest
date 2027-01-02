@@ -4,7 +4,7 @@ import type {TimingMark} from '../notation/score-overlay.ts';
 import type {Lesson} from './course.ts';
 import {exampleRhythm,lessonMeter,pickingFinger} from './lesson-rhythm.ts';
 
-export function rhythmPlan(lesson:Lesson,bpm:number,keepPulse=!!lesson.keepPulse){
+export function rhythmPlan(lesson:Lesson,bpm:number){
   const {perBar,meter,duration}=lessonMeter(lesson);
   const compound=meter==='6 8';
   const beats=compound?2:Number(meter.split(' ')[0]);
@@ -23,9 +23,9 @@ export function rhythmPlan(lesson:Lesson,bpm:number,keepPulse=!!lesson.keepPulse
     compound?String(i+1):i%division?'&':String(1+i/division));
   const labels=slots.map(i=>counts[i]==='&'?counts[i-1]+' &':counts[i]);
   // Adjacent eighths must always have separate attack windows.
-  const window=Math.min(keepPulse ? .32 : .25,.48*beat/division);
-  const onTime=Math.min(keepPulse ? .22 : .16,window*.8);
-  return {beat,bar,beats,division,perBar,times,slots,counts,labels,window,onTime,keepPulse};
+  const window=Math.min(lesson.relaxedTiming ? .32 : .25,.48*beat/division);
+  const onTime=Math.min(lesson.relaxedTiming ? .22 : .16,window*.8);
+  return {beat,bar,beats,division,perBar,times,slots,counts,labels,window,onTime};
 }
 
 export type RhythmPlan=ReturnType<typeof rhythmPlan>;
@@ -44,11 +44,10 @@ export function handMarks(lesson:Lesson,plan:RhythmPlan,index:number){
 }
 
 export type RhythmVerdict=
-  | {type:'hit'|'missed'|'extra'|'wrong'|'pause'}
+  | {type:'hit'|'missed'|'extra'|'wrong'}
   | {type:'early'|'late';ms:number};
 
-// In continuous practice the clock advances the cursor, even through a missed
-// pickup. Require some playing in each bar so silence cannot finish a lesson.
+// The clock advances through every written attack, including entire silent bars.
 export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget[],
   matcher:PracticeMatcher|undefined,options:JudgeOptions,report:(result:RhythmVerdict)=>void,
   mark?:(step:number,mark:TimingMark)=>void){
@@ -56,27 +55,14 @@ export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget
   const judge=matcher&&new TempoModePractice(matcher,remaining,{
     ...options,window:plan.window,onTime:plan.onTime,allowChangeNoise:true
   });
-  let next=0,ended=false,joined=false;
+  let next=0,ended=remaining.length===0;
   function verdict(result:RhythmVerdict,offset?:number){
     if(ended)return;
-    // Record the actual target before advancing, rewinding or pausing. Extra
-    // attacks fall between notes and must not colour the next written beat.
-    if(result.type!=='extra'&&result.type!=='pause'){
+    // An extra attack counts as a mistake without consuming the next note.
+    if(result.type!=='extra'){
       mark?.(from+next,{result:result.type==='hit'?'onTime':result.type,offset});
-    }
-    if(plan.keepPulse){
-      if(result.type!=='extra'){
-        if(result.type==='hit'||result.type==='early'||result.type==='late')joined=true;
-        next++;
-        if(next%plan.perBar===0){
-          if(!joined)result={type:'pause'};
-          joined=false;
-        }
-      }
-      ended=result.type==='pause'||next===remaining.length;
-    }else{
-      if(result.type==='hit')next++;
-      ended=result.type!=='hit'||next===remaining.length;
+      next++;
+      ended=next===remaining.length;
     }
     report(result);
   }

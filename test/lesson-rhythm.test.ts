@@ -62,21 +62,39 @@ test('counts and intervals match downstrokes, skipped beats, waltzes and compoun
   assert.deepEqual(six.labels,['1','2','3','4','5','6']);
 });
 
-test('screen taps require the offbeat, reject extras and can resume on the second bar',()=>{
+test('screen taps keep the original pulse after skipped, extra, early and late attacks',()=>{
   const plan=rhythmPlan(em,60);
   function taps(times:number[],from=0){
     const results:RhythmVerdict[]=[];
     const run=rhythmAttempt(plan,from,em.steps.map(()=>({notes:[40]})),undefined,{},r=>results.push(r));
     for(const t of times)run.touch(t,true);
-    run.touch(9,false);
     return results.map(r=>r.type);
   }
   assert.deepEqual(taps([-1,...plan.times]),Array(10).fill('hit'));
-  assert.deepEqual(taps([0,1,2,3,4,5]),['hit','hit','hit','hit','missed']);
-  assert.deepEqual(taps([0,.5,1]),['hit','extra']);
-  assert.deepEqual(taps([0,.8]),['hit','early']);
-  assert.deepEqual(taps([0,1.2]),['hit','late']);
+  assert.deepEqual(taps([0,1,2,3,4,5]),['hit','hit','hit','hit','missed','hit','hit']);
+  assert.deepEqual(taps([0,.5,1]),['hit','extra','hit']);
+  assert.deepEqual(taps([0,.8,2]),['hit','early','hit']);
+  assert.deepEqual(taps([0,1.2,2]),['hit','late','hit']);
+  assert.deepEqual(taps([4,5]),[...Array(5).fill('missed'),'hit','hit']);
   assert.deepEqual(taps([0,1,2,3,3.5],5),Array(5).fill('hit'));
+});
+
+test('every timed lesson and variation can skip whole bars and rejoin on the last attack',()=>{
+  for(const original of course.filter(timedLesson)){
+    for(const {lesson:l} of lessonRounds(original,'standard')){
+      const plan=rhythmPlan(l,85);
+      const results:RhythmVerdict[]=[];
+      const steps:number[]=[];
+      const run=rhythmAttempt(plan,0,l.steps.map(step=>courseTarget(step,board)),undefined,{},
+        result=>results.push(result),step=>steps.push(step));
+      const last=plan.times.at(-1)!;
+      run.touch(last,true);
+      run.touch(last+1,false);
+      run.touch(last+2,true);
+      assert.deepEqual(steps,plan.times.map((_,i)=>i),l.id);
+      assert.deepEqual(results.map(r=>r.type),[...Array(l.steps.length-1).fill('missed'),'hit'],l.id);
+    }
+  }
 });
 
 test('score dots follow the written steps after a restart and ignore extra taps',()=>{
@@ -123,13 +141,14 @@ function microphone(finalShape:string,offset=0,marks=new Map<number,TimingMark>(
 test('the mic scores the actual Em attack time and catches a skipped return stroke',()=>{
   const down=Array(4).fill('hit');
   assert.deepEqual(microphone('xxx000'),[...down,'hit','hit']);
-  assert.deepEqual(microphone('xxxxxx'),[...down,'missed']);
-  assert.deepEqual(microphone('022000',-.21),[...down,'early']);
+  assert.deepEqual(microphone('xxxxxx'),[...down,'missed','hit']);
+  assert.deepEqual(microphone('022000',-.21),[...down,'early','hit']);
   const marks=new Map<number,TimingMark>();
-  assert.deepEqual(microphone('x02210',0,marks),[...down,'wrong']);
+  assert.deepEqual(microphone('x02210',0,marks),[...down,'wrong','hit']);
   assert.equal(marks.get(4)?.result,'wrong');
   assert.ok(Number.isFinite(marks.get(4)?.offset));
-  assert.equal(marks.size,5);
+  assert.equal(marks.get(5)?.result,'onTime');
+  assert.equal(marks.size,6);
 });
 
 test('the second mistake offers one directed change and only a worse change replaces it',()=>{
@@ -253,11 +272,24 @@ test('a pickup can be late or missing without blocking the next downbeat',()=>{
   const attempt=rhythmAttempt(plan,0,pickup.steps.map(step=>courseTarget(step,board)),undefined,{},r=>results.push(r));
   for(const time of [0,1.19,2,3.28,4,5,6,8,9])attempt.touch(time,true);
   assert.deepEqual(results.map(r=>r.type),['hit','hit','hit','late','hit','hit','hit','missed','hit','hit']);
-  attempt.touch(20,false);
-  assert.equal(results.at(-1)?.type,'pause');
-  assert.equal(results.length,16);
-  const strict=rhythmPlan(pickup,60,false);
-  assert.equal(strict.keepPulse,false);
+  attempt.touch(20,true);
+  assert.deepEqual(results.slice(10).map(r=>r.type),[...Array(10).fill('missed'),'hit']);
+  attempt.touch(40,false);
+  assert.equal(results.length,pickup.steps.length);
+  assert.equal(results.at(-1)?.type,'missed');
+});
+
+test('a whole bar of wrong microphone chords does not interrupt the next downbeat',()=>{
+  const plan=rhythmPlan(em,60);
+  const results:RhythmVerdict[]=[];
+  const input=new GuitarAnalyzer({sampleRate:48000});
+  const run=rhythmAttempt(plan,0,em.steps.map(step=>courseTarget(step,board)),strictMatcher(input),
+    recognitionOptions('relaxed'),result=>results.push(result));
+  const audio=playStrings(board,plan.times.slice(0,6).map((t,i)=>({at:.4+t,shape:i<5?'x02210':'022000'})));
+  for(let i=0;i<audio.length;i+=512){
+    for(const frame of input.push(audio.subarray(i,i+512)))run.frame(frame,frame.time-.4);
+  }
+  assert.deepEqual(results.map(r=>r.type),[...Array(5).fill('wrong'),'hit']);
 });
 
 test('the microphone can rejoin on the next chord after a missing bass pickup',()=>{

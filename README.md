@@ -47,11 +47,11 @@ Play button, just as in scales and songs. Adjust **Metronome & count-in**
 under **Settings → Audio and timing**. Play on the
 underlined counts. An **&** is halfway between clicks. In 6/8 the two clicks
 fall on 1 and 4. The exercise checks both the notes and the timing of each attack.
-Most drills restart a missed bar with a count-in. **A bass pickup on four**
-starts at 60 BPM and keeps the beat through individual mistakes. Join back in
-on the next beat. A whole bar without a matching note pauses the exercise.
-Pausing or playing the example
-restarts the current bar. Use headphones to keep clicks out of the microphone.
+The metronome keeps going through mistakes, even if you miss several whole
+bars. Join back in on any beat. Tempo adjustments take effect between rounds.
+If you miss every note in the exercise, you can review the score and retry
+without recording a completion. Pausing or playing the example restarts the
+current bar. Use headphones to keep clicks out of the microphone.
 **Tap rhythm** practices just the timing on screen.
 
 The last module of each level applies the skills in a short study. On the strumming
@@ -76,7 +76,7 @@ caused at least two mistakes. It offers the most difficult passage from that
 attempt. A change across a bar line includes the preceding bar. Practice starts
 at 75% of the target tempo (at least 30 BPM). Two consecutive clean passes
 bring back the target tempo. Play two more clean passes to finish. A mistake
-restarts the passage and clears the streak at the current tempo. **Back to
+clears the streak, and the passage continues to the end at the same tempo. **Back to
 results** returns to the original score and setlist without changing them.
 
 Free practice has an optional BPM button. Two mistakes slow the pulse by

@@ -417,7 +417,7 @@
   function miss(msg:string,advance=false){
     roundErrors++;
     if(canRepair)planRepair.record(lesson,index,Math.max(bpm,initialBpm),barOffset);
-    if(canRepair&&!lesson.keepPulse&&rounds.length>1&&roundErrors===2){
+    if(canRepair&&!timed&&rounds.length>1&&roundErrors===2){
       bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;
     }
     strike(false);
@@ -429,7 +429,7 @@
   function hit(manual=false){
     if(!active||playingPitch)return;
     strike(true);streak++;log('hit');
-    if(lesson.keepPulse)rhythmHits++;
+    if(timed)rhythmHits++;
     advanceStep(manual);
   }
   function advanceStep(manual:boolean){
@@ -444,7 +444,7 @@
     }
     if(roundIndex+1<rounds.length){
       // Changing BPM reschedules the clock. Wait for the next round in a play-through.
-      if(lesson.keepPulse&&canRepair&&roundErrors>=2)bpm=roundPace(bpm,roundErrors,0);
+      if(timed&&canRepair&&roundErrors>=2)bpm=roundPace(bpm,roundErrors,0);
       cleanRounds=roundErrors?0:cleanRounds+1;
       if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
       roundErrors=0;
@@ -465,6 +465,21 @@
       void tick().then(()=>continueButton.focus());
       return;
     }
+    const matched=!timed||rhythmHits>0||[...marks.values()].some(m=>m.result==='early'||m.result==='late');
+    if(matched)recordCompletion();
+    else{
+      // The clock can finish without the player. Keep the score review, but
+      // leave course progress and today's setlist untouched.
+      stopTracking();
+      examClean=false;
+      reward=ui('No matching attacks','Keine passenden Anschläge');
+      summary=ui('Try again at a slower tempo.','Versuche es noch einmal mit einem langsameren Tempo.');
+    }
+    following=examLevel?examItems[examStep+1]:hub||$setlistAction?undefined:courseMap.following(lesson,progress);
+    void tick().then(()=>continueButton.focus({preventScroll:true}));
+    window.scrollTo(0,0);
+  }
+  function recordCompletion(){
     const reviews=saved<Record<string,Review>>('reviews',{});
     reviews[lesson.id]=schedule(reviews[lesson.id],errors+hints);
     save('reviews',reviews);
@@ -477,7 +492,6 @@
     const cleanRun=errors===0&&hints===0;
     log(cleanRun?'perfect':'finish');
     if(hub)save('earLevel.'+lesson.id,Math.max(0,Math.min(2,saved('earLevel.'+lesson.id,0)+(cleanRun?1:-1))));
-    following=examLevel?examItems[examStep+1]:hub||$setlistAction?undefined:courseMap.following(lesson,progress);
     if(examLevel){
       examClean=examClean&&cleanRun;
       if(examStep===examItems.length-1&&examClean)save('badge.'+examLevel,true);
@@ -486,9 +500,6 @@
       (!(mask&clean)?tr(' Earn another star by finishing without errors or hints.'):'')+
       (!(mask&played)?tr(' Earn another star by playing with the microphone.'):'')+
       (course.every(l=>progress[l.id])?tr(' All lessons completed!'):'');
-
-    void tick().then(()=>continueButton.focus({preventScroll:true}));
-    window.scrollTo(0,0);
   }
   function stop(){
     resetStrum();
@@ -573,7 +584,7 @@
                 <p>{place.unit.why}</p>
                 <p>{place.unit.check}</p>
                 {#if timed}
-                  <p>{ui('Listen for one bar, then start on 1. Play the underlined counts. An & falls halfway between clicks. A missed attack repeats the bar.','Höre einen Takt zu, dann starte auf 1. Spiele die unterstrichenen Zählzeiten. Das & liegt genau zwischen zwei Klicks. Bei einem Fehler wiederholst du den Takt.')}</p>
+                  <p>{ui('Listen for one bar, then start on 1. Play the underlined counts. An & falls halfway between clicks. If you lose your place, keep counting and join back in on any beat.','Höre einen Takt zu, dann starte auf 1. Spiele die unterstrichenen Zählzeiten. Das & liegt genau zwischen zwei Klicks. Wenn du rauskommst, zähle weiter und steige jederzeit wieder ein.')}</p>
                 {:else if part}<p>{ui('Follow the pulse in the tab. Scoring checks the notes at your own pace.','Folge dem Puls der Tabulatur. Die Bewertung prüft die Töne in deinem Tempo.')}</p>{/if}
                 {#if lesson.strum||lesson.picking}<p>{ui('Check the picking hand yourself. The microphone cannot tell which finger or stroke direction you used.','Prüfe deine Anschlaghand selbst. Das Mikrofon erkennt weder den Finger noch die Schlagrichtung.')}</p>{/if}
               </details>
@@ -737,7 +748,7 @@
               place.unit.lessons.filter(l=>earProgress[l.id]).length+' / '+place.unit.lessons.length}</p>
             <p>{place.unit.check}</p>
           {/if}
-          <Result title={reward} hits={lesson.keepPulse?rhythmHits:rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
+          <Result title={reward} hits={timed?rhythmHits:rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
           {#if spot}
             <SpotPractice {spot} {board} {listener} manual={touch} repeat={()=>start(lesson,'repeat')}/>
           {/if}

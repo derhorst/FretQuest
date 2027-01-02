@@ -20,6 +20,7 @@
   let dialog:HTMLDialogElement;
   let session=$state.raw<ReturnType<typeof startSpot>>();
   let index=$state(0),pass=$state(0),touch=$state(false);
+  let cleanPass=true;
   const marks=new SvelteMap<number,TimingMark>();
   let ready=$state(false),failed=$state(false),message=$state('');
   const lesson=$derived(spot.lesson);
@@ -49,23 +50,25 @@
     ready=failed=false;
     touch=manual||!listener;
     index=pass=0;
+    cleanPass=true;
     message='';
     session=startSpot(spot.bpm);
     dialog.showModal();
   }
-  function hit(){
+  function advance(){
     if(!session||session.done)return;
-    message='';
     index++;
     if(index<lesson.steps.length)return;
     index=0;
     pass++;
-    session=spotPass(session,true);
+    if(cleanPass)session=spotPass(session,true);
+    cleanPass=true;
   }
-  function miss(why:string){
-    if(!session)return;
-    session=spotPass(session,false);
+  function miss(why:string,move=false){
+    if(session?.clean)session=spotPass(session,false);
+    cleanPass=false;
     message=why;
+    if(move)advance();
   }
 </script>
 
@@ -100,7 +103,8 @@
       </p>
       <RhythmCoach {lesson} bpm={session.bpm} initialBpm={session.bpm} {board} {index} shown={index}
         roundIndex={pass} {listener} {touch} enableTap={()=>touch=true} practiceSpot
-        active={ready||failed||!part} playingPitch={false} rewind={i=>index=i} {hit} {miss} mark={(i,value)=>marks.set(i,value)}/>
+        active={ready||failed||!part} playingPitch={false} rewind={i=>{index=i;cleanPass=true;}}
+        hit={()=>{message='';advance();}} {miss} mark={(i,value)=>marks.set(i,value)}/>
       <div class={{notice:true,error:!!message}} role="status">
         {message||(!ready&&!failed&&part?ui('Loading score…','Partitur wird geladen …'):
           ui('Step ','Schritt ')+(index+1)+' / '+cues.length)}
