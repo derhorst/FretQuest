@@ -62,6 +62,12 @@ without recording a completion. Pausing or playing the example restarts the
 current bar. Use headphones to keep clicks out of the microphone.
 **Tap rhythm** practices just the timing on screen.
 
+**Alternate picking in eighth notes** starts at 45 BPM unless you have saved
+a different tempo. Standard and intensive sessions open with two rounds of
+open D on the click and fret 2 between clicks. The full pattern adds fret 3
+at the same tempo. Short sessions go straight to the full pattern. Follow
+the arrows above the tab for each downstroke and upstroke.
+
 The last module of each level applies the skills in a short study. On the strumming
 guide, follow the arrows and let the chord ring through a dash. The preview plays
 the upstrokes from the highest string down in pitch. In fingerstyle lessons the

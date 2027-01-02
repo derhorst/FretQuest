@@ -84,6 +84,8 @@ export interface Frame {
   /** A note or chord was struck in this frame. */
   onset: boolean;
   onsetStrength: number;
+  /** How broadly the treble spectrum rose during this hop, from 0 to 1. */
+  pickSpread?: number;
   /** Single-note pitch estimate; meaningful while one note sounds. */
   pitch: DetectedPitch | null;
   /** Notes sounding together, lowest first. Octave doublings are folded into the lower note. */
@@ -609,6 +611,7 @@ export class GuitarAnalyzer {
       silent,
       onset: onset.onset,
       onsetStrength: onset.strength,
+      pickSpread: onset.pickSpread,
       pitch,
       notes,
       polyphonic,

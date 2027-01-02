@@ -5,11 +5,70 @@ import {shapes, strictMatcher} from '../src/drills/chord-drill.ts';
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {studies} from '../src/course/course-studies.ts';
 import {courseTarget} from '../src/course/course-target.ts';
+import {course} from '../src/course/course.ts';
 import {mix, pluck, random} from './synth.ts';
 import {playStrings} from './strings.ts';
 
 const board = new Fretboard();
 const em = board.notesFromShape('022000');
+
+// Keep the vibration of the lower fret as the finger lifts, but leave out
+// the pick transient until the string is actually struck again.
+type FingerStep=[fret:number,at:number,level?:number,lift?:boolean];
+function descending(steps:FingerStep[],sampleRate:number,legato=false){
+  const targets=course.find(l=>l.id==='solo1')!.steps.slice(3).map((step,i)=>({
+    ...courseTarget(step,board),legato:legato&&i===2
+  }));
+  const parts=steps.map(([fret,at,level=1,lift=false],i)=>{
+    const duration=(steps[i+1]?.[1]??at+.4)-at;
+    const skip=lift ? .15 : 0;
+    const samples=pluck(64+fret,{sampleRate,duration:duration+skip,amplitude:.12*level,seed:456+i*68})
+      .slice(Math.round(sampleRate*skip));
+    const fade=Math.round(.004*sampleRate);
+    for(let j=0;j<fade;j++){
+      samples[samples.length-1-j]*=j/fade;
+      if(lift)samples[j]*=j/fade;
+    }
+    return {samples,at};
+  });
+  const input=new GuitarAnalyzer({sampleRate});
+  const judge=new WaitModePractice(input,targets,recognitionOptions('relaxed'));
+  const events:PracticeEvent[]=[];
+  const audio=mix(parts,{sampleRate});
+  for(let i=0;i<audio.length;i+=128){
+    for(const frame of input.push(audio.subarray(i,i+128)))events.push(...judge.process(frame));
+  }
+  return events.filter(e=>e.type!=='finished');
+}
+
+test('a finger lift on the high e neither advances to fret 2 nor penalizes the real pick',()=>{
+  for(const sampleRate of [44100,48000]){
+    const picked:FingerStep[]=[[4,.1],[3,.5]];
+    for(const fret of [2,0]){
+      const release:FingerStep=[fret,.64,.34,true];
+      const events=descending([...picked,release,[2,1],[1,1.35]],sampleRate);
+      assert.deepEqual(events.map(e=>e.type),['hit','hit','hit','hit']);
+      assert.ok(events[2].time>=1&&events[2].time<1.15);
+      assert.ok(events[2].type==='hit'&&events[2].attempts===1);
+    }
+    const earlier=descending([[4,.1],[3,.5,.3,true],[3,.64],[2,1]],sampleRate);
+    assert.deepEqual(earlier.map(e=>e.type),['hit','hit','hit']);
+    assert.ok(earlier[1].time>=.64);
+  }
+});
+
+test('fast and light picks, a wrong fret and explicit pull-offs remain distinct',()=>{
+  for(const rate of [44100,48000]){
+    const quick=descending([[4,.1],[3,.24],[2,.38],[1,.52]],rate);
+    assert.deepEqual(quick.map(e=>e.type),['hit','hit','hit','hit']);
+    const soft=descending([[4,.1],[3,.5,.3],[2,.72,.16]],rate);
+    assert.deepEqual(soft.map(e=>e.type),['hit','hit','hit']);
+    const wrong=descending([[4,.1],[3,.5],[1,.78]],rate);
+    assert.deepEqual(wrong.map(e=>e.type),['hit','hit','miss']);
+    const pull=descending([[4,.1],[3,.5],[2,.64,.34,true]],rate,true);
+    assert.deepEqual(pull.map(e=>e.type),['hit','hit','hit']);
+  }
+});
 
 function waitEvents(audio: Float32Array, sequence: number[][], sampleRate: number, options?: WaitModeOptions) {
   const input = new GuitarAnalyzer({sampleRate});

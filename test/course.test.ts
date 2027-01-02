@@ -225,7 +225,10 @@ test('length presets keep complete phrases and lengthen short practice sessions'
     const original=l.steps.slice();
     const rounds=lessonRounds(l,'standard');
     assert.equal(rounds.length,count);
-    if(!l.id.startsWith('ear'))assert.deepEqual(rounds[0].lesson.steps,original);
+    if(!l.id.startsWith('ear')){
+      assert.deepEqual(rounds[0].lesson.steps,l.warmup?.steps??original);
+      assert.deepEqual(lessonRounds(l,'short')[0].lesson.steps,original);
+    }
     assert.deepEqual(l.steps,original);
     for(const {lesson,quiz} of rounds){
       assert.equal(lesson.steps.length,l.steps.length);

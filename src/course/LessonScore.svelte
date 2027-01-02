@@ -94,6 +94,9 @@
     void import('@coderline/alphatab').then(at=>{
       if(closed)return;
       const layout=compactNotation(at);
+      if(hand.includes('↑')&&labels.every(label=>!label)){
+        layout.display.resources.elementFonts.set(at.NotationElement.EffectChordNames,'bold 22px Arial, sans-serif');
+      }
       // The 10px feedback dots stay the same size even on a scaled-down staff.
       layout.display.systemPaddingBottom=20;
       layout.display.lastSystemPaddingBottom=20;
@@ -116,10 +119,13 @@
         display.scale=compactNotation(at,width<520).display.scale;
         const barWidth=free ? Math.max(2,perBar)*40 : Math.max(3,perBar)*36;
         const capacity=Math.floor((width-50)/barWidth);
-        display.barsPerRow=roundBars>0&&capacity>=2
+        // Keep a full bar of eighth notes legible at intermediate widths.
+        // A short final row otherwise reverts to alphaTab's minimum spacing.
+        const dense=roundBars>0&&perBar>=6;
+        display.barsPerRow=dense&&roundBars===1?Math.max(1,capacity):roundBars>0&&capacity>=2
           ? Math.floor(capacity/roundBars)*roundBars || (roundBars%2===0&&roundBars/2<=capacity?roundBars/2:-1)
           : -1;
-        display.lastSystemFillThreshold=display.barsPerRow>0&&staff.bars.length%display.barsPerRow===0?0:1;
+        display.lastSystemFillThreshold=dense||(display.barsPerRow>0&&staff.bars.length%display.barsPerRow===0)?0:1;
       }
       fit(host.clientWidth);
       engine.resize.on(event=>{

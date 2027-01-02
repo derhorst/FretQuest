@@ -11,7 +11,7 @@ export function timedLesson(lesson:Lesson){
 export function startingTempo(lesson:Lesson,saved?:number){
   const slow=lesson.picking||lesson.strum?.includes('U')||lessonMeter(lesson).duration===8;
   return typeof saved==='number'&&Number.isFinite(saved)
-    ? Math.max(35,Math.min(120,Math.round(saved))) : slow?55:lesson.relaxedTiming?60:80;
+    ? Math.max(35,Math.min(120,Math.round(saved))) : slow?(lesson.relaxedTiming?45:55):lesson.relaxedTiming?60:80;
 }
 
 // Written string 1 is high e. Thumb, index, middle and ring are p, i, m, a.
@@ -39,7 +39,7 @@ export function lessonMeter(lesson:Lesson){
   else if(rhythm==='halves'||id==='final1'||id==='jazz3'){perBar=2;duration=2;}
   else if(id==='blues3'){perBar=1;duration=1;}
   else if(rhythm==='sixEight'||id==='beat3'){perBar=6;duration=8;meter='6 8';}
-  else if(rhythm==='eighths'||id==='beat2'||id.startsWith('pick')){perBar=8;duration=8;}
+  else if(rhythm==='eighths'||id.startsWith('pick')){perBar=8;duration=8;}
   else if(!rhythm&&!/^(solo[1-4]|beat1|scale[1-6]|blues1|open3|chord4|jazz2)$/.test(id)){
     free=true;
     if(lesson.steps.length===6){perBar=2;meter='2 4';}

@@ -15,6 +15,8 @@ export interface OnsetResult {
   strength: number;
   /** Broadband pick activity, including strokes within the onset cooldown. */
   picking: boolean;
+  /** Fraction of the treble band with new energy, weighted by the local rise. */
+  pickSpread?: number;
 }
 
 /**
@@ -93,7 +95,7 @@ export class OnsetDetector {
 
     if (!this.primed) {
       this.primed = true;
-      return { onset: false, strength: 0, picking: false };
+      return { onset: false, strength: 0, picking: false, pickSpread: 0 };
     }
     const sorted = [...history].sort((a, b) => a - b);
     const median = sorted.length ? sorted[sorted.length >> 1] : 0;
@@ -111,7 +113,7 @@ export class OnsetDetector {
     if (onset) this.lastOnset = time;
     // Within a downstroke the later strings are quieter than the first.
     // Require both a broad treble rise and some overall spectral change.
-    return { onset, strength, picking: loudEnough && pick >= 0.12 && flux >= 0.3 * limit };
+    return { onset, strength, picking: loudEnough && pick >= 0.12 && flux >= 0.3 * limit, pickSpread: pick };
   }
 
   reset(): void {

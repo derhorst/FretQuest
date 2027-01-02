@@ -23,7 +23,8 @@ export function lessonRounds(l:Lesson,length:string){
   const passes=[undefined,...(variations[l.id]??[])];
   return Array.from({length:roundCount(l,length)},(_,i)=>{
     const quiz=questions(l.id);
-    const alternate=passes[i%passes.length];
+    const alternate=length!=='short'&&l.warmup&&i<l.warmup.rounds
+      ? {steps:l.warmup.steps,tip:l.warmup.tip} : passes[i%passes.length];
     const lesson=quiz.length?{...l,steps:quiz.flatMap(q=>q.steps)}:alternate?{...l,...alternate}:variation(l);
     return {lesson,quiz};
   });

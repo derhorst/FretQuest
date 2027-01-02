@@ -19,7 +19,8 @@
   </div>
   {#if marks}
     <small>{lesson.strum
-      ?ui('↓ Down · ↑ Up · – Let ring','↓ Ab · ↑ Auf · – Klingen lassen')
+      ?lesson.strum.includes('-')?ui('↓ Down · ↑ Up · – Let ring','↓ Ab · ↑ Auf · – Klingen lassen')
+        :ui('↓ Down on the click · ↑ Up between clicks','↓ Ab beim Klick · ↑ Auf zwischen den Klicks')
       :ui('p Thumb · i Index · m Middle · a Ring','p Daumen · i Zeige · m Mittel · a Ring')}</small>
   {/if}
 </div>

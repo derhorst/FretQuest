@@ -8,13 +8,20 @@ export type Lesson={id:string;path:string;title:string;tip:string;steps:string[]
   rhythm?:'halves'|'quarters'|'eighths'|'waltz'|'sixEight';hold?:boolean|'bar';
   /** Start slower and allow a wider timing window for this exercise. */
   relaxedTiming?:boolean;
+  /** Simpler opening passes before the full pattern in multi-round practice. */
+  warmup?:{rounds:number;steps:string[];tip:string};
   // Eight hand movements per bar (D/U or - for a silent pass), or one held grip per picking bar.
   strum?:string;picking?:string[]};
 export const course:Lesson[]=[];
 // These branches introduce a technique before the other exercises in their topic.
 const branches:Record<string,string[]>={sound4:['sound2','open2'],rock2:['chord4']};
-const guidance:Record<string,Pick<Lesson,'picking'|'strum'>>={
-  beat1:{strum:'D-D-D-D-'},beat3:{picking:['Am','C']},
+const guidance:Record<string,Pick<Lesson,'picking'|'strum'|'relaxedTiming'|'warmup'>>={
+  beat1:{strum:'D-D-D-D-'},
+  beat2:{strum:'DUDUDUDU',relaxedTiming:true,warmup:{
+    rounds:2,steps:'40 42 40 42 40 42 40 42'.split(' '),
+    tip:tr('Stay on the D string. Pick down on the open string with each click. On “&”, press fret 2 with your middle finger and pick up.')
+  }},
+  beat3:{picking:['Am','C']},
   pick1:{picking:['C']},pick2:{picking:['Em']},pick3:{picking:['C','Am']}
 };
 function path(name:string,id:string,requires:string[],rows:[string,string,string,boolean?][],order?:number[]){
@@ -82,7 +89,7 @@ path(tr('Open chords'),'open',['chord1'],[
 ]);
 path(tr('Rhythm'),'beat',['chord3'],[
   [tr('Steady quarter notes'),tr('Count to four out loud. Play a downstroke on each count and switch chords after four beats.'),'Em Em Em Em Am Am Am Am'],
-  [tr('Alternate picking in eighth notes'),tr('Count one and two and three and four and. Play down on the numbers and up on each “and”.'),'40 42 43 42 40 42 43 42'],
+  [tr('Alternate picking in eighth notes'),tr('On the D string, play 0–2–3–2 twice. Pick down on each click and up on “&”. Keep your middle finger on fret 2 while your ring finger plays fret 3.'),'40 42 43 42 40 42 43 42'],
   [tr('Feeling 6/8'),tr('Accent the first and fourth notes. Count two groups of three beats.'),'50 32 21 42 32 21 53 30 21 42 30 21']
 ]);
 path('Fingerpicking','pick',['chord4'],[

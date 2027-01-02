@@ -367,7 +367,7 @@
   const grip=$derived(held?target(held):undefined);
   const tips=$derived(listeningHints(lesson.id,p.string,p.fret));
   const stringName=(s:number)=>namedString(board.openNotes()[s],s,board.strings);
-  const showString=$derived(single && !lesson.recall && !ear && !usePattern && (!p.fret || !!grip));
+  const showString=$derived(single && !lesson.recall && !ear && !usePattern && (!p.fret || !!grip || !!stroke));
   const labelFor=(step:ReturnType<typeof target>)=>{
     const pos=step.positions[0];
     return step.notes.length===1 ? stringLabel(step.notes[0],pos.string,board.strings,pos.fret) : step.data;
@@ -390,6 +390,9 @@
     if(tipIndex<tips.length)tipIndex++;
     else revealed=true;
   }
+  const strokeLabel=(up:boolean)=>up?ui('↑ Upstroke','↑ Aufschlag'):ui('↓ Downstroke','↓ Abschlag');
+  const pickCue=(fret:number,up:boolean)=>
+    (fret?ui('Fret ','Bund ')+fret:ui('Open','Leer'))+' · '+strokeLabel(up);
   const cue=$derived.by(()=>{
     const location=tr('string ')+(6-p.string)+(p.fret?tr(' · Fret ')+p.fret:tr(' · open'))
       +(showString&&p.fret?' ('+labelFor(t)+')':'');
@@ -404,7 +407,7 @@
     }
     if(stroke){
       const count=Math.floor(stroke.slot/2)+1;
-      where=(stroke.up?ui('↑ Upstroke','↑ Aufschlag'):ui('↓ Downstroke','↓ Abschlag'))+
+      where=single?pickCue(p.fret,stroke.up):strokeLabel(stroke.up)+
         ' · '+ui('Beat ','Zählzeit ')+count+(stroke.up?' &':'')+' · '+ui('Bar ','Takt ')+(bar+1);
     }
     const nextRound=shown+1===lesson.steps.length;
@@ -417,7 +420,8 @@
       if(next.notes.length===1 && !lesson.recall){
         const pos=next.positions[0];
         upcoming=stringName(pos.string);
-        if(pos.fret)nextPosition=ui('Fret ','Bund ')+pos.fret+' ('+labelFor(next)+')';
+        if(stroke)nextPosition=pickCue(pos.fret,meter.attacks[(shown+1)%meter.perBar].up);
+        else if(pos.fret)nextPosition=ui('Fret ','Bund ')+pos.fret+' ('+labelFor(next)+')';
       }
     }
 
@@ -464,7 +468,8 @@
       return;
     }
     if(roundIndex+1<rounds.length){
-      cleanRounds=roundClean?cleanRounds+1:0;
+      // Introduce the full pattern at the same speed as the warm-up.
+      cleanRounds=roundClean&&roundIndex+1!==lesson.warmup?.rounds?cleanRounds+1:0;
       if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,cleanRounds);cleanRounds=0;}
       roundClean=true;
       const previous=lesson.steps.at(-1);

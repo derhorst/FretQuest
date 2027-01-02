@@ -145,6 +145,23 @@ test('only pulse exercises require the clock, including their variations and rec
   }
 });
 
+test('alternate picking builds up to the full D-string pattern with one down-up pair per click',()=>{
+  const l=lesson('beat2');
+  assert.equal(startingTempo(l),45);
+  assert.equal(startingTempo(l,72),72);
+  const rounds=lessonRounds(l,'standard');
+  assert.equal(rounds.length,5);
+  for(const [i,{lesson:pass}] of rounds.entries()){
+    assert.deepEqual(pass.steps,(i<2?'40 42 40 42 40 42 40 42':'40 42 43 42 40 42 43 42').split(' '));
+    const plan=rhythmPlan(pass,45);
+    assert.equal(plan.onTime,.22);
+    assert.deepEqual(plan.labels,['1','1 &','2','2 &','3','3 &','4','4 &']);
+    assert.deepEqual(handMarks(pass,plan,0),[...'↓↑↓↑↓↑↓↑']);
+  }
+  assert.deepEqual(lessonRounds(l,'short')[0].lesson.steps,rounds[2].lesson.steps);
+  assert.notEqual(rounds[0].lesson.tip,rounds[2].lesson.tip);
+});
+
 test('the beat strip keeps silent strokes and picking fingers aligned with the current bar',()=>{
   const marks=(id:string,index=0)=>handMarks(lesson(id),rhythmPlan(lesson(id),60),index);
   assert.deepEqual(marks('strum1'),['↓','–','↓','–','↓','–','↓','↑']);

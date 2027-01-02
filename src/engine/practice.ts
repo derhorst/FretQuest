@@ -275,6 +275,7 @@ export class WaitModePractice<T = unknown> {
   private position = 0;
   private attempts = 0;
   private attack: Attack | null = null;
+  private fretRelease?: { levelDb: number; spread: number };
   private lastHit = -Infinity;
   private legatoFrames = 0;
   private previousPitch: number | null = null;
@@ -305,6 +306,8 @@ export class WaitModePractice<T = unknown> {
     this.position = Math.max(0, index);
     this.skipEmpty();
     this.attack = null;
+    this.fretRelease = undefined;
+    this.lastHit = -Infinity;
     this.attempts = 0;
     this.legatoFrames = 0;
     this.previousPitch = null;
@@ -314,7 +317,6 @@ export class WaitModePractice<T = unknown> {
   reset(): void {
     this.hits = 0;
     this.misses = 0;
-    this.lastHit = -Infinity;
     this.seek(0);
   }
 
@@ -334,7 +336,15 @@ export class WaitModePractice<T = unknown> {
       // have a settled chord to evaluate. Count these as one attempt.
       const unsettled = this.attack && target.notes.length >= 3 &&
         frame.time - this.attack.start < (this.options.chordSettle ?? 0.18);
-      if (this.attack?.isRelease || unsettled) this.attempts--;
+      if (this.attack?.isRelease || unsettled || this.fretRelease) this.attempts--;
+      // Lifting a finger can sound the lower fret *before* the player picks
+      // it. Only check this on a ringing string that should be picked again.
+      const previous = this.targets[this.position - 1];
+      const from = previous?.positions?.[0], to = target.positions?.[0];
+      this.fretRelease = !target.legato && from && to && from.string === to.string && from.fret > to.fret &&
+        previous.notes.length === 1 && target.notes.length === 1 && this.lastHit !== -Infinity &&
+        this.previousPitch === previous.notes[0] && frame.pickSpread !== undefined
+        ? { levelDb: frame.levelDb, spread: 0 } : undefined;
       this.attack = new Attack(target.notes, frame.time, this.previousPitch, this.matcher, this.options, this.options.attemptWindow ?? 0.6);
       this.attempts++;
     }
@@ -356,6 +366,23 @@ export class WaitModePractice<T = unknown> {
     }
 
     const verdict = attack.update(frame);
+    if (this.fretRelease) {
+      // A quiet pick still excites many treble bins. A lift tends to change
+      // just the harmonics and lose energy as the old note leaves the window.
+      const age = frame.time - attack.start;
+      const lift = this.fretRelease;
+      // The short pick transient can straddle two analysis hops.
+      if (age <= 0.025) lift.spread += frame.pickSpread ?? 0;
+      if (lift.spread >= 0.45) this.fretRelease = undefined;
+      else if (age >= 0.08 || verdict) {
+        this.fretRelease = undefined;
+        if (frame.levelDb < lift.levelDb - 3) {
+          this.attack = null;
+          this.attempts--;
+          return events;
+        }
+      }
+    }
     if (verdict === 'right') {
       this.advance(frame, events);
     } else if (verdict === 'wrong') {
