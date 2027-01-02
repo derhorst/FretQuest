@@ -67,23 +67,32 @@ export function features(pcm:Float32Array, wasm?:WebAssembly.Exports,progress?:(
   return data;
 }
 
-function reference(events:EventNote[], length:number) {
+function reference(events:EventNote[], length:number, ringing:boolean) {
   const data = new Float32Array(length*stride);
   for (const e of events) {
     const start = Math.max(0,frame(e.time));
     if (e.attack) data[start*stride+12] = 1;
     const end = Math.min(length,Math.max(start+1,frame(e.time+e.duration)));
     for(let i=start;i<end;i++) for(const n of e.notes) data[i*stride+n%12] = 1;
+    // In a picked accompaniment, the previous strings often keep sounding
+    // past their written duration. A fresh attack always takes precedence.
+    if(ringing) for(let i=end;i<Math.min(length,end+hz);i++) {
+      const tail=.65*Math.exp((end-i)/(.5*hz));
+      for(const n of e.notes) {
+        const k=i*stride+n%12;
+        data[k]=Math.max(data[k],tail);
+      }
+    }
   }
   for(let i=0;i<data.length;i+=stride) normalize(data,i);
   return data;
 }
 
-export function align(req:RequestData, audio:Float32Array):Anchor[] {
+export function align(req:RequestData, audio:Float32Array, ringing=false):Anchor[] {
   const {bars,fixed,duration,events} = req;
   const n = frame(bars[bars.length-1].time), m = audio.length/stride;
   if (!events.length || !n || !m) throw Error(tr('No usable data.'));
-  const score = reference(events,n);
+  const score = reference(events,n,ringing);
   const path = new Float64Array(n+1);
   function similarity(i:number,j:number) {
     const a=i*stride,b=j*stride;

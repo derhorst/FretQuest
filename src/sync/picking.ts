@@ -1,0 +1,99 @@
+import type {RequestData} from './align.ts';
+import type {Anchor} from './sync.ts';
+import {validExtraBars} from './anchors.ts';
+
+// The frame-level path can wander between sustained strings. Score each
+// candidate pair of bar lines against all the attacks it would place in the
+// player, using the same linear interpolation as the playback clock.
+export function refinePicking(req:RequestData,anchors:Anchor[],audio:Float32Array,flux:Float32Array){
+  const n=anchors.length-1;
+  if(n<8 || anchors.length!==req.bars.length || anchors.some((a,i)=>a.bar!==i || a.uncertain))return;
+  const lengths=req.bars.slice(1).map((b,i)=>b.time-req.bars[i].time);
+  const spans=lengths.map((_,i)=>anchors[i+1].seconds-anchors[i].seconds);
+  const rates=spans.map((span,i)=>span/lengths[i]).sort((a,b)=>a-b);
+  const typical=rates[Math.floor(n/2)];
+  if(!(typical>0) || !Number.isFinite(typical) || rates.filter(r=>Math.abs(r/typical-1)<.1).length<n*.6)return;
+  if(anchors.filter(a=>(a.confidence??1)>.55).length<n*.6)return;
+
+  const cues=lengths.map(()=>[] as {fraction:number;pcs:number[]}[]);
+  let bar=0;
+  for(const e of req.events.filter(e=>e.attack && e.notes.length).sort((a,b)=>a.time-b.time)){
+    while(bar<n && e.time>=req.bars[bar+1].time-.0001)bar++;
+    if(bar<n)cues[bar].push({fraction:(e.time-req.bars[bar].time)/lengths[bar],
+      pcs:[...new Set(e.notes.map(note=>note%12))]});
+  }
+  function evidence(i:number,start:number,span:number){
+    let sum=0;
+    for(const cue of cues[i]){
+      const t=start+span*cue.fraction;
+      const frame=Math.round(t*20)*13;
+      let pitch=0;
+      for(const pc of cue.pcs)for(let k=1;k<=3;k++)pitch+=audio[frame+k*13+pc]??0;
+      const index=Math.round(t*200);
+      let attack=0;
+      for(let j=-8;j<=8;j++)attack=Math.max(attack,(flux[index+j]??0)*(1-Math.abs(j)*.075));
+      sum+=(cue.fraction===0 ? 1.25 : 1)*(pitch/(3*Math.sqrt(cue.pcs.length))+.38*Math.min(attack,1)+.14*(audio[frame+12]??0));
+    }
+    return sum/Math.max(4,cues[i].length);
+  }
+
+  const expected=lengths.map(t=>t*typical);
+  const stretch=spans.map((s,i)=>Math.max(0,s-expected[i]));
+  const choices=anchors.map((a,i)=>{
+    const times=[a.seconds];
+    if(i===n || a.confidence===undefined || !cues[i].length)return times;
+    const excess=stretch.slice(Math.max(0,i-2),i+2).reduce((a,b)=>a+b,0);
+    const radius=excess>expected[i]*.35 ? Math.min(2.5,expected[i]+.1) : Math.min(.18,expected[i]*.06);
+    const step=radius>.5 ? .05 : .025;
+    for(let d=step;d<=radius;d+=step){
+      if(a.seconds>=d)times.push(a.seconds-d);
+      if(a.seconds+d<req.duration)times.push(a.seconds+d);
+    }
+    return times;
+  });
+  // Accept extra recording time only in near-whole bars at a steady pace.
+  // Never infer a gap next to a pin, or force one into a continuous passage.
+  function extraBars(i:number,start:number,span:number){
+    const ratio=span/expected[i],whole=Math.round(ratio);
+    if(!validExtraBars(whole-1) || Math.abs(whole-ratio)>.18 || cues[i].length<4 ||
+      anchors[i].confidence===undefined || anchors[i+1].confidence===undefined)return 0;
+    // A real slowdown can also take twice as long. Prefer continuous playing
+    // unless the pitches and attacks favour a normal bar followed by a hold.
+    const normal=evidence(i,start,span/whole);
+    if(normal<.45 || normal<evidence(i,start,span)+.045)return 0;
+    return whole-1;
+  }
+  // Bound the work on long or unusually dense scores before the nested search.
+  if(cues.reduce((sum,c,i)=>sum+c.length*choices[i].length*choices[i+1].length,0)>5_000_000)return;
+  const links:number[][]=[];
+  let scores=choices[0].map(t=>-.25*Math.abs(t-anchors[0].seconds));
+  for(let i=0;i<n;i++){
+    links.push([]);
+    scores=choices[i+1].map(end=>{
+      let best=-Infinity,previous=0;
+      for(let j=0;j<choices[i].length;j++){
+        const start=choices[i][j],span=end-start;
+        if(span<=0)continue;
+        const gap=extraBars(i,start,span);
+        const played=span/(1+gap);
+        const deviation=Math.abs(played/expected[i]-1);
+        if(!gap && deviation>.24 && (j || end!==anchors[i+1].seconds))continue;
+        const value=scores[j]+evidence(i,start,played)-Math.min(.32,7*deviation**2)-(gap ? .25 : 0);
+        if(value>best){best=value;previous=j;}
+      }
+      links[i].push(previous);
+      return best-.10*Math.abs(end-anchors[i+1].seconds);
+    });
+  }
+  let index=0;
+  for(let i=n-1;i>=0;i--){
+    index=links[i][index];
+    const a=anchors[i];
+    if(a.confidence===undefined)continue;
+    a.seconds=choices[i][index];
+    const span=anchors[i+1].seconds-a.seconds;
+    const extra=extraBars(i,a.seconds,span);
+    if(extra)a.extraBars=extra;
+    if(Math.abs(span/expected[i]-1)>.2)a.confidence=Math.min(.6,a.confidence);
+  }
+}

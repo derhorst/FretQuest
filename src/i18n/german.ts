@@ -468,6 +468,8 @@ export const german: Readonly<Record<string, string>> = {
   "Scale essentials": "Wichtige Tonleitern",
   "Quick selection": "Schnellauswahl",
   "Estimated meter": "Geschätzte Taktart",
+  "Extra time in the recording after": "Zusätzliche Spielzeit in der Aufnahme nach",
+  "The cursor waits for the next bar.": "Der Cursor wartet auf den nächsten Takt.",
   "(attempt {number})": "({number}. Versuch)",
   "(no tab)": "(keine Tabulatur)",
   "(suggested)": "(Vorschlag)",

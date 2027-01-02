@@ -1,5 +1,11 @@
-import type {Anchor} from './anchors.ts';
+import {validExtraBars,type Anchor} from './anchors.ts';
 export type {Anchor} from './anchors.ts';
+
+export const validTranspose=(n:number)=>Number.isInteger(n)&&n>=-5&&n<=6;
+
+function additionalBars(a:Anchor,b?:Anchor){
+  return a.extraBars && b?.bar===a.bar+1 && b.confidence!==undefined ? a.extraBars : 0;
+}
 
 export interface Bar {
   label: string;
@@ -12,6 +18,8 @@ export class TimeMap {
   readonly duration: number;
   anchors: Anchor[] = [];
   meter?: import('./meter.ts').Meter;
+  /** Semitones relative to the sounding score, after its written capo. */
+  transpose=0;
 
   get hasSync() { return this.anchors.length > 0; }
 
@@ -38,6 +46,7 @@ export class TimeMap {
       if(Number.isFinite(confidence)){
         anchor.confidence=legacy ? .5 : confidence;
         if(!legacy && point.uncertain===true) anchor.uncertain=true;
+        if(!legacy && validExtraBars(point.extraBars))anchor.extraBars=point.extraBars;
       }
       if(anchor.confidence===undefined && Number.isFinite(point.scoreOrigin)) anchor.scoreOrigin=point.scoreOrigin;
       next.push(anchor);
@@ -72,6 +81,17 @@ export class TimeMap {
     return true;
   }
 
+  /** Intervals where the backing plays without a corresponding score event. */
+  recordingGaps(){
+    const gaps:{from:number;to:number}[]=[];
+    for(let i=0;i<this.anchors.length;i++){
+      const a=this.anchors[i],b=this.anchors[i+1];
+      const extra=additionalBars(a,b);
+      if(extra)gaps.push({from:a.seconds+(b.seconds-a.seconds)/(1+extra),to:b.seconds});
+    }
+    return gaps;
+  }
+
   media(time: number): number {
     const anchors = this.anchors;
     if (!anchors.length) return time * Math.min(1, this.duration / this.bars[this.bars.length - 1].time);
@@ -85,7 +105,12 @@ export class TimeMap {
     const a = anchors[low - 1], b = anchors[low];
     const start = this.bars[a.bar].time;
     if(time===this.bars[b.bar].time) return b.seconds;
-    return a.seconds + (time - start) * (b.seconds - a.seconds) / (this.bars[b.bar].time - start);
+    // Keep the written attacks at their original pace. During extra audio
+    // the cursor holds on the last beat until the next exact bar boundary.
+    const extra=additionalBars(a,b);
+    const end=this.bars[b.bar].time;
+    const rate=(b.seconds-a.seconds)/(end-start)/(1+extra);
+    return time>end ? b.seconds+(time-end)*rate : a.seconds+(time-start)*rate;
   }
 }
 

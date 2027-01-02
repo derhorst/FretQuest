@@ -7,10 +7,10 @@ import {read,save} from '../progress/storage.ts';
 import {validLayout,type Boundary} from '../playback/song-parts.ts';
 import type {Song} from '../library/song-store.ts';
 import type {Meter} from '../sync/meter.ts';
-import type {Anchor} from '../sync/sync.ts';
+import {validTranspose,type Anchor} from '../sync/sync.ts';
 import type {Replay,Section} from '../sync/repeat.ts';
 
-export type Timing={anchors:Anchor[];meter?:Meter;repeat?:'original'|{sections:Section[];replays:Replay[]}};
+export type Timing={anchors:Anchor[];meter?:Meter;transpose?:number;repeat?:'original'|{sections:Section[];replays:Replay[]}};
 export type Settings={
   timing?:Timing;
   practice?:{order:number[];layout?:Boundary[];lead:boolean};
@@ -31,9 +31,10 @@ function invalid():never{throw Error(tr('Invalid project data.'));}
 // a local Profile, storage keys, filenames, reports, audio prints or device settings.
 export function cleanTiming(t:Timing):Timing{
   if(t?.meter!==undefined&&!['3/4','4/4','6/8'].includes(t.meter))invalid();
+  if(t?.transpose!==undefined&&!validTranspose(t.transpose))invalid();
   let anchors:Anchor[];
   try{anchors=cleanAnchors(t?.anchors);}catch{invalid();}
-  const result:Timing={anchors,meter:t.meter};
+  const result:Timing={anchors,meter:t.meter,transpose:t.transpose};
   const r=t.repeat;
   if(r==='original')result.repeat=r;
   else if(r!==undefined){
@@ -68,6 +69,7 @@ export function settingsFor(song:Song):Settings{
     const repeat=records.getItem(key+'.repeat');
     result.timing={anchors:Array.isArray(data)?data:data.anchors,
       meter:(records.getItem(key+'.meter')||undefined) as Meter|undefined,
+      transpose:Number(records.getItem(key+'.transpose'))||undefined,
       repeat:repeat==='original'?repeat:repeat?JSON.parse(repeat):undefined};
   }
   const prefix=partPrefix(id);
@@ -94,6 +96,7 @@ export function timingRecords(song:Song,timing?:Timing,linkedDuration?:number){
   }
   result.set(key,JSON.stringify(timing.anchors));
   result.set(key+'.meter',timing.meter??'');
+  result.set(key+'.transpose',String(timing.transpose??0));
   result.set(key+'.repeat',typeof timing.repeat==='object'?JSON.stringify(timing.repeat):timing.repeat??'');
   return result;
 }

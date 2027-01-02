@@ -28,7 +28,10 @@ export function recordingCountPattern(map:TimeMap,bars:readonly Occurrence[],pos
       if(change.value>0 && start+change.ratioPosition*(end-start)<=Math.max(position,start))bpm=change.value;
     }
     if(position<end || i===count-1){
-      return countPattern(bar.timeSignatureNumerator,bar.timeSignatureDenominator,end-start,speed,bpm);
+      // The next downbeat can follow extra bars in the recording. Measure
+      // inside the written bar so the count-in follows the actual picking.
+      const mid=(map.bars[i].time+map.bars[i+1].time)/2;
+      return countPattern(bar.timeSignatureNumerator,bar.timeSignatureDenominator,2*(map.media(mid)-start),speed,bpm);
     }
     start=end;
   }

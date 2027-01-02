@@ -8,7 +8,7 @@ export function detectMeter(anchors:Anchor[],flux:Float32Array):Meter|undefined{
   let binary=0,ternary=0,halves=0,thirds=0,n=0;
   for(let i=1;i<anchors.length;i++){
     const a=anchors[i-1],b=anchors[i];
-    const span=b.seconds-a.seconds;
+    const span=(b.seconds-a.seconds)/(1+(a.extraBars??0));
     if(b.bar!==a.bar+1||a.uncertain||b.uncertain||span<1||span>6)continue;
     const peak=(fraction:number)=>{
       const center=Math.round((a.seconds+span*fraction)*200);

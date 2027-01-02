@@ -43,8 +43,11 @@ export function listTracks(score: Score): TrackInfo[] {
 }
 
 /** The fretboard of a staff. alphaTab lists the strings from the highest, Fretted from the lowest. */
-export function fretboardFor(staff: Staff): Fretboard {
-  return new Fretboard({ tuning: [...staff.tuning].reverse(), capo: staff.capo, frets: 24 });
+export function fretboardFor(staff: Staff, transpose=0): Fretboard {
+  const offset=staff.capo+transpose;
+  const capo=Math.max(0,Math.min(24,offset));
+  const tuning=[...staff.tuning].reverse().map(n=>n+offset-capo);
+  return new Fretboard({ tuning, capo, frets: 24 });
 }
 
 /**
@@ -56,7 +59,7 @@ export function fretboardFor(staff: Staff): Fretboard {
  *   the practice modes skip.
  * - A beat reached by hammer-on, pull-off or legato slide is marked `legato`.
  */
-export function targetsFor(score: Score, trackIndex: number, staffIndex = 0): ScoreTarget[] {
+export function targetsFor(score: Score, trackIndex: number, staffIndex = 0, transpose=0): ScoreTarget[] {
   const staff = score.tracks[trackIndex]?.staves[staffIndex];
   if (!staff) return [];
   const seconds = tempoMap(score);
@@ -98,7 +101,8 @@ export function targetsFor(score: Score, trackIndex: number, staffIndex = 0): Sc
     .map(([start, entry]) => {
       const notes = [...entry.notes.keys()].sort((a, b) => a - b);
       return {
-        notes,
+        // Match the recording's pitches, keeping the written shapes and frets.
+        notes: transpose ? notes.map(n=>n+transpose) : notes,
         grip: entry.grip,
         positions: notes.map((midi) => entry.notes.get(midi)!),
         legato: notes.length > 0 && entry.legato,
@@ -160,9 +164,9 @@ export function annotateChords(score: Score): void {
  * unrolled and the times follow alphaTab's own tempo map. Needs the tick lookup that alphaTab
  * builds for playback (`api.tickCache`).
  */
-export function playbackTargetsFor(score: Score, trackIndex: number, lookup: alphaTab.midi.MidiTickLookup): ScoreTarget[] {
+export function playbackTargetsFor(score: Score, trackIndex: number, lookup: alphaTab.midi.MidiTickLookup, transpose=0): ScoreTarget[] {
   const byBar = new Map<number, ScoreTarget[]>();
-  for (const target of targetsFor(score, trackIndex)) {
+  for (const target of targetsFor(score, trackIndex, 0, transpose)) {
     const bar = target.data.voice.bar.index;
     if (!byBar.has(bar)) byBar.set(bar, []);
     byBar.get(bar)!.push(target);

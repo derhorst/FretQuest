@@ -110,6 +110,7 @@ if(scalePage)narrowTab.addEventListener('change',()=>{
 let score: alphaTab.model.Score | null = null;
 let trackIndex = 0;
 let fretboard = new Fretboard();
+let appliedTranspose = 0;
 let mode: Mode = 'wait';
 let listener: GuitarListener | null = null;
 let context: AudioContext | null = null;
@@ -492,6 +493,7 @@ async function openScore(file: File, song?: Song, audio?: File) {
 let visualTime=0;
 let playbackBeat: Beat | null = null;
 let cursorTimeline:CursorPoint[]=[];
+let recordingGaps:{from:number;to:number}[]=[];
 // Subscribe once instead of allocating a store subscription on every audio frame.
 let leadMs=40,finishedExercise=false;
 cursorLead.subscribe(value=>leadMs=value);
@@ -571,7 +573,12 @@ export const editor = new Editor(() => {
   api.settings.player.enablePlaybackRangeSelection=!editor.map;
   listenLabel.set(tr('Listen'));
   playbackReady.set(!!editor.map || api.isReadyForPlayback);
+  const previousTranspose=appliedTranspose;
   buildTempo();
+  // A background analysis can finish after the song was added to the library.
+  const saved=library?.entry;
+  if(previousTranspose!==appliedTranspose && backing?.kind==='local' && saved?.backing?.id===backing.id && editor.map &&
+    syncKey(identity(saved))===editor.arrangementKey)rememberSong();
   scoreMarkers.refresh();
   setVerdict('', '');
   updateRecording();
@@ -1006,6 +1013,21 @@ api.beatMouseDown.on((beat) => {
   placeCursor(false);
 });
 
+function configureTargets(transpose:number){
+  if(!score)return;
+  appliedTranspose=transpose;
+  fretboard = fretboardFor(score.tracks[trackIndex].staves[0],transpose);
+  targets = targetsFor(score, trackIndex, 0, transpose);
+  listener?.setFretboard(fretboard);
+  waitSeeked=false;
+  practice = new WaitModePractice<Beat>(matcher, targets, {
+    ...recognition,
+    onUnclear:()=>setVerdict(ui('Unclear attack · try again','Anschlag unklar · erneut spielen'),'warn')
+  });
+  const capo = fretboard.uniformCapo;
+  tuningLabel.set(`${tr("Tuning: ")}${fretboard.tuning.map((midi,i) => stringLabel(midi,i,fretboard.strings)).join(' ')}${capo ? tr(' · Capo at fret {fret}').replace('{fret}',String(capo)) : ''}`);
+}
+
 function selectTrack(index: number, render: boolean): void {
   songReport.set(undefined);
   take.clear();loopRange.set({});streak.set(0);performanceResult.set(null);
@@ -1015,19 +1037,10 @@ function selectTrack(index: number, render: boolean): void {
   if (playing || cancelCount || editor.map) stopPlayback();
   trackIndex = index;
   const track = score.tracks[index];
-  fretboard = fretboardFor(track.staves[0]);
-  targets = targetsFor(score, index);
-  listener?.setFretboard(fretboard);
-  waitSeeked=false;
-  practice = new WaitModePractice<Beat>(matcher, targets, {
-    ...recognition,
-    onUnclear:()=>setVerdict(ui('Unclear attack · try again','Anschlag unklar · erneut spielen'),'warn')
-  });
+  configureTargets(editor.map?.transpose??0);
   buildTempo();
   if(editor.map) updateRecording();
   setVerdict('', '');
-  const capo = fretboard.uniformCapo;
-  tuningLabel.set(`${tr("Tuning: ")}${fretboard.tuning.map((midi,i) => stringLabel(midi,i,fretboard.strings)).join(' ')}${capo ? tr(' · Capo at fret {fret}').replace('{fret}',String(capo)) : ''}`);
   if (render) api.renderTracks([track]);
   applyMute();
   renderStatus();
@@ -1036,9 +1049,12 @@ function selectTrack(index: number, render: boolean): void {
 
 /** The tempo mode follows alphaTab's own time axis, which exists once the MIDI data is there. */
 function buildTempo(): void {
+  const transpose=editor.map?.transpose??0;
+  if(transpose!==appliedTranspose)configureTargets(transpose);
   marks.clear();
   drawMarks();
   cursorTimeline=[];
+  recordingGaps=[];
   playbackBeat=null;
   const lookup = currentTimeline();
   if (!score || !lookup) {
@@ -1047,10 +1063,11 @@ function buildTempo(): void {
     tempo = null;
     return;
   }
-  played = playbackTargetsFor(score, trackIndex, lookup);
+  played = playbackTargetsFor(score, trackIndex, lookup, transpose);
   const saved=deferredVideo();
   const arrangement=saved?syncKey(identity(saved)):editor.arrangementKey||scoreId;
   const map=saved?videoOverviewMap(records,arrangement,timelineBars(lookup),()=>alignmentEvents(score!,lookup)):editor.map;
+  recordingGaps=map?.recordingGaps()??[];
   cursorTimeline=cursorPoints(score.tracks[trackIndex].staves[0],lookup,map);
   visualTime=playhead();
   playbackBeat=cursorAt(cursorTimeline,visualTime);
@@ -1131,7 +1148,7 @@ function names(notes: ReadonlyArray<number>): string {
 function short(target: ScoreTarget): string {
   const pos=target.positions?.[0];
   if(pos && target.notes.length===1 && !target.chord){
-    if(!scalePage && !pos.fret)return stringName(target.notes[0],pos.string,fretboard.strings);
+    if(!scalePage && !pos.fret)return stringName(fretboard.tuning[pos.string],pos.string,fretboard.strings);
     return stringLabel(target.notes[0],pos.string,fretboard.strings,pos.fret);
   }
   return target.chord ?? names(target.notes);
@@ -1389,9 +1406,11 @@ function scoredRange(){
 
 function showUpcoming(song:number){
   const range=scoredRange();
-  const lead=!!session?.lead&&song<(range.a??0)-.05;
+  const intro=played[0]?.barTime??0;
+  const lead=(!!session?.lead&&song<(range.a??0)-.05) ||
+    (!!editor.map && playing && intro>0 && song<intro);
   inLead.set(lead);
-  const rest=!!playbackBeat?.isRest&&!lead;
+  const rest=!lead && (!!playbackBeat?.isRest || recordingGaps.some(g=>song>=g.from && song<g.to));
   const index=rest?upcomingIndex(played,song,range):currentIndex(played,song,range);
   showNext(played[index],played.length>0&&index<0,rest);
 }

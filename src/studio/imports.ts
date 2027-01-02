@@ -56,7 +56,7 @@ export async function analyze(score:model.Score,file:File,id:string,signal:Abort
         try{
           const map=new TimeMap(bars,duration);
           map.restore(data.anchors);
-          resolve({anchors:map.anchors,meter:data.meter});
+          resolve({anchors:map.anchors,meter:data.meter,transpose:data.transpose||undefined});
         }catch(e){reject(e);}
       };
       worker.postMessage({id,samples,estimated,bars,events,duration,fixed:[]},[samples.buffer]);

@@ -2,7 +2,9 @@ import {detectMeter} from './meter.ts';
 import {tr} from '../i18n/i18n.ts';
 import {refineEdges} from './edge-sync.ts';
 import {refineChords,refineSheetPulse,refineFreeChanges} from './chord-sync.ts';
-import { estimateTimeline, align, features, refineAttacks, transients, type RequestData } from './align.ts';
+import {features, refineAttacks, transients, type RequestData} from './align.ts';
+import {matchRecording} from './recording-match.ts';
+import {refinePicking} from './picking.ts';
 
 interface Analysis {audio:Float32Array;flux:Float32Array}
 type AudioInput={samples:Float32Array}|{pcm:Blob};
@@ -60,15 +62,15 @@ self.onmessage=async({data}:MessageEvent<RequestData & AudioInput>)=>{
   try {
     const {audio,flux}=await analyze(data.id,data);
     self.postMessage({status:tr('Matching bars…')});
-    const timeline=estimateTimeline(data);
-    const anchors=align(timeline,audio);
+    const {timeline,anchors,transpose,picked}=matchRecording(data,audio);
     refineAttacks(timeline,anchors,flux);
+    if(picked)refinePicking(timeline,anchors,audio,flux);
     self.postMessage({status:tr('Matching chords and strums…')});
     const meter=detectMeter(anchors,flux);
     const adjusted=(refineChords(timeline,anchors,audio,flux)??0)+refineSheetPulse(timeline,anchors,flux)
       +refineFreeChanges(timeline,anchors,audio,flux,meter);
     refineEdges(timeline,anchors,audio,flux);
-    self.postMessage({anchors,adjusted,meter});
+    self.postMessage({anchors,adjusted,meter,transpose});
   } catch(e) {
     self.postMessage({error:e instanceof Error ? e.message : tr('Analysis failed.')});
   }

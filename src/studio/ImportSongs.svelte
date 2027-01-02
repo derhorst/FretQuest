@@ -495,7 +495,14 @@
             {/if}
             {#if row.timing}
               {let anchors=$derived(row.timing.anchors)}
-              <p>{anchors.length} {ui('markers','Marker')} · {anchors.filter(a=>a.uncertain||(a.confidence??1)<.68).length} {ui('to review','zu prüfen')} {row.timing.meter??''}</p>
+              <p>{anchors.length} {ui('markers','Marker')} · {anchors.filter(a=>a.uncertain||(a.confidence??1)<.68).length} {ui('to review','zu prüfen')}{row.timing.meter?' · '+row.timing.meter:''}</p>
+              {#if row.timing.transpose}
+                {let shift=$derived(row.timing.transpose)}
+                {let capo=$derived(row.score.tracks[row.parsed.track].staves[0].capo+shift)}
+                <small>{ui('Recording','Aufnahme')} {shift>0?'+':''}{shift} {ui('semitones','Halbtöne')}
+                  {#if capo>0}<strong>{tr(' · Capo at fret {fret}').replace('{fret}',String(capo))}</strong>{/if}
+                </small>
+              {/if}
             {:else if row.audio&&!duplicate(row)}
               <div class="line">
                 {#if analysis}
@@ -530,7 +537,7 @@
             {/if}
             <div class="facts">
               <b>{summary.tempo} BPM · {summary.meter} · {summary.bars} {ui('bars','Takte')}</b>
-              <span>{row.parsed.details?.tuning} · Capo {row.parsed.details?.capo} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
+              <span>{row.parsed.details?.tuning} · {row.timing?.transpose?ui('Written capo','Kapo laut Partitur'):'Capo'} {row.parsed.details?.capo} · {ui('Difficulty','Schwierigkeit')} {row.parsed.details?.difficulty}/3</span>
               {#if row.album}<small>Album · {row.album}</small>{/if}
               {#if summary.key}<span>{ui('Key','Tonart')} · {summary.key}</span>{/if}
               {#if row.duration}<small>{tr('Recording')} · {Math.round(row.duration)} s</small>{/if}

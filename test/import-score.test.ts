@@ -3,7 +3,8 @@ import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {writeMidi,type MidiEvent} from 'midi-file';
 import {importScore} from '../src/notation/import-score.ts';
-import {listTracks,targetsFor} from '../src/notation/score.ts';
+import {fretboardFor,listTracks,targetsFor,playbackTargetsFor,recordingTimeline} from '../src/notation/score.ts';
+import {Settings} from '@coderline/alphatab';
 import {EXAMPLE_TEX} from '../src/notation/example.ts';
 import {splitFiles} from '../src/library/file-drop.ts';
 
@@ -19,6 +20,24 @@ test('Guitar Pro keeps capo and bass tunings separate',()=>{
   const score=importScore(Uint8Array.from(readFileSync('test/fixtures/capo.gp')));
   assert.deepEqual(listTracks(score).map(t=>[t.strings,t.playable]),[[6,true],[4,true]]);
   assert.deepEqual(score.tracks.map(track=>track.staves[0].capo),[2,0]);
+});
+
+test('recording transposition adjusts microphone targets once and preserves the written grip',()=>{
+  const score=importScore(Uint8Array.from(readFileSync('test/fixtures/capo.gp')));
+  const staff=score.tracks[0].staves[0];
+  const lookup=recordingTimeline(score,new Settings());
+  const written=targetsFor(score,0)[0];
+  for(const shift of [0,2,-3]){
+    const board=fretboardFor(staff,shift);
+    assert.equal(board.uniformCapo,Math.max(0,staff.capo+shift));
+    const target=playbackTargetsFor(score,0,lookup,shift)[0];
+    assert.deepEqual(target.notes,written.notes.map(n=>n+shift));
+    assert.deepEqual(target.grip,written.grip);
+    assert.deepEqual(target.notes,targetsFor(score,0,0,shift)[0].notes);
+    assert.equal(target.notes[0],board.tuning[0]+board.uniformCapo!);
+  }
+  assert.equal(staff.capo,2);
+  assert.deepEqual(targetsFor(score,0)[0].notes,written.notes);
 });
 
 test('MusicXML without tablature receives the correct sounding fret',()=>{

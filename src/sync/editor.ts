@@ -21,7 +21,7 @@ import {videoReference} from './video-reference.ts';
 import { project, type Template } from './guide.ts';
 import type { Youtube } from './youtube.ts';
 import type { EventNote } from './align.ts';
-import { TimeMap, type Bar } from './sync.ts';
+import { TimeMap, validTranspose, type Bar } from './sync.ts';
 
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => el(id) as HTMLInputElement;
@@ -98,6 +98,7 @@ export class Editor {
       if (!this.map || !confirm(tr('Reset all markers for this recording?'))) return;
       this.map.anchors = [];
       this.map.meter=undefined;
+      this.map.transpose=0;
       this.active=undefined;
       this.save();
     },
@@ -269,6 +270,7 @@ export class Editor {
       }
       this.original={map:this.map,fileUrl:this.local.src,plan};
       plan.map.meter=this.map.meter;
+      plan.map.transpose=this.map.transpose;
       this.map=plan.map;
       if(this.video) this.video.setReplays(plan.replays);
       else this.local.src=url;
@@ -337,7 +339,7 @@ export class Editor {
         if (data.status) return this.status(tr(data.status));
         if (data.error) return fail(tr(data.error));
         this.cancelAnalysis();
-        try { map.restore(data.anchors); map.meter=data.meter; }
+        try { map.restore(data.anchors); map.meter=data.meter; map.transpose=data.transpose??0; }
         catch { return fail(tr('No clear bar sequence found.')); }
         this.save(data.adjusted===undefined ? undefined :
           tr('Chord matching · ')+data.adjusted+tr(' markers adjusted'));
@@ -417,6 +419,8 @@ export class Editor {
         const legacy=this.map.restore(videoData ? data.anchors : data);
         const meter=records.getItem(this.key+'.meter');
         if(this.map.hasSync && (meter==='4/4'||meter==='3/4'||meter==='6/8'))this.map.meter=meter;
+        const transpose=Number(records.getItem(this.key+'.transpose'));
+        if(this.map.hasSync && validTranspose(transpose))this.map.transpose=transpose;
         first = !this.map.hasSync;
         if(legacy){
           first=true;
@@ -571,6 +575,8 @@ export class Editor {
     map.bars.forEach((bar,i)=>{
       if(i && symbols.has(Math.round(bar.time*1000)) && symbols.has(Math.round(map.bars[i-1].time*1000))) flexible.add(i);
     });
+    const gaps=auto.filter(a=>a.extraBars);
+    for(const a of gaps)flexible.add(a.bar);
     const anomaly=map.firstTempoAnomaly(flexible);
     const conflict=anchors.filter(a=>a.uncertain);
     repeatConflict.set(!!conflict.length);
@@ -592,6 +598,8 @@ export class Editor {
     const beyond=map.bars.slice(0,-1).find(b=>map.media(b.time)>=map.duration);
     const lead=map.media(map.bars[0].time);
     const notices=[structure];
+    if(gaps.length)notices.push(tr('Extra time in the recording after')+' '+gaps.map(a=>
+      map.bars[a.bar].label+' (+'+a.extraBars+')').join(', ')+'. '+tr('The cursor waits for the next bar.'));
     if(lead<-.05) notices.push(tr('Recording starts ')+(-lead).toFixed(2)+tr(' s after the first bar begins.'));
     if(beyond) notices.push(tr('Shortened ending · ')+beyond.label+tr(' and subsequent bars start after the recording ends.'));
     structureNotice.set(notices.filter(Boolean).join(' '));
@@ -680,6 +688,7 @@ export class Editor {
       const data=this.video && this.active ? {version:2,template:this.active,anchors} : anchors;
       storeRecord(this.key,JSON.stringify(data));
       storeRecord(this.key+'.meter',this.map!.meter??'');
+      storeRecord(this.key+'.transpose',String(this.map!.transpose));
       this.indexCurrent();
       this.status(detail ? detail+tr(' · Saved') : tr('Saved automatically'));
     } catch { this.status(tr('Active for this session only. Save failed.')); }
