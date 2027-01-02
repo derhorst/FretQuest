@@ -1,5 +1,6 @@
 import {TempoModePractice,type Frame,type JudgeOptions,type PracticeMatcher,type PracticeTarget} from 'fretted';
 import {scheduleClick} from '../audio/count-in.ts';
+import type {TimingMark} from '../notation/score-overlay.ts';
 import type {Lesson} from './course.ts';
 import {exampleRhythm,lessonMeter,pickingFinger} from './lesson-rhythm.ts';
 
@@ -49,14 +50,20 @@ export type RhythmVerdict=
 // In continuous practice the clock advances the cursor, even through a missed
 // pickup. Require some playing in each bar so silence cannot finish a lesson.
 export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget[],
-  matcher:PracticeMatcher|undefined,options:JudgeOptions,report:(result:RhythmVerdict)=>void){
+  matcher:PracticeMatcher|undefined,options:JudgeOptions,report:(result:RhythmVerdict)=>void,
+  mark?:(step:number,mark:TimingMark)=>void){
   const remaining=targets.slice(from).map((target,i)=>({...target,time:plan.times[from+i]-plan.times[from]}));
   const judge=matcher&&new TempoModePractice(matcher,remaining,{
     ...options,window:plan.window,onTime:plan.onTime,allowChangeNoise:true
   });
   let next=0,ended=false,joined=false;
-  function verdict(result:RhythmVerdict){
+  function verdict(result:RhythmVerdict,offset?:number){
     if(ended)return;
+    // Record the actual target before advancing, rewinding or pausing. Extra
+    // attacks fall between notes and must not colour the next written beat.
+    if(result.type!=='extra'&&result.type!=='pause'){
+      mark?.(from+next,{result:result.type==='hit'?'onTime':result.type,offset});
+    }
     if(plan.keepPulse){
       if(result.type!=='extra'){
         if(result.type==='hit'||result.type==='early'||result.type==='late')joined=true;
@@ -74,8 +81,8 @@ export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget
     report(result);
   }
   function timing(offset:number){
-    if(Math.abs(offset)<=plan.onTime)verdict({type:'hit'});
-    else verdict({type:offset<0?'early':'late',ms:Math.round(Math.abs(offset)*1000)});
+    if(Math.abs(offset)<=plan.onTime)verdict({type:'hit'},offset);
+    else verdict({type:offset<0?'early':'late',ms:Math.round(Math.abs(offset)*1000)},offset);
   }
   return {
     frame(frame:Frame,time:number){
@@ -89,7 +96,7 @@ export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget
           if(ended)break;
           if(event.index<next)continue;
           if(event.type==='missed')verdict({type:'missed'});
-          else if(event.type==='wrong')verdict({type:'wrong'});
+          else if(event.type==='wrong')verdict({type:'wrong'},event.offset);
           else timing(event.offset);
         }
         if(ended)break;

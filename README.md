@@ -34,6 +34,12 @@ Open **Practice tips** during a lesson to review the module goal. **Hear this
 round** previews a playing exercise. The preview stays off during recall
 exercises and level checks. In free practice, scoring waits for each note.
 
+Dots below the tablature show the latest attempt at each note or chord.
+Green means correct and red means wrong. In timed exercises, blue means early,
+orange means late and a hollow circle marks a skipped note. Hover over a dot
+or focus it to see the timing in milliseconds. Choose **Review notes** on the
+results screen to see all rounds again.
+
 In rhythm lessons, set **Start BPM** (35–120) and press **Play**. The app
 remembers your starting tempo for each lesson. Adaptive tempo changes only
 affect the current attempt. Listen for one bar and follow the count in the

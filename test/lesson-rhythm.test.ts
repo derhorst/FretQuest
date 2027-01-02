@@ -9,6 +9,7 @@ import {handMarks,rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/cour
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {strictMatcher} from '../src/drills/chord-drill.ts';
 import {courseTarget} from '../src/course/course-target.ts';
+import {markHint,type TimingMark} from '../src/notation/score-overlay.ts';
 import {playStrings} from './strings.ts';
 
 const lesson=(id:string)=>course.find(l=>l.id===id)!;
@@ -78,13 +79,38 @@ test('screen taps require the offbeat, reject extras and can resume on the secon
   assert.deepEqual(taps([0,1,2,3,3.5],5),Array(5).fill('hit'));
 });
 
-function microphone(finalShape:string,offset=0){
+test('score dots follow the written steps after a restart and ignore extra taps',()=>{
+  const pickup=lesson('walk3');
+  const plan=rhythmPlan(pickup,60);
+  const marks=new Map<number,TimingMark>();
+  const run=rhythmAttempt(plan,4,pickup.steps.map(step=>courseTarget(step,board)),undefined,{},
+    ()=>{},(step,mark)=>marks.set(step,mark));
+  run.touch(.02,true);
+  run.touch(.45,true);
+  assert.deepEqual([...marks.keys()],[4]);
+  run.touch(.73,true);
+  run.touch(2.28,true);
+  run.touch(3.4,false);
+  run.touch(4,true);
+  assert.deepEqual([...marks.keys()],[4,5,6,7,8]);
+  assert.deepEqual([...marks.values()].map(m=>m.result),['onTime','early','late','missed','onTime']);
+  assert.deepEqual([...marks.values()].map(markHint),[
+    '✓ Correct · 20 ms late','270 ms early','280 ms late','Skipped','✓ Correct · 0 ms · exactly on time'
+  ]);
+});
+
+test('free practice shows the verdict without inventing timing information',()=>{
+  assert.equal(markHint({result:'wrong'}),'✕ Wrong');
+  assert.equal(markHint({result:'onTime'}),'✓ Correct');
+});
+
+function microphone(finalShape:string,offset=0,marks=new Map<number,TimingMark>()){
   const sampleRate=44100;
   const plan=rhythmPlan(em,55);
   const results:RhythmVerdict[]=[];
   const input=new GuitarAnalyzer({sampleRate});
   const run=rhythmAttempt(plan,0,em.steps.map(step=>courseTarget(step,board)),strictMatcher(input),
-    recognitionOptions('relaxed'),result=>results.push(result));
+    recognitionOptions('relaxed'),result=>results.push(result),(step,mark)=>marks.set(step,mark));
   const audio=playStrings(board,plan.times.slice(0,6).map((t,i)=>({
     shape:i===4?finalShape:'022000',at:.4+t+(i===4?offset:0),level:i===4?.65:1
   })),{sampleRate});
@@ -99,7 +125,11 @@ test('the mic scores the actual Em attack time and catches a skipped return stro
   assert.deepEqual(microphone('xxx000'),[...down,'hit','hit']);
   assert.deepEqual(microphone('xxxxxx'),[...down,'missed']);
   assert.deepEqual(microphone('022000',-.21),[...down,'early']);
-  assert.deepEqual(microphone('x02210'),[...down,'wrong']);
+  const marks=new Map<number,TimingMark>();
+  assert.deepEqual(microphone('x02210',0,marks),[...down,'wrong']);
+  assert.equal(marks.get(4)?.result,'wrong');
+  assert.ok(Number.isFinite(marks.get(4)?.offset));
+  assert.equal(marks.size,5);
 });
 
 test('the second mistake offers one directed change and only a worse change replaces it',()=>{

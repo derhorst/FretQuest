@@ -24,7 +24,7 @@
   <div id="wrap">
     <div id="score"></div>
     <div id="cursor" class="scoreCursor" aria-hidden="true" hidden></div>
-    <div id="marks"></div>
+    <div id="marks" class="scoreMarks"></div>
     <div id="barMarkers" hidden></div>
   </div>
   <div id="startup" role="status">{$startup}</div>

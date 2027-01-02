@@ -1,15 +1,18 @@
 <script lang="ts">
   import type {AlphaTabApi,model} from '@coderline/alphatab';
   import {notationAsset} from '../notation/assets.ts';
+  import {markHint,markPosition,type TimingMark} from '../notation/score-overlay.ts';
   import {compactNotation,tabCursorBounds} from '../playback/practice-notation.ts';
   import {prefs} from '../progress/profile.ts';
   import {lessonScroll,type lessonScore} from './lesson-score.ts';
 
-  let {part,index,follow,failed,ready=$bindable(false)}:{
-    part:NonNullable<ReturnType<typeof lessonScore>>;index:number;follow:boolean;failed:()=>void;ready?:boolean
+  let {part,index,marks,follow,failed,ready=$bindable(false)}:{
+    part:NonNullable<ReturnType<typeof lessonScore>>;index:number;marks:ReadonlyMap<number,TimingMark>;
+    follow:boolean;failed:()=>void;ready?:boolean
   }=$props();
   let host:HTMLDivElement;
   let cursor=$state<ReturnType<typeof marker>>();
+  let positions=$state.raw<(ReturnType<typeof markPosition>|undefined)[]>([]);
   let api:AlphaTabApi|undefined;
   let beats:model.Beat[]=[];
   function marker(i:number){
@@ -42,9 +45,13 @@
     let closed=false;
     ready=false;
     cursor=undefined;
+    positions=[];
     void import('@coderline/alphatab').then(at=>{
       if(closed)return;
       const layout=compactNotation(at);
+      // The 10px feedback dots stay the same size even on a scaled-down staff.
+      layout.display.systemPaddingBottom=20;
+      layout.display.lastSystemPaddingBottom=20;
       if(free)layout.notation.rhythmMode=at.TabRhythmMode.Hidden;
       const engine=api=new at.AlphaTabApi(host,{
         core:{fontDirectory:notationAsset('font/'),enableLazyLoading:false},
@@ -94,6 +101,12 @@
       engine.error.on(()=>{if(!closed)failed();});
       engine.postRenderFinished.on(()=>{
         if(closed)return;
+        // Only a new layout moves the dots. Judging an attack never rebuilds the score.
+        const width=host.clientWidth;
+        positions=beats.map(beat=>{
+          const bounds=engine.boundsLookup?.findBeat(beat);
+          return bounds?markPosition(bounds,width):undefined;
+        });
         if(ready)highlight(index);
         else ready=true;
       });
@@ -109,6 +122,16 @@
     <div class="cue scoreCursor" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
       style:width={cursor.w+'px'} style:height={cursor.h+'px'}></div>
   {/if}
+  <div class="scoreMarks">
+    {#each marks as [step,mark] (step)}
+      {let pos=$derived(positions[step])}
+      {let hint=$derived(markHint(mark))}
+      {#if pos}
+        <button type="button" class={['mark',mark.result]} data-hint={hint} aria-label={hint}
+          style:left={pos.left+'px'} style:top={pos.top+'px'} style:--shift={pos.shift}></button>
+      {/if}
+    {/each}
+  </div>
 </div>
 
 <style>

@@ -3,6 +3,7 @@
   import type {Fretboard,GuitarListener} from 'fretted';
   import {countLabel} from '../audio/count-in.ts';
   import {readLatency} from '../audio/latency.ts';
+  import type {TimingMark} from '../notation/score-overlay.ts';
   import {prefs,recognition,ui} from '../progress/profile.ts';
   import {tuningOffer} from '../audio/tuner.ts';
   import {strictMatcher} from '../drills/chord-drill.ts';
@@ -11,10 +12,11 @@
   import HandGuide from './HandGuide.svelte';
   import type {Lesson} from './course.ts';
 
-  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,practiceSpot=false}:{
+  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,mark,practiceSpot=false}:{
     lesson:Lesson;bpm:number;initialBpm:number;setTempo?:(bpm:number)=>void;practiceSpot?:boolean;board:Fretboard;index:number;shown:number;roundIndex:number;
     listener?:GuitarListener;touch:boolean;enableTap:()=>void;active:boolean;playingPitch:boolean;
     rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string,advance?:boolean)=>void;
+    mark:(step:number,mark:TimingMark)=>void;
   }=$props();
   const plan=$derived(rhythmPlan(lesson,bpm,!!lesson.keepPulse&&!practiceSpot));
   const ready=$derived(touch||!!listener);
@@ -81,7 +83,7 @@
       miss(practiceSpot?why:why+' · '+ui('Repeat bar ','Takt wiederholen · ')+(Math.floor(index/plan.perBar)+1));
       rewind(practiceSpot?0:index-position);
       retry++;
-    });
+    },mark);
     const latency=readLatency()/1000;
     const clock=rhythmClock(ctx,plan,from,delay,(current,lead,time)=>{
       slot=current;

@@ -1,4 +1,4 @@
-import type {AlphaTabApi,model} from '@coderline/alphatab';
+import type {AlphaTabApi,model,rendering} from '@coderline/alphatab';
 import type {TempoResult} from 'fretted';
 import type {ScoreTarget} from './score.ts';
 import {tr} from '../i18n/i18n.ts';
@@ -7,6 +7,21 @@ import {followStaff,sheetScrollTop,staffRange,tabCursorBounds} from '../playback
 
 type Beat=model.Beat;
 export type TimingMark={result:TempoResult;offset?:number};
+
+export function markHint({result,offset}:TimingMark){
+  if(result==='missed')return tr('Skipped');
+  if(offset===undefined)return result==='wrong'?tr('✕ Wrong'):tr('✓ Correct');
+  const ms=Math.round(offset*1000);
+  const timing=ms===0?tr('0 ms · exactly on time'):Math.abs(ms)+' ms '+(ms<0?tr('early'):tr('late'));
+  if(result==='onTime')return tr('✓ Correct')+' · '+timing;
+  return (result==='wrong'?tr('Wrong · '):'')+timing;
+}
+
+export function markPosition(bounds:rendering.BeatBounds,width:number){
+  const bar=bounds.barBounds.masterBarBounds.visualBounds;
+  const x=bounds.onNotesX;
+  return {left:x-5,top:bar.y+bar.h+2,shift:x<100?'0%':x>width-100?'-100%':'-50%'};
+}
 
 export function placeCursor(api:AlphaTabApi,beat:Beat|null|undefined,scroll:boolean,scalePage:boolean,video:boolean){
   const cursor = $('cursor');
@@ -55,23 +70,18 @@ export function drawMarks(api:AlphaTabApi,played:ScoreTarget[],marks:ReadonlyMap
   if (changed !== undefined) byBeat.set(played[changed].data, marks.get(changed)!);
   else for (const [index, result] of marks) byBeat.set(played[index].data, result);
   const width = $('wrap').clientWidth;
-  for (const [beat, {result,offset}] of byBeat) {
+  for (const [beat, mark] of byBeat) {
     const bounds = api.boundsLookup?.findBeat(beat);
     if (!bounds) continue;
-    const bar = bounds.barBounds.masterBarBounds.visualBounds;
+    const position=markPosition(bounds,width);
     const dot = document.createElement('button');
     dot.type='button';
-    const ms=offset===undefined?null:Math.round(offset*1000);
-    const timing=ms===null?tr('Skipped'):ms===0?tr('0 ms · exactly on time'):
-      Math.abs(ms)+' ms '+(ms<0?tr('early'):tr('late'));
-    dot.dataset.hint=(result==='wrong'?tr('Wrong · '):'')+timing;
+    dot.dataset.hint=markHint(mark);
     dot.setAttribute('aria-label',dot.dataset.hint);
-    dot.className = `mark ${result}`;
-    const x=bounds.visualBounds.x+bounds.visualBounds.w/2;
-    if(x<100) dot.style.setProperty('--shift','0%');
-    else if(x>width-100) dot.style.setProperty('--shift','-100%');
-    dot.style.left = `${x - 5}px`;
-    dot.style.top = `${bar.y + bar.h + 2}px`;
+    dot.className = `mark ${mark.result}`;
+    dot.style.setProperty('--shift',position.shift);
+    dot.style.left = `${position.left}px`;
+    dot.style.top = `${position.top}px`;
     dots.get(beat)?.remove();
     dots.set(beat,dot);
     layer.append(dot);

@@ -127,27 +127,8 @@ body[data-mode="rank"] #score { pointer-events: none; }
 .scoreline details { margin-left: auto; position: relative; }
 .scoreline summary { cursor: pointer; }
 #leaders { position: absolute; top: 100%; right: 0; z-index: 4; width: 270px; margin: 4px 0; background: var(--panel); padding: 14px 12px 14px 42px; border: 1px solid var(--line); border-radius: 8px; }
-.mark {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.mark.onTime {
-  background: #2f7d4f;
-}
-.mark.early { background: #287bd6; }
-.mark.late { background: #e38414; }
 .verdict.early { color: var(--blue); }
 .verdict.late { color: var(--gold); }
-.mark.wrong {
-  background: #b3372f;
-}
-.mark.missed {
-  background: transparent;
-  border: 2px solid #8a857b;
-}
 #message {
   color: var(--bad);
   min-height: 0;
@@ -417,17 +398,6 @@ summary {cursor:pointer}
   display:grid;place-items:center;text-align:center;padding:24px;
   background:var(--tint);border:3px dashed var(--good);border-radius:8px;
   color:var(--good);font-size:clamp(18px,3vw,32px);font-weight:bold
-}
-#marks .mark {
-  pointer-events:auto;cursor:help;z-index:2;padding:0;min-width:0;min-height:0;
-  box-sizing:border-box;border-radius:50%;
-}
-#marks .mark:not(.missed) {border:0}
-#marks .mark:is(:hover,:focus) {z-index:3;outline:2px solid #222b46}
-#marks .mark:is(:hover,:focus)::after {
-  content:attr(data-hint);position:absolute;bottom:16px;left:50%;transform:translateX(var(--shift,-50%));
-  background:var(--black);color:var(--cream);padding:6px 10px;border-radius:7px;white-space:nowrap;
-  font:600 13px/1.3 var(--sans);pointer-events:none;box-shadow:0 2px 6px #0003;
 }
 #repeatPanel.suggested summary {color:var(--gold)}
 

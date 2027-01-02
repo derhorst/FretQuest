@@ -1,4 +1,6 @@
 <script lang="ts">
+  import {SvelteMap} from 'svelte/reactivity';
+  import type {TimingMark} from '../notation/score-overlay.ts';
   import type {Fretboard,GuitarListener} from 'fretted';
   import {ui} from '../progress/profile.ts';
   import {tr} from '../i18n/i18n.ts';
@@ -18,6 +20,7 @@
   let dialog:HTMLDialogElement;
   let session=$state.raw<ReturnType<typeof startSpot>>();
   let index=$state(0),pass=$state(0),touch=$state(false);
+  const marks=new SvelteMap<number,TimingMark>();
   let ready=$state(false),failed=$state(false),message=$state('');
   const lesson=$derived(spot.lesson);
   const perBar=$derived(lessonMeter(lesson).perBar);
@@ -42,6 +45,7 @@
   const slower=$derived(startSpot(spot.bpm).bpm);
 
   function open(){
+    marks.clear();
     ready=failed=false;
     touch=manual||!listener;
     index=pass=0;
@@ -96,7 +100,7 @@
       </p>
       <RhythmCoach {lesson} bpm={session.bpm} initialBpm={session.bpm} {board} {index} shown={index}
         roundIndex={pass} {listener} {touch} enableTap={()=>touch=true} practiceSpot
-        active={ready||failed||!part} playingPitch={false} rewind={i=>index=i} {hit} {miss}/>
+        active={ready||failed||!part} playingPitch={false} rewind={i=>index=i} {hit} {miss} mark={(i,value)=>marks.set(i,value)}/>
       <div class={{notice:true,error:!!message}} role="status">
         {message||(!ready&&!failed&&part?ui('Loading score…','Partitur wird geladen …'):
           ui('Step ','Schritt ')+(index+1)+' / '+cues.length)}
@@ -113,7 +117,7 @@
         {/each}
       </div>
       {#if part&&!failed}
-        <LessonScore {part} {index} bind:ready follow={false} failed={()=>failed=true}/>
+        <LessonScore {part} {index} {marks} bind:ready follow={false} failed={()=>failed=true}/>
       {/if}
     {/if}
   {/if}
