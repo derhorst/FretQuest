@@ -1,5 +1,4 @@
-import {isHash} from './community-wire.ts';
-import {validFeedback,type Feedback} from './community-rating.ts';
+import type {Feedback} from './community-rating.ts';
 
 export const maxTabUrl=1024;
 export type TabSource=Feedback & {scoreId:string;tabUrl:string;related?:boolean};
@@ -21,14 +20,4 @@ export function tabSource(value:unknown){
     });
     if(!privateLink&&!/token=|password=|secret=/i.test(url.hash))return url.href;
   }catch{ /* Invalid user input. */ }
-}
-
-export function readTabSources(rows:unknown):TabSource[]{
-  if(!Array.isArray(rows)||rows.length>10)return [];
-  return rows.flatMap(row=>{
-    const tabUrl=tabSource(row?.tabUrl);
-    if(!tabUrl||!isHash(row.scoreId)||!validFeedback(row)||row.standing==='low')return [];
-    return [{scoreId:row.scoreId,tabUrl,up:row.up,down:row.down,standing:row.standing,
-      ...(row.related===true?{related:true}:{})}];
-  });
 }

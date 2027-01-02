@@ -143,7 +143,8 @@ test('automatic timing checks allow sparse markers, pickups and large tempo chan
 });
 
 test('source links are opt-in, public HTTPS only, and recording lookup is anonymous',async()=>{
-  const {tabSource,readTabSources}=await import('../src/sync/tab-source.ts');
+  const {tabSource}=await import('../src/sync/tab-source.ts');
+  const {recordingTabs}=await import('../src/sync/community-catalog.ts');
   const {transport}=await import('../src/sync/community-client.ts');
   const publicUrl='https://tabs.example.org/score?id=123';
   assert.equal(tabSource(publicUrl),publicUrl);
@@ -168,5 +169,5 @@ test('source links are opt-in, public HTTPS only, and recording lookup is anonym
     assert.deepEqual(JSON.parse(String(init?.body)),query);
     return Response.json([source,{...source,tabUrl:'javascript:alert(1)'},{...source,standing:'low'}]);
   });
-  assert.deepEqual(readTabSources(await lookup('sources',query)),[source]);
+  assert.deepEqual(recordingTabs(await lookup('sources',query),query.recordingId),[source]);
 });

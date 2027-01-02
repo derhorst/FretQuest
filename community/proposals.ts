@@ -3,7 +3,7 @@ import type {SharedScore} from '../src/sync/score-wire.ts';
 import {pageSize,type Cursor,type Contribution} from '../src/sync/community-account.ts';
 import {maxRequest,pair,submission,validId} from '../src/sync/community-wire.ts';
 import {timingIssue,timingQuality,type Feedback} from '../src/sync/community-rating.ts';
-import {readTabSources,tabSource} from '../src/sync/tab-source.ts';
+import {tabSource} from '../src/sync/tab-source.ts';
 import {relatedVideos} from '../src/sync/video-id.ts';
 
 type Row=Feedback & {id:string;duration:number;anchors:string;tabUrl:string|null;videos:string};
@@ -16,6 +16,11 @@ function videoFields(json:string){
 type PublicFields={public_title:string|null;public_artist:string|null;videos:string};
 function publicFields<T extends PublicFields>({public_title,public_artist,videos,...item}:T){
   return {...item,...(public_title?{listing:{title:public_title,artist:public_artist??''}}:{}),...videoFields(videos)};
+}
+
+type PrintFields={content_id:string|null;grid_id:string;track:number};
+function catalogFields<T extends PublicFields & PrintFields>({content_id,grid_id,track,...row}:T){
+  return {...publicFields(row),...(content_id?{print:{contentId:content_id,gridId:grid_id,track}}:{})};
 }
 
 export function nameFields(listing?:Listing){
@@ -51,15 +56,14 @@ export async function searchCatalog(db:D1Database,words:string[],page:number){
     FROM entries e LEFT JOIN proposal_fingerprints f ON f.proposal_id=e.id
       LEFT JOIN public_scores s ON s.score_id=e.scoreId
     ORDER BY publication IS NOT NULL DESC,rank DESC,e.created_at DESC,e.id LIMIT ? OFFSET ?`)
-    .bind(...words,...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields & {
-      content_id:string;grid_id:string;track:number;publication:string;bytes:number;metadata:string;rank:number;created_at:number
+    .bind(...words,...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields & PrintFields & {
+      publication:string;bytes:number;metadata:string;rank:number;created_at:number
     }>();
   const scores:SharedScore[]=[],items:CatalogSong[]=[];
-  for(const {content_id,grid_id,track,publication,bytes,metadata,rank,created_at,...row} of results.slice(0,catalogSize)){
+  for(const {publication,bytes,metadata,rank,created_at,...row} of results.slice(0,catalogSize)){
     const shared=publication?{...JSON.parse(metadata),id:publication,scoreId:row.scoreId,bytes}:undefined;
     if(!row.recordingId){scores.push(shared);continue;}
-    items.push({...publicFields(row),...(shared?{shared}:{}),
-      ...(content_id?{print:{contentId:content_id,gridId:grid_id,track}}:{})});
+    items.push({...catalogFields(row),...(shared?{shared}:{})});
   }
   return {items,more:results.length>catalogSize,...(scores.length?{scores}:{})};
 }
@@ -99,17 +103,27 @@ export async function find(db:D1Database,source:ReturnType<typeof pair>,id?:stri
 
 export async function sources(db:D1Database,recordingId:string){
   const video=recordingId.startsWith('youtube.')?recordingId.slice(8):null;
+  // Keep the winning revision and its fingerprint together. The importer
+  // retrieves the markers only after matching the score and recording.
   const {results}=await db.prepare(`
     WITH matches AS (
-      SELECT id,score_id AS scoreId,tab_url AS tabUrl,up,down,standing,
-        recording_id<>? AS related,0.8*trust+0.2*quality AS rank
-      FROM community_visible WHERE tab_url IS NOT NULL AND version=1
+      SELECT p.id,score_id AS scoreId,recording_id AS recordingId,duration,tab_url AS tabUrl,
+        public_title,public_artist,up,down,standing,recording_id<>? AS related,0.8*trust+0.2*quality AS rank
+      FROM community_visible p WHERE tab_url IS NOT NULL AND version=1
         AND (recording_id=? OR id IN (SELECT proposal_id FROM proposal_videos WHERE video_id=?))
-    )
-    SELECT scoreId,tabUrl,up,down,standing,related FROM (
+    ), ranked AS (
       SELECT *,row_number() OVER (PARTITION BY tabUrl ORDER BY related,rank DESC,id) AS position FROM matches
-    ) WHERE position=1 ORDER BY related,rank DESC,tabUrl LIMIT 10`).bind(recordingId,recordingId,video).all();
-  return readTabSources(results.map(row=>({...row,related:row.related===1})));
+    )
+    SELECT p.*,f.content_id,f.grid_id,f.track,${videoList}
+    FROM ranked p LEFT JOIN proposal_fingerprints f ON f.proposal_id=p.id
+    WHERE position=1 ORDER BY related,rank DESC,tabUrl LIMIT 10`)
+    .bind(recordingId,recordingId,video).all<CatalogSong & PublicFields & PrintFields & {
+      related:number;rank:number;position:number
+    }>();
+  return results.flatMap(({rank,position,related,tabUrl,...row})=>{
+    const url=tabSource(tabUrl);
+    return url?[{...catalogFields(row),tabUrl:url,...(related?{related:true}:{})}]:[];
+  });
 }
 
 export async function submit(db:D1Database,author:string,proposal:ReturnType<typeof submission>,tabUrl?:string,listing?:Listing,print?:Fingerprint){

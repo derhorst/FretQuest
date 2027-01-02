@@ -156,11 +156,14 @@ test('optional public tab links follow the recording, owner, ratings and withdra
   const [owner,other]=keys;
   const tabUrl='https://tabs.example.org/artist/title?version=2';
   const record={version:1,recordingId:'youtube.QA123456789'};
-  const data={...proposal,...record,tabUrl};
+  const print={gridId:'c'.repeat(64),contentId:'d'.repeat(64),track:0};
+  const listing={title:'Test score',artist:'Studio'};
+  const data={...proposal,...record,tabUrl,print,listing};
   const id=await post('submit',data,owner,201);
   assert.equal((await post('find',{...record,scoreId:pair.scoreId}))[0].tabUrl,tabUrl);
   const links=await post('sources',record);
-  assert.deepEqual(links,[{scoreId:pair.scoreId,tabUrl,up:0,down:0,standing:'new'}]);
+  assert.deepEqual(links,[{id,scoreId:pair.scoreId,recordingId:record.recordingId,duration:proposal.duration,
+    tabUrl,print,listing,up:0,down:0,standing:'new'}]);
   assert.deepEqual(await post('sources',{...record,recordingId:pair.recordingId}),[]);
   await post('sources',{...record,title:'secret'},null,400);
   await post('source',{version:1,id,tabUrl:null},other,404);
@@ -205,12 +208,18 @@ test('related videos can find a tab but never inherit markers for another record
   const related=await post('sources',youtube);
   assert.equal(related.length,1);
   assert.equal(related[0].related,true);
+  assert.equal(related[0].id,id);
+  assert.equal(related[0].recordingId,pair.recordingId);
+  assert.ok(related[0].videoIds.includes(a));
   assert.equal(related[0].tabUrl,tabUrl);
   const direct=await post('submit',{...proposal,...youtube,tabUrl},other,201);
   await post('video',{...update(a),id:direct},other,404);
   const exact=await post('sources',youtube);
   assert.equal(exact.length,1);
   assert.ok(!exact[0].related);
+  assert.equal(exact[0].id,direct);
+  assert.equal(exact[0].recordingId,youtube.recordingId);
+  assert.equal(exact[0].print,undefined);
   await post('withdraw',{id:direct},other);
   await post('video',update(a,true),other,404);
   await post('video',update(a,true),owner);

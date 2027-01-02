@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {catalogPage,catalogQuery,publicName,sourceLabel,terms,type CatalogSong} from '../src/sync/community-catalog.ts';
+import {catalogPage,catalogQuery,publicName,recordingTabs,scoreMatch,sourceLabel,terms,type CatalogSong} from '../src/sync/community-catalog.ts';
 import {connectCommunity,transport} from '../src/sync/community-client.ts';
 import {exactSource,fetchMarkers,libraryScore,videosFor} from '../src/studio/community-import.ts';
 import {identity,syncKey,timingRecords} from '../src/studio/transfer.ts';
@@ -101,4 +101,33 @@ test('marker import rechecks the selected revision, timing, visibility and exact
     assert.equal(timingRecords(saved,timing).size,0);
     assert.equal(synced(score),false);
   }finally{Reflect.deleteProperty(globalThis,'localStorage');}
+});
+
+test('recording search imports the selected timing for a differently formatted musical match',async()=>{
+  const print={track:0,gridId:'3'.repeat(64),contentId:'4'.repeat(64)};
+  const row={...item,tabUrl:'https://example.org/tabs/one',print};
+  const [tab]=recordingTabs([row],pair.recordingId);
+  assert.deepEqual(tab.timing,catalogPage({items:[row],more:false}).items[0]);
+  assert.equal(scoreMatch(tab.timing!,'5'.repeat(64),print),'musical');
+  assert.equal(scoreMatch(tab.timing!,'5'.repeat(64),{...print,gridId:audioId}),'different');
+  const result=await fetchMarkers(async(action,data)=>{
+    assert.equal(action,'find');
+    assert.deepEqual(data,{...pair,id:row.id});
+    return [{...row,version:1,anchors}];
+  },tab.timing!);
+  assert.deepEqual(result.anchors.map(a=>a.seconds),[0,6]);
+});
+
+test('recording search separates link-only, direct and linked-video matches',()=>{
+  const row={...item,recordingId:audioId,tabUrl:'https://example.org/tabs/one'};
+  const video='youtube.'+live;
+  assert.equal(recordingTabs([row],audioId)[0].timing?.id,item.id);
+  assert.equal(recordingTabs([{...row,related:true}],video)[0].timing?.recordingId,audioId);
+  for(const candidate of [row,{...row,related:true,videoIds:[]},{...row,related:true,recordingId:pair.recordingId},
+    {...row,recordingId:video,id:undefined},{...row,recordingId:video,duration:-1}]){
+    const [tab]=recordingTabs([candidate],video);
+    assert.equal(tab.tabUrl,row.tabUrl);
+    assert.equal(tab.timing,undefined);
+  }
+  assert.deepEqual(recordingTabs(Array(11).fill(row),audioId),[]);
 });

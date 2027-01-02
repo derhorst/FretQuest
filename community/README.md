@@ -224,9 +224,11 @@ match local song names and IDs. Those search terms stay in the browser.
 **My songs → Add song → Find tabs for a recording** works without signing in.
 Choose a file or enter a YouTube link. **Find tabs** sends only the recording
 hash or video ID. The results include up to ten distinct public links, their
-score hashes and the votes on the corresponding timing suggestions. Choose
-**Import** on a result to keep your recording selected for either file or
-text import. Different encodings of the same recording have different hashes.
+score hashes and the votes on the corresponding timing suggestions. Each result
+identifies the selected revision and includes its musical fingerprint when available.
+**Import** keeps your recording selected and checks the score before fetching
+the markers for that revision. Older Workers still support link-only import.
+Different encodings of the same recording have different hashes.
 
 Share only public HTTPS pages. The full URL, including any query string, is
 public. The Worker checks the URL format without fetching the page. Links
@@ -269,7 +271,7 @@ do not establish identity. The Worker rate limits requests per IP and writes per
 | `/v1/fingerprint` | `id`, `scoreId`, `print` | Attach musical hashes to an owned marker contribution once |
 | `/v1/find` | `scoreId`, `recordingId`, optional revision `id` | Up to ten ranked suggestions or the selected visible revision |
 | `/v1/search` | `query` (up to 160 characters and 16 terms), optional zero-based `page` | Up to 15 public matches and a `more` flag |
-| `/v1/sources` | `recordingId` | Up to ten distinct tab links with score IDs and votes |
+| `/v1/sources` | `recordingId` | Up to ten distinct tab links with timing revision, recording and score IDs, duration, optional fingerprint, public listing, video links and votes |
 | `/v1/providers` | None | List of configured providers |
 | `/v1/login` | `provider`, `challenge` | Authorization URL and single-use state |
 | `/v1/exchange` | `provider`, `state`, `code`, `verifier` | New Fretted session |

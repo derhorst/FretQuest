@@ -613,8 +613,9 @@ contributions**. Both fields are optional for submissions. You can also search
 your own contributions by local song name or ID on this device.
 
 If you only have the recording, open **My songs → Add song → Find tabs for a recording**.
-Choose an audio file or paste a YouTube link and select **Find tabs**. Open a
-community link and import the tab to check if it matches the shared score.
+Choose an audio file or paste a YouTube link and select **Find tabs**. Select
+**Import** for a result and paste the tab or choose a score file. Fretted checks
+the score and offers the same marker import as a Community search.
 Open **My songs → My contributions** to change a link, see votes or withdraw a submission.
 Use **Add YouTube link** there to publish a related video explicitly. This lets
 people find the tab from that video. Your local YouTube entries remain private.

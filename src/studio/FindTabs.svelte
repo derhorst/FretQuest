@@ -5,14 +5,14 @@
   import {videoId} from '../sync/youtube.ts';
   import {endpoint} from '../sync/community-session.ts';
   import {transport} from '../sync/community-client.ts';
-  import {readTabSources,type TabSource} from '../sync/tab-source.ts';
+  import {recordingTabs,type RecordingTab} from '../sync/community-catalog.ts';
   import type {TabChoice} from './tab-import.ts';
   import {feedbackText} from '../sync/community-labels.ts';
   import TabLink from '../sync/TabLink.svelte';
 
   let {audio,add,scoreIds,importSource}:{audio:File[];importSource:(selection:TabChoice)=>void;add:(files:File[])=>Promise<void>;scoreIds:string[]}=$props();
   let selected=$state.raw<File>(),video=$state(''),message=$state(''),busy=$state(false);
-  let rows=$state.raw<TabSource[]>([]);
+  let rows=$state.raw<RecordingTab[]>([]);
   let recording=$state.raw<Pick<TabChoice,'video'|'audio'>>({});
   let pending:AbortController|undefined;
   const file=$derived(selected??(audio.length===1&&!video?audio[0]:undefined));
@@ -37,7 +37,7 @@
       if(controller.signal.aborted)return;
       const data=await transport(endpoint,'',controller.signal)('sources',{version:1,recordingId});
       if(controller.signal.aborted)return;
-      rows=readTabSources(data);
+      rows=recordingTabs(data,recordingId);
       message=rows.length?ui('Choose a tab to import with this recording.',
         'Wähle einen Tab für den Import mit dieser Aufnahme.'):
         ui('No tab sources shared for this recording yet.','Für diese Aufnahme gibt es noch keine Tab-Quellen.');
@@ -79,7 +79,7 @@
         <div class="line">
           <TabLink url={row.tabUrl}/>
           {#if !scoreIds.length}
-            <button onclick={()=>importSource({source:row,origin:'#add',...recording})}>
+            <button onclick={()=>importSource({source:row.timing??row,origin:'#add',...recording})}>
               {ui('Import','Importieren')} →
             </button>
           {/if}
