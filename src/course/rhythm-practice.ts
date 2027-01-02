@@ -1,5 +1,4 @@
 import {TempoModePractice,type Frame,type JudgeOptions,type PracticeMatcher,type PracticeTarget} from 'fretted';
-import {scheduleClick} from '../audio/count-in.ts';
 import type {TimingMark} from '../notation/score-overlay.ts';
 import type {Lesson} from './course.ts';
 import {exampleRhythm,lessonMeter,pickingFinger} from './lesson-rhythm.ts';
@@ -98,24 +97,4 @@ export function rhythmAttempt(plan:RhythmPlan,from:number,targets:PracticeTarget
       else timing(offset);
     }
   };
-}
-
-// Schedule a finite round on the microphone's Web Audio clock. UI refreshes
-// never determine click times or microphone onset timestamps.
-export function rhythmClock(ctx:AudioContext,plan:RhythmPlan,from:number,delay:number,
-  display:(slot:number,counting:boolean,time:number)=>void,volume?:number){
-  const start=ctx.currentTime+delay;
-  const downbeat=start+plan.bar;
-  const bars=Math.ceil((plan.times.length-from)/plan.perBar);
-  const clicks=Array.from({length:(bars+1)*plan.beats},(_,i)=>
-    scheduleClick(ctx,start+i*plan.beat,i%plan.beats===0,volume));
-  const timer=setInterval(()=>{
-    const now=ctx.currentTime;
-    const slot=Math.floor((now-start)*plan.division/plan.beat);
-    display(slot<0?-1:slot%plan.counts.length,now<downbeat,now-downbeat);
-  },20);
-  return {downbeat,stop(){
-    clearInterval(timer);
-    clicks.forEach(node=>node.stop());
-  }};
 }

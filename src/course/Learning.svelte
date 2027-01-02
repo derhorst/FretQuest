@@ -39,6 +39,7 @@
   }
   import LessonScore from './LessonScore.svelte';
   import RhythmCoach from './RhythmCoach.svelte';
+  import type {RhythmPlayback} from './rhythm-clock.ts';
   import SpotPractice from './SpotPractice.svelte';
   import {repairPlanner,type PracticeSpot} from './spot-practice.ts';
   import {lessonScore} from './lesson-score.ts';
@@ -87,6 +88,7 @@
   let which=$state(0), recognized=$state(false), rejected=$state<string[]>([]);
   let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,byHand=false,firstTry=0;
   let rhythmHits=$state(0);
+  let rhythmPlayback=$state.raw<RhythmPlayback>();
   const marks=new SvelteMap<number,TimingMark>();
   let reviewScore=$state(false);
   let touch=$state(false), earPaused=$state(false), waitingForPitch=$state(false), playingPitch=$state(false);
@@ -621,6 +623,7 @@
         {#if timed&&(active||phase==='paused')}
           {#key attemptId}
             <RhythmCoach {lesson} {bpm} {initialBpm} {setTempo} {board} {index} {shown} {roundIndex} {listener} {touch} enableTap={()=>touch=true} active={active&&!loadingScore} {playingPitch}
+              firstStep={roundStart} hasNext={roundIndex+1<rounds.length} bind:playback={rhythmPlayback}
               rewind={i=>{index=i;flagged=[];}} {hit} {miss} mark={(i,value)=>marks.set(roundStart+i,value)}/>
           {/key}
         {/if}
@@ -677,7 +680,7 @@
                 {#if loadingScore}
                   <div class="loadingScore" role="status">{ui('Loading score…','Partitur wird geladen …')}</div>
                 {/if}
-                <LessonScore {part} {marks} bind:ready={scoreReady} index={roundStart+shown} follow={active&&!touch} failed={()=>notationFailed=true}/>
+                <LessonScore {part} {marks} playback={rhythmPlayback} bind:ready={scoreReady} index={roundStart+shown} follow={active&&!touch} failed={()=>notationFailed=true}/>
               </div>
             {:else if rootSteps.size||lesson.id.startsWith('caged')||(!lesson.recall&&!quiz.length&&!ear)}
               <div id="sequence" aria-label={tr('Exercise sequence')}>

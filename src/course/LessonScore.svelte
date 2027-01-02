@@ -1,33 +1,32 @@
 <script lang="ts">
-  import type {AlphaTabApi,model} from '@coderline/alphatab';
+  import type {rendering} from '@coderline/alphatab';
   import {notationAsset} from '../notation/assets.ts';
   import {markHint,markPosition,type TimingMark} from '../notation/score-overlay.ts';
   import {compactNotation,tabCursorBounds} from '../playback/practice-notation.ts';
   import {prefs} from '../progress/profile.ts';
   import {lessonScroll,type lessonScore} from './lesson-score.ts';
+  import {rhythmPosition,type RhythmPlayback} from './rhythm-clock.ts';
 
-  let {part,index,marks,follow,failed,ready=$bindable(false)}:{
+  let {part,index,marks,playback,follow,failed,ready=$bindable(false)}:{
     part:NonNullable<ReturnType<typeof lessonScore>>;index:number;marks:ReadonlyMap<number,TimingMark>;
-    follow:boolean;failed:()=>void;ready?:boolean
+    playback?:RhythmPlayback;follow:boolean;failed:()=>void;ready?:boolean
   }=$props();
   let host:HTMLDivElement;
-  let cursor=$state<ReturnType<typeof marker>>();
-  let positions=$state.raw<(ReturnType<typeof markPosition>|undefined)[]>([]);
-  let api:AlphaTabApi|undefined;
-  let beats:model.Beat[]=[];
-  function marker(i:number){
-    const bounds=beats[i] && api?.boundsLookup?.findBeat(beats[i]);
-    if(!bounds)return;
+  let cursor=$state.raw<ReturnType<typeof marker>>();
+  let positions=$state.raw<(ReturnType<typeof marker>|undefined)[]>([]);
+  let shift=$state(0),pulse=$state(0);
+  function marker(bounds:rendering.BeatBounds,width:number){
     const bar=bounds.barBounds.masterBarBounds;
     const row=bar.staffSystemBounds?.realBounds??bar.realBounds;
-    return {...tabCursorBounds(bounds),top:row.y,bottom:row.y+row.h};
+    return {...tabCursorBounds(bounds),top:row.y,bottom:row.y+row.h,
+      right:bar.visualBounds.x+bar.visualBounds.w,dot:markPosition(bounds,width)};
   }
   function highlight(i:number){
-    const current=marker(i);
+    const current=positions[i];
     cursor=current;
     // Look ahead only for scrolling. Leave the on-screen fretboard in view.
     if(follow&&current&&(i>0||part.continuation)){
-      const bottom=marker(i+1)?.bottom??current.bottom;
+      const bottom=positions[i+1]?.bottom??current.bottom;
       const y=host.getBoundingClientRect().top;
       const clock=document.querySelector('#play .rhythm');
       const sticky=clock&&getComputedStyle(clock).position==='sticky'?clock.getBoundingClientRect().height:0;
@@ -39,10 +38,38 @@
       }
     }
   }
-  $effect(()=>{if(ready)highlight(index);});
+  $effect(()=>{
+    if(!ready)return;
+    const clock=playback;
+    const layout=positions;
+    shift=pulse=0;
+    if(!clock){highlight(index);return;}
+    // The score follows the audio timeline. A verdict only changes the dot.
+    const smooth=prefs.motion&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let frame=0,last=-1,travel=0;
+    const animate=()=>{
+      const point=rhythmPosition(clock);
+      if(point.index!==last){
+        last=point.index;
+        highlight(last);
+        const here=layout[last],next=layout[last+1];
+        // Finish at the right bar line before wrapping to the next staff.
+        if(here)travel=next&&next.top===here.top
+          ? next.x+next.w/2-(here.x+here.w/2)
+          : Math.max(0,here.right-here.x-here.w);
+      }
+      if(smooth){
+        shift=travel*point.fraction;
+        pulse=point.pulse;
+      }
+      frame=requestAnimationFrame(animate);
+    };
+    animate();
+    return ()=>cancelAnimationFrame(frame);
+  });
   $effect(()=>{
     const {tex,labels,hand,free,continuation}=part;
-    let closed=false;
+    let closed=false,destroy:(()=>void)|undefined;
     ready=false;
     cursor=undefined;
     positions=[];
@@ -53,11 +80,12 @@
       layout.display.systemPaddingBottom=20;
       layout.display.lastSystemPaddingBottom=20;
       if(free)layout.notation.rhythmMode=at.TabRhythmMode.Hidden;
-      const engine=api=new at.AlphaTabApi(host,{
+      const engine=new at.AlphaTabApi(host,{
         core:{fontDirectory:notationAsset('font/'),enableLazyLoading:false},
         ...layout,
         player:{playerMode:at.PlayerMode.Disabled,enableUserInteraction:false}
       });
+      destroy=()=>engine.destroy();
       const score=at.importer.ScoreLoader.loadAlphaTex(tex,engine.settings);
       if(free||continuation)score.stylesheet.tabConfig.timeSignature={isVisible:false};
       const staff=score.tracks[0].staves[0];
@@ -85,7 +113,7 @@
           queueMicrotask(()=>{if(!closed)engine.render();});
         }
       });
-      beats=staff.bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest);
+      const beats=staff.bars.flatMap(b=>b.voices[0].beats).filter(b=>!b.isRest);
       if(beats.length!==labels.length)throw Error('Lesson score length mismatch');
       labels.forEach((label,i)=>{
         const name=[label,hand[i]].filter(Boolean).join(' ');
@@ -105,14 +133,13 @@
         const width=host.clientWidth;
         positions=beats.map(beat=>{
           const bounds=engine.boundsLookup?.findBeat(beat);
-          return bounds?markPosition(bounds,width):undefined;
+          return bounds?marker(bounds,width):undefined;
         });
-        if(ready)highlight(index);
-        else ready=true;
+        ready=true;
       });
       engine.renderScore(score);
     }).catch(()=>{if(!closed)failed();});
-    return ()=>{closed=true;api?.destroy();api=undefined;beats=[];};
+    return ()=>{closed=true;destroy?.();};
   });
 </script>
 
@@ -120,11 +147,12 @@
   <div bind:this={host}></div>
   {#if cursor}
     <div class="cue scoreCursor" aria-hidden="true" style:left={cursor.x+'px'} style:top={cursor.y+'px'}
+      style:transform={'translate3d('+shift+'px,0,0)'} style:--pulse={pulse}
       style:width={cursor.w+'px'} style:height={cursor.h+'px'}></div>
   {/if}
   <div class="scoreMarks">
     {#each marks as [step,mark] (step)}
-      {let pos=$derived(positions[step])}
+      {let pos=$derived(positions[step]?.dot)}
       {let hint=$derived(markHint(mark))}
       {#if pos}
         <button type="button" class={['mark',mark.result]} data-hint={hint} aria-label={hint}
@@ -138,4 +166,8 @@
   .lessonScore{position:relative;background:white;color:var(--black);border-radius:5px;min-height:110px;
     overflow-x:auto;overflow-anchor:none}
   .lessonScore[aria-busy=true]>div{opacity:0}
+  .cue.scoreCursor{
+    background:rgb(32 108 166 / calc(.065 + .28 * var(--pulse)));
+    box-shadow:0 0 0 3px rgb(32 108 166 / calc(.15 * var(--pulse)));
+  }
 </style>

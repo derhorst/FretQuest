@@ -6,6 +6,7 @@ import {lessonRounds} from '../src/course/lesson-rounds.ts';
 import {repairPlanner,spotPass,startSpot} from '../src/course/spot-practice.ts';
 import {lessonMeter,repairPhrase,startingTempo,timedLesson} from '../src/course/lesson-rhythm.ts';
 import {handMarks,rhythmAttempt,rhythmPlan,type RhythmVerdict} from '../src/course/rhythm-practice.ts';
+import {rhythmClock,rhythmPosition} from '../src/course/rhythm-clock.ts';
 import {recognitionOptions} from '../src/audio/recognition.ts';
 import {strictMatcher} from '../src/drills/chord-drill.ts';
 import {courseTarget} from '../src/course/course-target.ts';
@@ -15,6 +16,88 @@ import {playStrings} from './strings.ts';
 const lesson=(id:string)=>course.find(l=>l.id===id)!;
 const board=new Fretboard();
 const em=lesson('strum1');
+
+function audioClock(){
+  const clicks:number[]=[];
+  let cancelled=0;
+  const ctx={
+    currentTime:0,
+    createOscillator:()=>({
+      frequency:{},connect:()=>({connect(){}}),start(time:number){clicks.push(time);},
+      stop(time?:number){if(time===undefined)cancelled++;}
+    }),
+    createGain:()=>({gain:{setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}}})
+  };
+  const start=()=>rhythmClock(ctx as unknown as AudioContext,70);
+  return {ctx,clicks,start,cancelled:()=>cancelled};
+}
+
+test('one count-in leads into consecutive rounds, including a tempo change and a manual restart',()=>{
+  const {ctx,clicks,start,cancelled}=audioClock();
+  const clock=start();
+  const a=clock.startRound(rhythmPlan(em,100),0,0,10);
+  assert.equal(rhythmPosition(a).counting,true);
+  const down=a.current.downbeat;
+  ctx.currentTime=down+4.49;
+  const b=clock.startRound(rhythmPlan(em,120),10,0);
+  assert.ok(Math.abs(b.current.downbeat-down-4.8)<1e-8);
+  assert.deepEqual(clicks.map(t=>Math.round((t-down)*1000)),[
+    -2400,-1800,-1200,-600,0,600,1200,1800,2400,3000,3600,4200,
+    4800,5300,5800,6300,6800,7300,7800,8300
+  ]);
+  assert.equal(rhythmPosition(b).index,8);
+  ctx.currentTime=down+4.51;
+  assert.equal(rhythmPosition(b).index,9);
+  assert.ok(rhythmPosition(b).pulse>.9);
+  ctx.currentTime=b.current.downbeat;
+  assert.deepEqual(rhythmPosition(b),{index:10,slot:0,counting:false,fraction:0,pulse:1});
+  clock.stop();
+  assert.equal(cancelled(),clicks.length);
+  const resumed=start().startRound(rhythmPlan(em,120),10,5);
+  assert.equal(rhythmPosition(resumed).counting,true);
+  assert.equal(rhythmPosition(resumed).index,15);
+  assert.ok(Math.abs(resumed.current.end-resumed.current.downbeat-2)<1e-8);
+});
+
+test('score movement depends on audio time, with no pulse on silent counts or wait for a late verdict',()=>{
+  const {ctx,start}=audioClock();
+  const clock=start();
+  const plan=rhythmPlan(lesson('time2'),60);
+  const next=plan.times.length;
+  const a=clock.startRound(plan,0,0,next);
+  ctx.currentTime=a.current.downbeat+1;
+  const held=rhythmPosition(a);
+  assert.equal(held.index,0);
+  assert.equal(held.pulse,0);
+  assert.ok(Math.abs(held.fraction-.5)<1e-8);
+  ctx.currentTime=a.current.end+.06;
+  const pending=rhythmPosition(a);
+  assert.equal(pending.index,next);
+  assert.ok(pending.fraction>0&&pending.pulse>0);
+  const b=clock.startRound(plan,next,0);
+  assert.deepEqual(rhythmPosition(b),pending);
+});
+
+test('every timed lesson pulses only on written attacks and keeps the final beat of each bar',()=>{
+  for(const l of course.filter(timedLesson)){
+    const {ctx,clicks,start}=audioClock();
+    const plan=rhythmPlan(l,80);
+    const clock=start();
+    const run=clock.startRound(plan,0,0,0);
+    for(const [i,t] of plan.times.entries()){
+      ctx.currentTime=run.current.downbeat+t;
+      const position=rhythmPosition(run);
+      assert.equal(position.index,i,l.id);
+      assert.ok(position.pulse>.999,l.id);
+      assert.equal(position.slot,plan.slots[i%plan.perBar],l.id);
+    }
+    const repeat=clock.startRound(plan,0,0);
+    assert.equal(clicks.length,plan.beats*(1+2*plan.times.length/plan.perBar),l.id);
+    ctx.currentTime=repeat.current.downbeat;
+    assert.equal(rhythmPosition(repeat).index,0,l.id);
+    assert.equal(rhythmPosition(repeat).counting,false,l.id);
+  }
+});
 
 test('only pulse exercises require the clock, including their variations and recovery bars',()=>{
   for(const id of ['time2','time4','beat2','beat3','strum1','groove3','finger4','blues3','final1'])

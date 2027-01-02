@@ -47,8 +47,10 @@ Play button, just as in scales and songs. Adjust **Metronome & count-in**
 under **Settings → Audio and timing**. Play on the
 underlined counts. An **&** is halfway between clicks. In 6/8 the two clicks
 fall on 1 and 4. The exercise checks both the notes and the timing of each attack.
-The metronome keeps going through mistakes, even if you miss several whole
-bars. Join back in on any beat. Tempo adjustments take effect between rounds.
+The cursor follows the metronome and pulses on each written attack, including
+upstrokes between clicks. The beat continues across rounds without another
+count-in, even if you miss several whole bars. Join back in on any beat.
+Tempo adjustments take effect on the first beat of the next round.
 If you miss every note in the exercise, you can review the score and retry
 without recording a completion. Pausing or playing the example restarts the
 current bar. Use headphones to keep clicks out of the microphone.

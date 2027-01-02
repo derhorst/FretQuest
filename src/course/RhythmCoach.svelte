@@ -1,6 +1,6 @@
 <script lang="ts">
   import {onDestroy,untrack} from 'svelte';
-  import type {Fretboard,GuitarListener} from 'fretted';
+  import type {Frame,Fretboard,GuitarListener} from 'fretted';
   import {countLabel} from '../audio/count-in.ts';
   import {readLatency} from '../audio/latency.ts';
   import type {TimingMark} from '../notation/score-overlay.ts';
@@ -8,11 +8,14 @@
   import {tuningOffer} from '../audio/tuner.ts';
   import {strictMatcher} from '../drills/chord-drill.ts';
   import {courseTarget} from './course-target.ts';
-  import {rhythmAttempt,rhythmClock,rhythmPlan,type RhythmVerdict} from './rhythm-practice.ts';
+  import {rhythmAttempt,rhythmPlan,type RhythmVerdict} from './rhythm-practice.ts';
+  import {rhythmClock,rhythmPosition,type RhythmPlayback} from './rhythm-clock.ts';
   import HandGuide from './HandGuide.svelte';
   import type {Lesson} from './course.ts';
 
-  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,mark,practiceSpot=false}:{
+  let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,mark,practiceSpot=false,
+    firstStep=0,hasNext=true,playback=$bindable()}:{
+    firstStep?:number;hasNext?:boolean;playback?:RhythmPlayback;
     lesson:Lesson;bpm:number;initialBpm:number;setTempo?:(bpm:number)=>void;practiceSpot?:boolean;board:Fretboard;index:number;shown:number;roundIndex:number;
     listener?:GuitarListener;touch:boolean;enableTap:()=>void;active:boolean;playingPitch:boolean;
     rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string,advance?:boolean)=>void;
@@ -49,9 +52,13 @@
       default:return ui('Missed beat ','Zählzeit verpasst · ')+beat;
     }
   }
-  function run(ctx:AudioContext,input:GuitarListener|undefined,delay:number){
+  function run(clock:ReturnType<typeof rhythmClock>,input:GuitarListener|undefined,pending:Frame[]){
     const from=practiceSpot?0:index-position;
     if(index!==from)rewind(from);
+    const next=practiceSpot?0:hasNext?firstStep+lesson.steps.length:undefined;
+    const transport=clock.startRound(plan,firstStep,from,next);
+    playback=transport;
+    const {ctx,current:{downbeat}}=transport;
     const targets=lesson.steps.map(step=>courseTarget(step,board));
     const matcher=input&&targets.some(t=>t.notes.length>1)?strictMatcher(input):input;
     const attempt=rhythmAttempt(plan,from,targets,matcher,recognition,result=>{
@@ -59,19 +66,28 @@
       else miss(explain(result,plan.labels[position]),result.type!=='extra');
     },mark);
     const latency=readLatency()/1000;
-    const clock=rhythmClock(ctx,plan,from,delay,(current,lead,time)=>{
-      slot=current;
-      counting=lead;
-      if(!input)attempt.touch(time,false);
-    },prefs.clickVolume);
-    const unsubscribe=input?.on('frame',frame=>attempt.frame(frame,frame.time-clock.downbeat-latency));
-    tap=()=>attempt.touch(ctx.currentTime-clock.downbeat,true);
+    function update(){
+      const position=rhythmPosition(transport);
+      slot=position.slot;
+      counting=position.counting;
+      if(!input)attempt.touch(ctx.currentTime-downbeat,false);
+    }
+    update();
+    const timer=setInterval(update,20);
+    // An onset can finish the last chord's analysis and also be the first
+    // attack of the next round. Preserve frames beyond the last note window.
+    const deadline=downbeat+plan.times.at(-1)!-plan.times[from]+plan.window;
+    for(const frame of pending.splice(0))attempt.frame(frame,frame.time-downbeat-latency);
+    const unsubscribe=input?.on('frame',frame=>{
+      const time=frame.time-latency;
+      if(next!==undefined&&time>deadline)pending.push(frame);
+      attempt.frame(frame,time-downbeat);
+    });
+    tap=()=>attempt.touch(ctx.currentTime-downbeat,true);
     return ()=>{
-      clock.stop();
+      clearInterval(timer);
       unsubscribe?.();
       tap=undefined;
-      slot=-1;
-      counting=true;
     };
   }
   $effect(()=>{
@@ -79,11 +95,19 @@
     const input=touch?undefined:listener;
     const ctx=touch?tapContext:input?.audioContext;
     if(!ctx){running=false;return;}
-    // New rounds can reuse the same lesson object. Advancing a single note
-    // must not restart the clock, but a new round or tempo must.
-    const beat=plan.beat;
-    const delay=roundIndex>0?beat:.07;
-    return untrack(()=>run(ctx,input,delay));
+    const clock=rhythmClock(ctx,prefs.clickVolume);
+    const pending:Frame[]=[];
+    $effect(()=>{
+      // Even two identical rounds need a fresh judge, but share the clock.
+      void roundIndex;
+      return untrack(()=>run(clock,input,pending));
+    });
+    return ()=>{
+      clock.stop();
+      playback=undefined;
+      slot=-1;
+      counting=true;
+    };
   });
   onDestroy(()=>{void tapContext?.close();});
 </script>

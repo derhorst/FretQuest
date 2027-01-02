@@ -12,6 +12,7 @@
   import {spotPass,startSpot,type PracticeSpot} from './spot-practice.ts';
   import LessonScore from './LessonScore.svelte';
   import RhythmCoach from './RhythmCoach.svelte';
+  import type {RhythmPlayback} from './rhythm-clock.ts';
 
   let {spot,board,listener,manual=false,repeat}:{
     spot:PracticeSpot;board:Fretboard;listener?:GuitarListener;manual?:boolean;repeat:()=>void;
@@ -20,6 +21,7 @@
   let dialog:HTMLDialogElement;
   let session=$state.raw<ReturnType<typeof startSpot>>();
   let index=$state(0),pass=$state(0),touch=$state(false);
+  let playback=$state.raw<RhythmPlayback>();
   let cleanPass=true;
   const marks=new SvelteMap<number,TimingMark>();
   let ready=$state(false),failed=$state(false),message=$state('');
@@ -102,7 +104,7 @@
         {#if touch}{ui('Tapping checks timing only.','Beim Tippen zählt nur das Timing.')}{/if}
       </p>
       <RhythmCoach {lesson} bpm={session.bpm} initialBpm={session.bpm} {board} {index} shown={index}
-        roundIndex={pass} {listener} {touch} enableTap={()=>touch=true} practiceSpot
+        roundIndex={pass} {listener} {touch} enableTap={()=>touch=true} practiceSpot bind:playback
         active={ready||failed||!part} playingPitch={false} rewind={i=>{index=i;cleanPass=true;}}
         hit={()=>{message='';advance();}} {miss} mark={(i,value)=>marks.set(i,value)}/>
       <div class={{notice:true,error:!!message}} role="status">
@@ -121,7 +123,7 @@
         {/each}
       </div>
       {#if part&&!failed}
-        <LessonScore {part} {index} {marks} bind:ready follow={false} failed={()=>failed=true}/>
+        <LessonScore {part} {index} {marks} {playback} bind:ready follow={false} failed={()=>failed=true}/>
       {/if}
     {/if}
   {/if}
