@@ -1,13 +1,38 @@
 import type {model,midi} from '@coderline/alphatab';
+import type {ScoreTarget} from '../notation/score.ts';
 import type {TimeMap} from './sync.ts';
 
 export interface CursorPoint { beat:model.Beat; seconds:number }
+
+// Keep all passes in one section while giving every attack its own timing
+// and result. A lead-in before the next section needs only the final pass.
+export function recordingTargets(targets:ScoreTarget[],map:TimeMap){
+  const repeats=new Map([...map.repeatedBars()].map(([i,r])=>[map.bars[i].time,r]));
+  const result:ScoreTarget[]=[];
+  for(const target of targets){
+    const {barTime,barEnd,leadTime,time,duration}=target;
+    const first=map.media(time!);
+    const repeat=barTime===undefined?undefined:repeats.get(barTime);
+    const lead=leadTime===undefined?undefined:repeats.get(leadTime);
+    const end=map.media(time!+duration!);
+    const mapped={...target,time:first,duration:(repeat?Math.min(end,repeat.start+repeat.span):end)-first,
+      barTime:barTime===undefined?undefined:map.media(barTime),
+      barEnd:barEnd===undefined?undefined:map.media(barEnd),
+      leadTime:lead ? lead.start+(lead.count-1)*lead.span : leadTime===undefined?undefined:map.media(leadTime)};
+    result.push(mapped);
+    if(repeat)for(let pass=1;pass<repeat.count;pass++)result.push({...mapped,time:first+pass*repeat.span});
+  }
+  if(repeats.size)result.sort((a,b)=>a.time!-b.time!);
+  return result;
+}
 
 // Include rests and ties. They are valid seek positions even though they are not
 // microphone targets. Use playback order so each repeat has its own timestamp.
 export function cursorPoints(staff:model.Staff,lookup:midi.MidiTickLookup,map?:TimeMap|null){
   const points:CursorPoint[]=[];
-  for(const occurrence of lookup.masterBars){
+  const repeats=map?.repeatedBars();
+  for(const [index,occurrence] of lookup.masterBars.entries()){
+    const repeat=repeats?.get(index);
     const bar=staff.bars[occurrence.masterBar.index];
     if(!bar) continue;
     for(const voice of bar.voices){
@@ -15,7 +40,9 @@ export function cursorPoints(staff:model.Staff,lookup:midi.MidiTickLookup,map?:T
       for(const beat of voice.beats){
         const tick=occurrence.start+beat.absolutePlaybackStart-occurrence.masterBar.start;
         const time=lookup.tickToTime(tick,false)/1000;
-        points.push({beat,seconds:map?map.media(time):time});
+        const seconds=map?map.media(time):time;
+        points.push({beat,seconds});
+        if(repeat)for(let pass=1;pass<repeat.count;pass++)points.push({beat,seconds:seconds+pass*repeat.span});
       }
     }
   }

@@ -12,6 +12,17 @@ import {songKey,type Song} from '../src/library/song-store.ts';
 const scoreId='a'.repeat(64),audio='b'.repeat(64),video='abc_123-DEF',link='https://youtu.be/'+video;
 const prefix='guitar-detect.sync.v1.'+scoreId+'.',id='youtube.'+video;
 const bars=[0,3,6,9,12].map(time=>({time,label:String(time)}));
+test('a linked recording keeps its confirmed opening passes and unrelated gaps',()=>{
+  const map=new TimeMap(bars,18);
+  const reference=videoTiming(map,{duration:18,anchors:[
+    {bar:0,seconds:0,confidence:.6,extraBars:2,repeatBar:true},
+    {bar:1,seconds:6,confidence:.8},{bar:2,seconds:8,confidence:.5,extraBars:1},
+    {bar:3,seconds:12,confidence:.8},{bar:4,seconds:14,confidence:.8}
+  ]},'take');
+  map.restore(reference?.anchors);
+  assert.deepEqual(map.repeatedBars().get(0),{start:0,span:2,count:3});
+  assert.deepEqual(map.recordingGaps(),[{from:10,to:12}]);
+});
 const anchors=[{bar:0,seconds:.35},{bar:1,seconds:3.4,confidence:.83},
   {bar:2,seconds:7.8,uncertain:true,confidence:.47},{bar:3,seconds:9.3},{bar:4,seconds:12.4}];
 const entry={version:1,id:'take1',scoreId,recordingId:audio,videoIds:[video],duration:14.16,

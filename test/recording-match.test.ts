@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {matchRecording} from '../src/sync/recording-match.ts';
-import {refinePicking} from '../src/sync/picking.ts';
+import {refinePicking,restoreOpening} from '../src/sync/picking.ts';
 import {TimeMap,type Anchor} from '../src/sync/sync.ts';
 import {cleanTiming} from '../src/studio/transfer.ts';
 import {recordingCountPattern} from '../src/audio/count-in.ts';
@@ -133,7 +133,51 @@ test('pick the earliest complete opening figure, keeping different intros and pi
     refinePicking(extended,anchors,frames,attacks);
     assert.equal(anchors[0].seconds,kind==='repeated'?1:5,kind);
     assert.equal(anchors[0].extraBars,kind==='repeated'?2:undefined,kind);
+    assert.equal(anchors[0].repeatBar,kind==='repeated'?true:undefined,kind);
     assert.equal(anchors[1].seconds,7);
     assert.equal(anchors.at(-1)?.seconds,29);
   }
+});
+
+test('extra passes of an opening pattern precede the next written bar, without a gap',()=>{
+  const {req,audio,flux}=example(0);
+  const extended={...req,duration:req.duration+4};
+  for(let i=0;i<8;i++)req.events[8+i].notes=req.events[i].notes;
+  const frames=new Float32Array(extended.duration*20*13);
+  const attacks=new Float32Array(extended.duration*200);
+  frames.set(audio,4*20*13);
+  attacks.set(flux,4*200);
+  for(const sec of [1,3,7]){
+    frames.set(audio.slice(20*13,60*13),sec*20*13);
+    attacks.set(flux.slice(200,600),sec*200);
+  }
+  const anchors:Anchor[]=req.bars.map(({time},bar)=>({bar,seconds:5+time,confidence:.85}));
+  refinePicking(extended,anchors,frames,attacks);
+  const map=new TimeMap(req.bars,extended.duration);
+  map.restore(cleanTiming({anchors}).anchors);
+  assert.deepEqual(map.anchors.slice(0,4).map(a=>a.seconds),[1,7,9,11]);
+  assert.deepEqual(map.repeatedBars().get(0),{start:1,span:2,count:3});
+  assert.equal(map.media(1),2);
+  assert.equal(map.media(3),8);
+  assert.deepEqual(map.recordingGaps(),[]);
+  assert.throws(()=>cleanTiming({anchors:[{bar:0,seconds:0,repeatBar:true,confidence:.5}]}));
+});
+
+test('only upgrade old automatic opening grids when the written figures match',()=>{
+  const {req}=example(0);
+  const map=new TimeMap(req.bars,req.duration+4);
+  const anchors:Anchor[]=[{bar:0,seconds:1,confidence:.9},{bar:1,seconds:3,confidence:.6,extraBars:2},
+    {bar:2,seconds:9,confidence:.8}];
+  map.restore(anchors);
+  restoreOpening(map,req.events);
+  assert.deepEqual(map.anchors,anchors);
+  for(let i=0;i<8;i++)req.events[8+i].notes=req.events[i].notes;
+  map.restore([{bar:0,seconds:1},...anchors.slice(1)]);
+  restoreOpening(map,req.events);
+  assert.equal(map.anchors[1].seconds,3);
+  map.restore(anchors);
+  restoreOpening(map,req.events);
+  assert.deepEqual(map.anchors.map(a=>a.seconds),[1,7,9]);
+  assert.equal(map.repeatedBars().get(0)?.count,3);
+  assert.deepEqual(map.recordingGaps(),[]);
 });

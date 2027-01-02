@@ -9,6 +9,7 @@ import {fileId} from '../library/file-id.ts';
 import {scorePrint} from './fingerprint.ts';
 import {RecordingAudio} from './recording-audio.ts';
 import {analysisWorker} from './worker-client.ts';
+import {restoreOpening} from './picking.ts';
 import {isHash} from './community-wire.ts';
 import {communityTarget} from './community-client.ts';
 import {bestMatches,type Match,type Profile,type MatchProvider} from './matching.ts';
@@ -420,6 +421,7 @@ export class Editor {
         const data=reference??JSON.parse(records.getItem(this.key)??'[]');
         const videoData=this.video && data?.version===2;
         const legacy=this.map.restore(videoData ? data.anchors : data);
+        if(!legacy)restoreOpening(this.map,events);
         const meter=records.getItem(this.key+'.meter');
         if(this.map.hasSync && (meter==='4/4'||meter==='3/4'||meter==='6/8'))this.map.meter=meter;
         const transpose=Number(records.getItem(this.key+'.transpose'));
@@ -497,6 +499,7 @@ export class Editor {
     if(map.anchors.some(a=>a.confidence===undefined) &&
       !confirm(tr('Replace your pinned bar markers with the suggestion?')))return false;
     map.restore(proposal.anchors);
+    restoreOpening(map,this.events);
     this.active=proposal.template;
     if(this.video&&this.profile)this.guide.open(map,this.profile.scoreId,this.active);
     this.save();
@@ -578,7 +581,9 @@ export class Editor {
     map.bars.forEach((bar,i)=>{
       if(i && symbols.has(Math.round(bar.time*1000)) && symbols.has(Math.round(map.bars[i-1].time*1000))) flexible.add(i);
     });
-    const gaps=auto.filter(a=>a.extraBars);
+    const repeats=map.repeatedBars();
+    const gaps=auto.filter(a=>a.extraBars && !a.repeatBar);
+    for(const i of repeats.keys())flexible.add(i);
     for(const a of gaps)flexible.add(a.bar);
     const anomaly=map.firstTempoAnomaly(flexible);
     const conflict=anchors.filter(a=>a.uncertain);
@@ -601,6 +606,8 @@ export class Editor {
     const beyond=map.bars.slice(0,-1).find(b=>map.media(b.time)>=map.duration);
     const lead=map.media(map.bars[0].time);
     const notices=[structure];
+    if(repeats.size)notices.push(tr('Play along with the repeats')+' · '+[...repeats].map(([i,r])=>
+      map.bars[i].label+' ×'+r.count).join(', ')+'.');
     if(gaps.length)notices.push(tr('Extra time in the recording after')+' '+gaps.map(a=>
       map.bars[a.bar].label+' (+'+a.extraBars+')').join(', ')+'. '+tr('The cursor waits for the next bar.'));
     if(lead<-.05) notices.push(tr('Recording starts ')+(-lead).toFixed(2)+tr(' s after the first bar begins.'));
@@ -778,6 +785,23 @@ export class Editor {
       ctx.fillRect(i,81-peak*40,1,1+peak*80);
     }
     ctx.font = '12px system-ui';
+    // Repeated passes follow the two neighboring anchors. Distinguish their
+    // downbeats from the solid, draggable score markers.
+    ctx.save();
+    ctx.setLineDash([4,3]);
+    ctx.strokeStyle=ctx.fillStyle='#b9daff';
+    for(const [,r] of map.repeatedBars()){
+      for(let pass=1;pass<r.count;pass++){
+        const x=this.x(r.start+pass*r.span)-left;
+        if(x<0||x>w)continue;
+        ctx.beginPath();
+        ctx.moveTo(x,25);
+        ctx.lineTo(x,122);
+        ctx.stroke();
+        if(this.x(r.span)>34)ctx.fillText('↻'+(pass+1),x-7,19);
+      }
+    }
+    ctx.restore();
     const pinned = new Map(map.anchors.map(a=>[a.bar,a.confidence]));
     this.handles = [];
     let last = -Infinity;

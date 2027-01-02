@@ -469,6 +469,7 @@ export const german: Readonly<Record<string, string>> = {
   "Quick selection": "Schnellauswahl",
   "Estimated meter": "Geschätzte Taktart",
   "Extra time in the recording after": "Zusätzliche Spielzeit in der Aufnahme nach",
+  "Play along with the repeats": "Wiederholungen mitspielen",
   "The cursor waits for the next bar.": "Der Cursor wartet auf den nächsten Takt.",
   "(attempt {number})": "({number}. Versuch)",
   "(no tab)": "(keine Tabulatur)",

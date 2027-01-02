@@ -46,7 +46,10 @@ export class TimeMap {
       if(Number.isFinite(confidence)){
         anchor.confidence=legacy ? .5 : confidence;
         if(!legacy && point.uncertain===true) anchor.uncertain=true;
-        if(!legacy && validExtraBars(point.extraBars))anchor.extraBars=point.extraBars;
+        if(!legacy && validExtraBars(point.extraBars)){
+          anchor.extraBars=point.extraBars;
+          if(point.repeatBar===true)anchor.repeatBar=true;
+        }
       }
       if(anchor.confidence===undefined && Number.isFinite(point.scoreOrigin)) anchor.scoreOrigin=point.scoreOrigin;
       next.push(anchor);
@@ -81,13 +84,25 @@ export class TimeMap {
     return true;
   }
 
+  /** Matched repeats share one printed bar and one practice history entry. */
+  repeatedBars(){
+    const result=new Map<number,{start:number;span:number;count:number}>();
+    for(let i=0;i<this.anchors.length;i++){
+      const a=this.anchors[i],b=this.anchors[i+1];
+      if(!a.repeatBar)continue;
+      const extra=additionalBars(a,b);
+      if(extra)result.set(a.bar,{start:a.seconds,span:(b.seconds-a.seconds)/(1+extra),count:1+extra});
+    }
+    return result;
+  }
+
   /** Intervals where the backing plays without a corresponding score event. */
   recordingGaps(){
     const gaps:{from:number;to:number}[]=[];
     for(let i=0;i<this.anchors.length;i++){
       const a=this.anchors[i],b=this.anchors[i+1];
       const extra=additionalBars(a,b);
-      if(extra)gaps.push({from:a.seconds+(b.seconds-a.seconds)/(1+extra),to:b.seconds});
+      if(extra && !a.repeatBar)gaps.push({from:a.seconds+(b.seconds-a.seconds)/(1+extra),to:b.seconds});
     }
     return gaps;
   }
@@ -105,8 +120,8 @@ export class TimeMap {
     const a = anchors[low - 1], b = anchors[low];
     const start = this.bars[a.bar].time;
     if(time===this.bars[b.bar].time) return b.seconds;
-    // Keep the written attacks at their original pace. During extra audio
-    // the cursor holds on the last beat until the next exact bar boundary.
+    // Map the first pass at playing tempo. Repeated passes are expanded
+    // separately so exact written bar boundaries still map to downbeats.
     const extra=additionalBars(a,b);
     const end=this.bars[b.bar].time;
     const rate=(b.seconds-a.seconds)/(end-start)/(1+extra);

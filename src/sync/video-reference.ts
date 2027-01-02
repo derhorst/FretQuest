@@ -47,7 +47,7 @@ export function videoTiming(map:TimeMap,source:Reference,name:string){
   // Only the terminal boundary can fall just beyond a shorter encoded file.
   if(last.seconds>map.duration&&last.bar===map.bars.length-1)last.seconds=map.duration;
   const copy=new TimeMap(map.bars,map.duration);
-  copy.restore(anchors.map(({bar,seconds,confidence,uncertain})=>({bar,seconds,confidence:confidence??1,uncertain})));
+  copy.restore(anchors.map(a=>({...a,confidence:a.confidence??1})));
   if(timingIssue(copy.anchors,map.duration))return;
   const template:Template={name,local:true,times:map.bars.map(b=>copy.media(b.time)),
     uncertain:copy.anchors.filter(a=>a.uncertain).map(a=>a.bar)};

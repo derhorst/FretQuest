@@ -1,6 +1,39 @@
-import type {RequestData} from './align.ts';
-import type {Anchor} from './sync.ts';
+import type {EventNote,RequestData} from './align.ts';
+import type {Anchor,TimeMap} from './sync.ts';
 import {validExtraBars} from './anchors.ts';
+
+// Keep the last written instance immediately before the first change. The
+// extra passes belong to the opening bar, before the following section.
+function repeatOpening(anchors:Anchor[],written:number,extra:number,start:number){
+  const span=(anchors[written].seconds-start)/(written+extra);
+  for(let i=1;i<written;i++)anchors[i].seconds=start+(extra+i)*span;
+  const first=anchors[0];
+  first.seconds=start;
+  first.extraBars=extra;
+  first.repeatBar=true;
+  first.confidence=Math.min(.6,first.confidence!);
+}
+
+// Previous analyses placed the matched repeats as a wait after the last
+// identical bar. Recognize only that exact equidistant grid, never a pin.
+export function restoreOpening(map:TimeMap,events:EventNote[]){
+  const {anchors,bars}=map;
+  const last=anchors.slice(0,8).findIndex(a=>a.extraBars);
+  if(last<1 || !anchors[last+1] || anchors[last].repeatBar || anchors[last].confidence!>.6 ||
+    anchors.slice(0,last+2).some((a,i)=>a.bar!==i || a.uncertain || a.confidence===undefined))return;
+  const extra=anchors[last].extraBars!,start=anchors[0].seconds;
+  const span=(anchors[last+1].seconds-start)/(last+1+extra);
+  const figure=(i:number)=>events.filter(e=>e.attack && e.notes.length &&
+    e.time>=bars[i].time-.0001 && e.time<bars[i+1].time-.0001)
+    .map(e=>Math.round((e.time-bars[i].time)*1000)+':'+e.notes.join(','));
+  const first=figure(0);
+  if(first.length<4 || first.length>32)return;
+  for(let i=1;i<=last;i++){
+    if(Math.abs(anchors[i].seconds-start-i*span)>.00001 || figure(i).join('|')!==first.join('|'))return;
+  }
+  delete anchors[last].extraBars;
+  repeatOpening(anchors,last+1,extra,start);
+}
 
 // The frame-level path can wander between sustained strings. Score each
 // candidate pair of bar lines against all the attacks it would place in the
@@ -132,9 +165,7 @@ export function refinePicking(req:RequestData,anchors:Anchor[],audio:Float32Arra
       if(value>best){best=value;start=t;}
     }
     if(start<0)continue;
-    for(let i=0;i<written;i++)anchors[i].seconds=start+i*(boundary-start)/count;
-    anchors[written-1].extraBars=extra;
-    anchors[written-1].confidence=Math.min(.6,anchors[written-1].confidence!);
+    repeatOpening(anchors,written,extra,start);
     break;
   }
 }

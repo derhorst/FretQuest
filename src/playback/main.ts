@@ -25,7 +25,7 @@ import {markPattern} from '../scales/pattern.ts';
 import {estimatedScores,showChordLengths,shiftedAttack} from '../notation/text-score.ts';
 import {clickLevel,countIn,countLabel,midiCountPattern,recordingCountPattern} from '../audio/count-in.ts';
 import {autoMic,micState,openMic,cancelMicStart,watchMic} from '../audio/microphone.ts';
-import {cursorAt,cursorPoints,nearestOccurrence,type CursorPoint} from '../sync/recording-cursor.ts';
+import {cursorAt,cursorPoints,nearestOccurrence,recordingTargets,type CursorPoint} from '../sync/recording-cursor.ts';
 import {importSong,scoreExtensions} from '../notation/import-score.ts';
 import {mountDrop} from '../library/file-drop.ts';
 import {initRecords,records} from '../progress/shared.ts';
@@ -1088,14 +1088,7 @@ function buildTempo(): void {
   playbackBeat=cursorAt(cursorTimeline,visualTime);
   placeCursor(false);
   if (map) {
-    for (const target of played) {
-      const time = target.time!;
-      if(target.barTime!==undefined)target.barTime=map.media(target.barTime);
-      if(target.barEnd!==undefined)target.barEnd=map.media(target.barEnd);
-      if(target.leadTime!==undefined)target.leadTime=map.media(target.leadTime);
-      target.time = map.media(time);
-      target.duration = map.media(time + target.duration!) - target.time;
-    }
+    played=recordingTargets(played,map);
     const outside = played.filter(t=>t.notes.length && (t.time! < 0 || t.time! >= map.duration)).length;
     $('syncWarning').textContent = outside ? outside+tr(' Switch to MIDI for the full track.') : '';
     if(outside) played=played.filter(t=>t.time!>=0 && t.time!<map.duration);
