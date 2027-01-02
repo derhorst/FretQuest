@@ -896,7 +896,7 @@ api.scoreLoaded.on((loaded) => {
   ranking.abort();
   score = loaded;
   fallbackTimeline=undefined;
-  if(!get(activeStarter))annotateChords(loaded);
+  if(!get(activeStarter))annotateChords(loaded,!scalePage);
   const tracks = listTracks(loaded);
   trackChoices.set(get(activeStarter)?tracks.slice(0,1):tracks);
   const pending = loadingScore;

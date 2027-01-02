@@ -9,8 +9,8 @@ export interface Anchor {
   uncertain?:boolean;
   /** Whole bars heard after this written bar, before the next downbeat. */
   extraBars?:number;
-  /** The extra audio was matched to further passes of this very bar. */
-  repeatBar?:true;
+  /** True for matched passes, false for a checked gap, absent on older maps. */
+  repeatBar?:boolean;
 }
 
 export const validExtraBars=(n:number)=>Number.isInteger(n)&&n>=1&&n<=4;
@@ -23,9 +23,9 @@ export function cleanAnchors(anchors:Anchor[]):Anchor[]{
     if(!a||!bar(a.bar)||!time(a.seconds)||(prev&&(a.bar<=prev.bar||a.seconds<=prev.seconds))||
       (a.confidence!==undefined&&(!Number.isFinite(a.confidence)||a.confidence<0||a.confidence>1))||
       (a.extraBars!==undefined&&!validExtraBars(a.extraBars))||
-      (a.repeatBar!==undefined&&(a.repeatBar!==true||!a.extraBars))||
+      (a.repeatBar!==undefined&&(typeof a.repeatBar!=='boolean'||!a.extraBars))||
       (a.scoreOrigin!==undefined&&!time(a.scoreOrigin)))throw Error('Invalid anchor');
     return {bar:a.bar,seconds:a.seconds,confidence:a.confidence,scoreOrigin:a.scoreOrigin,uncertain:a.uncertain===true||undefined,
-      extraBars:a.extraBars,...(a.repeatBar?{repeatBar:true as const}:{})};
+      extraBars:a.extraBars,repeatBar:a.repeatBar};
   });
 }

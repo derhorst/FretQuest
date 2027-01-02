@@ -82,6 +82,33 @@ test('chords get their names above the tablature', () => {
   assert.deepEqual(targetsFor(shapes, 0).map((target) => target.chord), ['A']);
 });
 
+test('picked chord labels follow changes without converting individual notes into strums',()=>{
+  const score=load('\\track "Picking" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)\n'+
+    '0.6.4 2.5.4 2.4.4 0.3.4 | 0.5.8 2.4.8 2.3.8 1.2.8 3.6.8 2.5.8 0.4.8 0.3.8 | 0.5.4 2.5.4 3.5.4 5.5.4 |');
+  const staff=score.tracks[0].staves[0];
+  const labels=()=>staff.bars.map(b=>b.voices[0].beats.flatMap(t=>t.chord?[t.chord.name]:[]));
+  const before=targetsFor(score,0).map(t=>[t.notes,t.time,t.chord]);
+  annotateChords(score);
+  assert.deepEqual(labels(),[['Em'],['Am','G'],[]]);
+  annotateChords(score);
+  assert.deepEqual(labels(),[['Em'],['Am','G'],[]]);
+  assert.deepEqual(targetsFor(score,0).map(t=>[t.notes,t.time,t.chord]),before);
+});
+
+test('a written symbol wins over inferred picking and exercises can opt out',()=>{
+  const score=load('\\track "Picking" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)\n'+
+    '0.6.4 2.5.4 2.4.4 0.3.4 |');
+  const staff=score.tracks[0].staves[0],beats=staff.bars[0].voices[0].beats;
+  annotateChords(score,false);
+  assert.ok(beats.every(b=>!b.hasChord));
+  const chord=new alphaTab.model.Chord();
+  chord.name='Em7';
+  staff.addChord('source',chord);
+  beats[0].chordId='source';
+  annotateChords(score);
+  assert.deepEqual(beats.filter(b=>b.hasChord).map(b=>b.chord?.name),['Em7']);
+});
+
 test('playback targets follow repeats and the tempo map', () => {
   const tex = `\\tempo 120
 \\track "Gitarre" \\staff{tabs} \\tuning (E4 B3 G3 D3 A2 E2)

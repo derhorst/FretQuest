@@ -2,7 +2,7 @@
   import * as at from '@coderline/alphatab';
   import {onMount} from 'svelte';
   import {notationAsset} from '../notation/assets.ts';
-  import {targetsFor} from '../notation/score.ts';
+  import {annotateChords,targetsFor} from '../notation/score.ts';
   import {compactNotation} from '../playback/practice-notation.ts';
   import {playExample} from '../course/listening.ts';
   import {ui} from '../progress/profile.ts';
@@ -42,7 +42,10 @@
     if(!engine)return;
     const timeout=setTimeout(()=>{
       error='';
-      try{engine.renderScore(s,[index]);}catch{error=ui('Preview unavailable','Vorschau nicht verfügbar');}
+      try{
+        if(!jump)annotateChords(s);
+        engine.renderScore(s,[index]);
+      }catch{error=ui('Preview unavailable','Vorschau nicht verfügbar');}
     },100);
     return ()=>{clearTimeout(timeout);playing?.abort();playing=undefined;};
   });

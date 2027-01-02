@@ -48,7 +48,7 @@ export class TimeMap {
         if(!legacy && point.uncertain===true) anchor.uncertain=true;
         if(!legacy && validExtraBars(point.extraBars)){
           anchor.extraBars=point.extraBars;
-          if(point.repeatBar===true)anchor.repeatBar=true;
+          if(typeof point.repeatBar==='boolean')anchor.repeatBar=point.repeatBar;
         }
       }
       if(anchor.confidence===undefined && Number.isFinite(point.scoreOrigin)) anchor.scoreOrigin=point.scoreOrigin;

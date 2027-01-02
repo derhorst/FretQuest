@@ -1,4 +1,5 @@
 import {estimatedScores,untimedChords} from './text-score.ts';
+import {scoreLabels} from './picked-chords.ts';
 import {tr} from '../i18n/i18n.ts';
 import type { GripNote } from '../shared/fingering.ts';
 import * as alphaTab from '@coderline/alphatab';
@@ -132,16 +133,14 @@ function chordName(notes: ReadonlyArray<number>): string | undefined {
  * The names are those of the sounding chords, so with a capo a G shape on fret 2 reads "A".
  * Call this before the score is rendered.
  */
-export function annotateChords(score: Score): void {
+export function annotateChords(score: Score, includePicking=true): void {
   score.tracks.forEach((track, trackIndex) => {
     const staff = track.staves[0];
     if (!staff || !staff.isStringed || staff.isPercussion) return;
     let previous = null as { name: string; bar: number } | null;
-    for (const target of targetsFor(score, trackIndex)) {
+    for (const [target,name] of scoreLabels(targetsFor(score,trackIndex),includePicking)) {
       const beat = target.data;
       const bar = beat.voice.bar.index;
-      const name = beat.chord?.name ?? target.chord;
-      if (!name) continue;
       const changed: boolean = previous === null || previous.name !== name || previous.bar !== bar;
       if (!beat.hasChord && changed) {
         const id = `fretted:${name}`;

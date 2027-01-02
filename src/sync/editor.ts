@@ -9,7 +9,7 @@ import {fileId} from '../library/file-id.ts';
 import {scorePrint} from './fingerprint.ts';
 import {RecordingAudio} from './recording-audio.ts';
 import {analysisWorker} from './worker-client.ts';
-import {restoreOpening} from './picking.ts';
+import {restoreOpening,uncheckedGap} from './picking.ts';
 import {isHash} from './community-wire.ts';
 import {communityTarget} from './community-client.ts';
 import {bestMatches,type Match,type Profile,type MatchProvider} from './matching.ts';
@@ -320,7 +320,7 @@ export class Editor {
     if (this.map) this.status(tr('Analysis canceled'));
   }
 
-  async analyze() {
+  async analyze(reviewGaps=false) {
     this.matchRevision++;
     const map = this.map;
     if (!map || !this.source || document.body.dataset.mode === 'rank') return;
@@ -342,7 +342,10 @@ export class Editor {
         if (data.status) return this.status(tr(data.status));
         if (data.error) return fail(tr(data.error));
         this.cancelAnalysis();
-        try { map.restore(data.anchors); map.meter=data.meter; map.transpose=data.transpose??0; }
+        try {
+          map.restore(data.anchors);
+          if(!reviewGaps){map.meter=data.meter;map.transpose=data.transpose??0;}
+        }
         catch { return fail(tr('No clear bar sequence found.')); }
         const first=map.anchors[0];
         this.save(data.adjusted ? tr('Chord matching · ')+data.adjusted+tr(' markers adjusted')
@@ -354,7 +357,9 @@ export class Editor {
       if(worker!==this.worker || source!==this.source)return;
       this.finishProfile(sound);
       if(!this.profile)throw Error('Missing recording profile');
-      worker.postMessage({pcm,id:this.profile.recordingId,estimated:source.estimated,manualTranspose:this.manualTranspose,
+      worker.postMessage({pcm,id:this.profile.recordingId,estimated:source.estimated,
+        manualTranspose:this.manualTranspose??(reviewGaps?map.transpose:undefined),
+        review:reviewGaps?map.anchors:undefined,
         events:this.events,bars:map.bars,duration:map.duration,fixed});
     } catch { if(worker===this.worker)fail(tr('Analysis unavailable.')); }
   }
@@ -463,9 +468,12 @@ export class Editor {
       this.showSelected();
       this.changed();
       // A reset saves an empty array. Start locally without waiting for match providers.
+      const anchors=this.map.anchors;
+      const reviewGaps=!first && !this.video && this.source && !this.source.estimated &&
+        document.body.dataset.mode!=='rank' && anchors.some((a,i)=>uncheckedGap(a,anchors[i+1]));
       if(this.video) this.finishProfile();
-      else if(first) void this.analyze();
-      if(!first || this.video) this.restoreVersion();
+      else if(first || reviewGaps) void this.analyze(!first);
+      if((!first && !reviewGaps) || this.video) this.restoreVersion();
       return first;
   }
 

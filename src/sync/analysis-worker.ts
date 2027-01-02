@@ -4,7 +4,8 @@ import {refineEdges} from './edge-sync.ts';
 import {refineChords,refineSheetPulse,refineFreeChanges} from './chord-sync.ts';
 import {features, refineAttacks, transients, type RequestData} from './align.ts';
 import {matchRecording} from './recording-match.ts';
-import {refinePicking} from './picking.ts';
+import {checkPickedGaps,pickingCues,refinePicking} from './picking.ts';
+import type {Anchor} from './anchors.ts';
 
 interface Analysis {audio:Float32Array;flux:Float32Array}
 type AudioInput={samples:Float32Array}|{pcm:Blob};
@@ -58,9 +59,14 @@ async function analyze(id:string, input:AudioInput) {
   } finally { db?.close(); }
 }
 
-self.onmessage=async({data}:MessageEvent<RequestData & AudioInput>)=>{
+self.onmessage=async({data}:MessageEvent<RequestData & AudioInput & {review?:Anchor[]}>)=>{
   try {
     const {audio,flux}=await analyze(data.id,data);
+    if(data.review){
+      checkPickedGaps(pickingCues(data,data.manualTranspose),data.review,audio,flux);
+      self.postMessage({anchors:data.review});
+      return;
+    }
     self.postMessage({status:tr('Matching bars…')});
     const {timeline,anchors,transpose,picked}=matchRecording(data,audio);
     refineAttacks(timeline,anchors,flux);

@@ -19,7 +19,7 @@ function repeatOpening(anchors:Anchor[],written:number,extra:number,start:number
 export function restoreOpening(map:TimeMap,events:EventNote[]){
   const {anchors,bars}=map;
   const last=anchors.slice(0,8).findIndex(a=>a.extraBars);
-  if(last<1 || !anchors[last+1] || anchors[last].repeatBar || anchors[last].confidence!>.6 ||
+  if(last<1 || !anchors[last+1] || anchors[last].repeatBar!==undefined || anchors[last].confidence!>.6 ||
     anchors.slice(0,last+2).some((a,i)=>a.bar!==i || a.uncertain || a.confidence===undefined))return;
   const extra=anchors[last].extraBars!,start=anchors[0].seconds;
   const span=(anchors[last+1].seconds-start)/(last+1+extra);
@@ -35,6 +35,72 @@ export function restoreOpening(map:TimeMap,events:EventNote[]){
   repeatOpening(anchors,last+1,extra,start);
 }
 
+type Cue={fraction:number;pcs:number[]};
+export function pickingCues(req:Pick<RequestData,'bars'|'events'>,transpose=0){
+  const cues=req.bars.slice(1).map(()=>[] as Cue[]);
+  let bar=0;
+  for(const e of req.events.filter(e=>e.attack && e.notes.length).sort((a,b)=>a.time-b.time)){
+    while(bar<cues.length && e.time>=req.bars[bar+1].time-.0001)bar++;
+    if(bar>=cues.length)break;
+    const start=req.bars[bar].time;
+    cues[bar].push({fraction:(e.time-start)/(req.bars[bar+1].time-start),
+      pcs:[...new Set(e.notes.map(note=>((note+transpose)%12+12)%12))]});
+  }
+  return cues;
+}
+
+// A long interval is not enough. Each additional pass must have attacks
+// at the expected beats and the right pitches in the right order. Compare
+// with the bar-average spectrum to reject a sustained or strummed chord.
+function matchesPass(cues:Cue[],start:number,span:number,audio:Float32Array,flux:Float32Array){
+  const mean=new Float64Array(12);
+  const radius=Math.min(12,Math.round(80*span/cues.length));
+  let fit=0,hits=0,attacks=0;
+  for(const {fraction,pcs} of cues){
+    const t=start+fraction*span;
+    const offset=Math.round(t*20)*13;
+    let pitch=0;
+    for(let k=1;k<=3;k++){
+      const frame=offset+k*13;
+      for(let pc=0;pc<12;pc++)mean[pc]+=(audio[frame+pc]??0)/3;
+      for(const pc of pcs)pitch+=(audio[frame+pc]??0)/3;
+    }
+    pitch/=Math.sqrt(pcs.length);
+    fit+=pitch;
+    if(pitch>=.32)hits++;
+    const center=Math.round(t*200);
+    for(let j=center-radius;j<=center+radius;j++){
+      if(flux[j]>=.18){attacks++;break;}
+    }
+  }
+  const n=cues.length;
+  if(hits<n*.6 || attacks<n*.5 || fit<n*.48)return false;
+  let baseline=0;
+  for(const {pcs} of cues)for(const pc of pcs)baseline+=mean[pc]/(n*Math.sqrt(pcs.length));
+  return fit-baseline>=n*.07;
+}
+
+export function uncheckedGap(a:Anchor,b?:Anchor){
+  return !!a.extraBars && a.repeatBar===undefined && !a.uncertain && a.confidence!==undefined &&
+    b?.bar===a.bar+1 && !b.uncertain && b.confidence!==undefined;
+}
+
+// Also usable on saved grids. Never move a marker or replace a manual pin.
+export function checkPickedGaps(cues:Cue[][],anchors:Anchor[],audio:Float32Array,flux:Float32Array){
+  for(const [index,a] of anchors.entries()){
+    const next=anchors[index+1];
+    if(!uncheckedGap(a,next))continue;
+    const figure=cues[a.bar];
+    const count=a.extraBars!+1;
+    const span=(next.seconds-a.seconds)/count;
+    a.repeatBar=false;
+    if(!figure || figure.length<4 || figure.length>32 || new Set(figure.flatMap(c=>c.pcs)).size<3)continue;
+    let pass=1;
+    while(pass<count && matchesPass(figure,a.seconds+pass*span,span,audio,flux))pass++;
+    if(pass===count)a.repeatBar=true;
+  }
+}
+
 // The frame-level path can wander between sustained strings. Score each
 // candidate pair of bar lines against all the attacks it would place in the
 // player, using the same linear interpolation as the playback clock.
@@ -48,13 +114,7 @@ export function refinePicking(req:RequestData,anchors:Anchor[],audio:Float32Arra
   if(!(typical>0) || !Number.isFinite(typical) || rates.filter(r=>Math.abs(r/typical-1)<.1).length<n*.6)return;
   if(anchors.filter(a=>(a.confidence??1)>.55).length<n*.6)return;
 
-  const cues=lengths.map(()=>[] as {fraction:number;pcs:number[]}[]);
-  let bar=0;
-  for(const e of req.events.filter(e=>e.attack && e.notes.length).sort((a,b)=>a.time-b.time)){
-    while(bar<n && e.time>=req.bars[bar+1].time-.0001)bar++;
-    if(bar<n)cues[bar].push({fraction:(e.time-req.bars[bar].time)/lengths[bar],
-      pcs:[...new Set(e.notes.map(note=>note%12))]});
-  }
+  const cues=pickingCues(req);
   function evidence(i:number,start:number,span:number){
     let sum=0;
     for(const cue of cues[i]){
@@ -129,6 +189,8 @@ export function refinePicking(req:RequestData,anchors:Anchor[],audio:Float32Arra
     if(extra)a.extraBars=extra;
     if(Math.abs(span/expected[i]-1)>.2)a.confidence=Math.min(.6,a.confidence);
   }
+
+  checkPickedGaps(cues,anchors,audio,flux);
 
   // Free-start DTW aligns the *last* occurrence of a repeated opening figure.
   // Walk back over complete matching bars, not silence or a different intro.

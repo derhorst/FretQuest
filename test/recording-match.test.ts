@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {matchRecording} from '../src/sync/recording-match.ts';
-import {refinePicking,restoreOpening} from '../src/sync/picking.ts';
+import {checkPickedGaps,pickingCues,refinePicking,restoreOpening,uncheckedGap} from '../src/sync/picking.ts';
 import {TimeMap,type Anchor} from '../src/sync/sync.ts';
 import {cleanTiming} from '../src/studio/transfer.ts';
 import {recordingCountPattern} from '../src/audio/count-in.ts';
@@ -81,6 +81,55 @@ test('extra recording bars survive project transfer and keep the count-in at the
   assert.equal(recordingCountPattern(map,[bar],3,1,120)?.interval,.55);
   assert.throws(()=>cleanTiming({...timing,transpose:1.2}));
   assert.throws(()=>cleanTiming({...timing,anchors:[{bar:0,seconds:1,extraBars:-1}]}));
+});
+
+test('only play a picked bar again if every extra pass matches its pitches, order and attacks',()=>{
+  for(const kind of ['once','twice','silence','sustain','scrambled','other','missing second']){
+    const extra=kind==='once'?1:2;
+    const {req,audio,flux}=example(2,2*extra);
+    const start=9;
+    for(let n=1;n<=extra;n++){
+      const t=start+2*n;
+      if(kind==='silence'||(n===2 && kind==='missing second'))continue;
+      audio.copyWithin(t*20*13,start*20*13,(start+2)*20*13);
+      if(kind!=='sustain')flux.copyWithin(t*200,start*200,(start+2)*200);
+      if(kind==='scrambled'||kind==='other')for(let j=0;j<40;j++){
+        const from=(start*20+(j+10)%40)*13;
+        const to=(t*20+j)*13;
+        if(kind==='scrambled')audio.copyWithin(to,from,from+12);
+        else {audio.fill(0,to,to+12);audio[to+11]=1;}
+      }
+    }
+    const anchors:Anchor[]=req.bars.map(({time},bar)=>({bar,seconds:1+time+(bar>=5?2*extra:0),confidence:.88}));
+    anchors[4].extraBars=extra;
+    const times=anchors.map(a=>a.seconds);
+    checkPickedGaps(pickingCues(req,2),anchors,audio,flux);
+    const map=new TimeMap(req.bars,req.duration);
+    map.restore(cleanTiming({anchors}).anchors);
+    const confirmed=kind==='once'||kind==='twice';
+    assert.deepEqual(map.anchors.map(a=>a.seconds),times);
+    assert.equal(map.anchors[4].repeatBar,confirmed,kind);
+    assert.equal(uncheckedGap(map.anchors[4],map.anchors[5]),false);
+    assert.equal(map.recordingGaps().length,confirmed?0:1,kind);
+    assert.equal(map.repeatedBars().get(4)?.count,confirmed?extra+1:undefined,kind);
+    if(confirmed){
+      const fresh:Anchor[]=times.map((seconds,bar)=>({bar,seconds,confidence:.88}));
+      const match=matchRecording({...req,manualTranspose:2},audio);
+      refinePicking(match.timeline,fresh,audio,flux);
+      assert.equal(fresh[4].repeatBar,true);
+      assert.equal(fresh[4].extraBars,extra);
+    }
+  }
+});
+
+test('saved gap review leaves manual boundaries and existing decisions alone',()=>{
+  const {req,audio,flux}=example(0,2);
+  const point={bar:4,seconds:9,extraBars:1,confidence:.6},next={bar:5,seconds:13,confidence:.8};
+  for(const anchors of [[point,{bar:5,seconds:13}],[{...point,repeatBar:true},next],[point,{...next,uncertain:true}]]){
+    const original=structuredClone(anchors);
+    checkPickedGaps(pickingCues(req),anchors,audio,flux);
+    assert.deepEqual(anchors,original);
+  }
 });
 
 test('a slower picked bar with matching attacks is not mistaken for extra audio',()=>{

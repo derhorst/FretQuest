@@ -1,6 +1,7 @@
 import {Settings,type model} from '@coderline/alphatab';
 import {tr} from '../i18n/i18n.ts';
 import {targetsFor,recordingTimeline,timelineBars,alignmentEvents} from '../notation/score.ts';
+import {scoreLabels} from '../notation/picked-chords.ts';
 import {names} from './arrangement.ts';
 import {estimatedScores} from '../notation/text-score.ts';
 import {analysisWorker} from '../sync/worker-client.ts';
@@ -22,10 +23,9 @@ export function pairFiles(scores:File[],audio:File[]){
 export function summarize(score:model.Score,track:number){
   const notes=targetsFor(score,track);
   const bars=score.masterBars.map(b=>({label:b.section?.text||b.section?.marker,pattern:''}));
-  const chords=new Set<string>();
+  const chords=new Set(scoreLabels(notes).values());
   for(const note of notes){
     bars[note.data.voice.bar.index].pattern+=(note.chord??note.notes.join('.'))+'/';
-    if(note.chord)chords.add(note.chord);
   }
   const first=score.tracks[track].staves[0].bars[0];
   const minor=first.keySignatureType===1;
