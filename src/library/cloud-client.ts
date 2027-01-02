@@ -14,6 +14,8 @@ export function cloudError(error:unknown){
       case 409:return ui('Another version exists or storage is full. Refresh and check your copies.','Andere Version vorhanden oder Speicher voll. Aktualisiere und prüfe deine Kopien.');
       case 413:return ui('Maximum 4 MiB per score and 24 MiB per project.','Maximal 4 MiB pro Partitur und 24 MiB pro Projekt.');
       case 429:return ui('Rate limit reached. Retry in a minute.','Zu viele Anfragen. Versuche es in einer Minute erneut.');
+      case 501:return ui('Score storage is not enabled on this server. Tab links and sync markers are available in Community.',
+        'Der Partiturspeicher ist auf diesem Server noch nicht aktiviert. Tab-Links und Synchronisationsmarker findest du unter Community.');
       case 400:return ui('Check the project, credit and license details.','Prüfe Projekt, Urheber- und Lizenzangaben.');
     }
   }

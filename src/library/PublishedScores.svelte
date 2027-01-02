@@ -2,6 +2,7 @@
   import {untrack} from 'svelte';
   import {ui} from '../progress/profile.ts';
   import {session} from '../sync/community-session.ts';
+  import {CommunityError} from '../sync/community-client.ts';
   import {cloud,cloudError,type Cloud} from './cloud-client.ts';
   import {localCopy} from './cloud-state.ts';
   import {displaySong} from './song-meta.ts';
@@ -12,13 +13,13 @@
 
   let {rows,query,refresh}:{rows:Song[];query:string;refresh:()=>Promise<void>}=$props();
   let items=$state.raw<Project[]>([]),family=$state<string>(),page=$state(0),more=$state(false);
-  let busy=$state(false),message=$state(''),error=$state(''),admin=$state(false);
+  let busy=$state(false),message=$state(''),error=$state(''),admin=$state(false),available=$state(true);
   let client:Cloud;
   $effect(()=>{
     const controller=new AbortController();
     client=cloud($session?.token??'',controller.signal);
     const filter=family?'':query;
-    items=[];busy=false;more=admin=false;
+    items=[];busy=false;more=admin=false;available=true;
     untrack(()=>void run(api=>load(api,filter)));
     return ()=>controller.abort();
   });
@@ -27,7 +28,11 @@
     const api=client;
     busy=true;message=error='';
     try{await task(api);}
-    catch(e){if(!api.signal.aborted)error=cloudError(e);}
+    catch(e){
+      if(api.signal.aborted)return;
+      if(e instanceof CommunityError&&e.status===501)available=false;
+      else error=cloudError(e);
+    }
     finally{if(!api.signal.aborted)busy=false;}
   }
   async function load(api:Cloud,filter:string,offset=0){
@@ -68,6 +73,7 @@
   }
 </script>
 
+{#if available}
 <section class="cloudList" aria-label={ui('Playable scores','Spielbare Partituren')}>
   <div class="line">
     <h2>{family?ui('Versions & arrangements','Versionen und Arrangements'):ui('Ready to play','Direkt spielen')}</h2>
@@ -123,3 +129,4 @@
   {/each}
   {#if more}<button disabled={busy} onclick={()=>run(api=>load(api,family?'':query,page+1))}>{ui('Show more','Mehr anzeigen')}</button>{/if}
 </section>
+{/if}

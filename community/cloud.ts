@@ -21,6 +21,9 @@ export async function cloudRequest(request:Request,env:Env,headers:Record<string
     if(!(await env.REQUESTS.limit({key})).success)return reply(null,429);
     const actor=request.headers.has('Authorization')?await member(request,db):undefined;
     if(!actor&&(!['search','get'].includes(action)||request.headers.has('Authorization')))return reply(null,401);
+    // A timing-only installation can serve the original catalog without R2.
+    // No project reads or mutations are safe until its bucket is bound.
+    if(!env.SCORES)return reply(null,501);
     const user=actor?.id??'';
     const admin=!!actor&&actor.githubUntil>Date.now()/1000&&await isOwner(env,actor);
     if(['reports','moderate','dismiss'].includes(action)&&!admin)return reply(null,403);
