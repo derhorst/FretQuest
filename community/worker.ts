@@ -1,4 +1,6 @@
-import {isRecording,maxRequest,maxResponse,pair,submission,readJson,validId} from '../src/sync/community-wire.ts';
+import {isHash,isRecording,maxRequest,maxResponse,pair,submission,readJson,validId} from '../src/sync/community-wire.ts';
+import {scoreRequestLimit} from '../src/sync/score-wire.ts';
+import {getScore,myScores,publishScore} from './scores.ts';
 import {tabSource} from '../src/sync/tab-source.ts';
 import {isVideoId,maxRelatedVideos} from '../src/sync/video-id.ts';
 import {validPrint,publicName,queryLimit,terms} from '../src/sync/community-catalog.ts';
@@ -16,6 +18,7 @@ interface Env extends AuthEnv {
 }
 
 const fields={
+  'score-share':['scoreId','meta','data','confirmed'],'score-get':['id','scoreId'],'score-mine':[],'score-withdraw':['id'],
   find:['scoreId','recordingId','id'],
   submit:['scoreId','recordingId','duration','anchors','tabUrl','listing','print'],
   fingerprint:['id','scoreId','print'],search:['query','page'],listing:['id','listing'],
@@ -49,27 +52,38 @@ export default {
     if(request.method==='OPTIONS')return new Response(null,{headers,status:204});
     if(request.method!=='POST')return reply(null,405);
     if(request.headers.get('Content-Type')?.split(';')[0].trim()!=='application/json')return reply(null,415);
-    if(Number(request.headers.get('Content-Length'))>maxRequest)return reply(null,413);
+    const limit=action==='score-share'?scoreRequestLimit:maxRequest;
+    if(Number(request.headers.get('Content-Length'))>limit)return reply(null,413);
 
     try {
       const key=request.headers.get('CF-Connecting-IP')??'local';
       if(!(await env.REQUESTS.limit({key})).success)return reply(null,429);
       const db=env.DB;
-      const needsMember=!['find','sources','search','providers','login','exchange'].includes(action);
+      const needsMember=!['score-get','find','sources','search','providers','login','exchange'].includes(action);
       const actor=needsMember?await member(request,db):undefined;
       if(needsMember&&!actor)return reply(null,401);
       const author=actor?.id;
       if(action==='admin-list'||action==='admin-change'){
         if(!actor||!await isOwner(env,actor)||actor.githubUntil<=Date.now()/1000)return reply(null,403);
       }
-      if(!['find','sources','search','providers','mine','logout','admin-list'].includes(action)&&
+      if(!['score-get','find','sources','search','providers','mine','score-mine','logout','admin-list'].includes(action)&&
         !(await env.WRITES.limit({key:author??'login:'+key})).success)return reply(null,429);
 
       let data;
-      try{data=await readJson(request,maxRequest);}
+      try{data=await readJson(request,limit);}
       catch(error){return reply(null,error instanceof RangeError?413:400);}
       const allowed:string[]=fields[action];
       if(data?.version!==1||Object.keys(data).some(k=>k!=='version'&&!allowed.includes(k)))return reply(null,400);
+      if(action==='score-share'){
+        const result=await publishScore(db,author!,data);
+        return typeof result==='number'?reply(null,result):reply(result,201);
+      }
+      if(action==='score-mine')return reply(await myScores(db,author!));
+      if(action==='score-get'){
+        if(!validId(data.id)||!isHash(data.scoreId))return reply(null,400);
+        const file=await getScore(db,data.id,data.scoreId);
+        return file?reply(file):reply(null,404);
+      }
       if(action==='providers')return reply(providers.filter(p=>configured(env,p)));
       if(action==='login'){
         if(!isProvider(data.provider)||typeof data.challenge!=='string'||!/^[\w-]{43}$/.test(data.challenge))return reply(null,400);
@@ -141,7 +155,9 @@ export default {
 
       if(!validId(data.id))return reply(null,400);
       let stmt:D1PreparedStatement;
-      if(action==='fingerprint'){
+      if(action==='score-withdraw'){
+        stmt=db.prepare('DELETE FROM shared_scores WHERE id=? AND owner=?').bind(data.id,author);
+      }else if(action==='fingerprint'){
         if(!validPrint(data.print)||typeof data.scoreId!=='string')return reply(null,400);
         stmt=db.prepare(`INSERT OR IGNORE INTO proposal_fingerprints
           SELECT id,?,?,? FROM community_visible WHERE id=? AND author_id=? AND score_id=?`)

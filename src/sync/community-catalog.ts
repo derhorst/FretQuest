@@ -1,5 +1,6 @@
 import {isHash,pair,validDuration,validId} from './community-wire.ts';
 import {validFeedback,type Feedback} from './community-rating.ts';
+import {validScore,type SharedScore} from './score-wire.ts';
 import {tabSource} from './tab-source.ts';
 import {relatedVideos,videoId} from './video-id.ts';
 
@@ -18,9 +19,9 @@ export function scoreMatch(item:CatalogSong,id:string,print?:Fingerprint){
 }
 export type CatalogSong=Feedback & {
   id:string;scoreId:string;recordingId:string;duration:number;print?:Fingerprint;listing?:Listing;
-  tabUrl?:string|null;videoIds?:string[];
+  tabUrl?:string|null;videoIds?:string[];shared?:SharedScore;
 };
-export type CatalogPage={items:CatalogSong[];more:boolean};
+export type CatalogPage={items:CatalogSong[];more:boolean;scores?:SharedScore[]};
 
 export function publicName(value:unknown):Listing|undefined{
   if(!value||typeof value!=='object'||Object.keys(value).some(k=>k!=='title'&&k!=='artist'))return;
@@ -73,8 +74,11 @@ export function catalogPage(data:CatalogPage):CatalogPage{
     const listed=listing||tabUrl||videoIds.length||recordingId.startsWith('youtube.');
     if(!validId(row.id)||!validDuration(row.duration)||!validFeedback(row)||row.standing==='low'||!listed)
       throw Error('Invalid community song');
-    return {id:row.id,scoreId,recordingId,duration:row.duration,...(row.print&&validPrint(row.print)?{print:row.print}:{}),listing,tabUrl,videoIds,
+    const shared=row.shared&&validScore(row.shared)&&row.shared.scoreId===scoreId?row.shared:undefined;
+    return {id:row.id,scoreId,recordingId,...(shared?{shared}:{}),duration:row.duration,...(row.print&&validPrint(row.print)?{print:row.print}:{}),listing,tabUrl,videoIds,
       up:row.up,down:row.down,standing:row.standing};
   });
-  return {items,more:data.more};
+  const scores=data.scores??[];
+  if(!Array.isArray(scores)||items.length+scores.length>catalogSize||!scores.every(validScore))throw Error('Invalid public scores');
+  return {items,more:data.more,...(scores.length?{scores}:{})};
 }

@@ -22,7 +22,7 @@
   import {mountDrop} from './file-drop.ts';
   let dropped=$state.raw<File[]>([]);
   let hash=$state(location.hash);
-  const studio=$derived(/^#(add$|import$|paste$|create$|arrange=|export=)/.test(hash));
+  const studio=$derived(/^#(add$|import$|paste$|create$|arrange=|export=|share=)/.test(hash));
   let form=$state<SongForm>()!;
   let video=$state<AddYouTube>()!;
   let rows=$state.raw<Song[]>([]);
@@ -37,7 +37,7 @@
     const query=hash==='#community'?results?.query:'';
     const saved=libraryScore(rows,item);
     const moreVideos=!!(saved&&synced(saved)&&item.videoIds?.length);
-    const video=saved?.backing?.kind==='local'&&!moreVideos?undefined:selectedVideo(item,query,moreVideos);
+    const video=saved?.backing?.kind==='local'&&!moreVideos?undefined:selectedVideo(item,query,moreVideos)??item.shared?.videoId;
     importSource({source:item,origin:hash,video});
   }
   function importSource(selection:TabChoice){
@@ -123,7 +123,7 @@
     if(hash!=='#add')dropped=[];
     // Returning from import keeps the search. Editing a contribution can
     // change the public results, so refresh on the next visit.
-    if(showContributions||hash==='#admin')results=undefined;
+    if(showContributions||hash==='#admin'||hash.startsWith('#share='))results=undefined;
     if(!studio)void refresh();
     window.scrollTo(0,0);
   }
@@ -166,7 +166,7 @@
       <a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
   </nav>
   {#if showCommunity}
-    <CommunitySongs songs={rows} {choose} bind:results/>
+    <CommunitySongs songs={rows} {refresh} {choose} bind:results/>
   {:else if showContributions}
     <Contributions songs={rows} {choose}/>
   {:else if showStarters}
@@ -201,6 +201,7 @@
           {#if song.details}
             <span>{song.details.tuning} · Capo {song.details.capo} · {ui('Est. difficulty','Geschätzte Schwierigkeit')} {song.details.difficulty}/3</span>
           {/if}
+          {#if song.publication}<span>{song.publication.credit} · {song.publication.license}</span>{/if}
           {#if row.last}
             <span>{ui('Progress','Fortschritt')} {row.progress}% · {ui('Accuracy','Trefferquote')} {row.accuracy}% · {tr('Record · ')}{row.best||'–'}</span>
             <progress max="100" value={row.progress} aria-label={tr('Progress')}></progress>
@@ -224,6 +225,7 @@
               <button onclick={()=>{closeMenu();form.open(song)}}>{tr('Edit')}</button>
               <button onclick={()=>{closeMenu();void video.open(song)}}>{ui('Add YouTube link','YouTube-Link hinzufügen')}</button>
               <button onclick={()=>location.hash='#arrange='+song.key}>{ui('Edit arrangement','Arrangement bearbeiten')}</button>
+              {#if endpoint}<button onclick={()=>location.hash='#share='+song.key}>{ui('Share score','Partitur teilen')}</button>{/if}
               <button onclick={()=>location.hash='#export='+song.key}>{ui('Export project','Projekt exportieren')}</button>
               <button class="remove"  onclick={()=>{closeMenu();void remove(song)}}>{tr('Remove')}</button>
             </div>
@@ -275,6 +277,10 @@
     .source{max-width:100%;flex:1 1 165px}
     #songList .play{flex:1;padding-inline:8px}
     .more,.play{min-height:42px}
+  }
+  @media(max-width:540px){
+    #library .sectionTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+    #library .sectionTabs a{overflow-wrap:normal}
   }
   @media(max-width:370px){
     .tools{grid-template-columns:repeat(2,minmax(0,1fr))}

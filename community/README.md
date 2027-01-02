@@ -2,12 +2,48 @@
 
 Fretted shares bar markers for exact score and recording pairs. A contributor
 can include a public link to the tab so others can find it from the recording.
-The Worker uses D1 (`DB`) for matching information. Scores, recordings and
-practice history stay on the user's device. The app works offline without this service.
+The Worker uses D1 (`DB`) for matching information and explicitly published score
+files. Local recordings, unpublished files and practice history stay on the user's
+device. The app works offline without this service.
 
 New submissions can include hashes of the track's notes and beat grid.
 Use **Match reformatted tabs** on an older contribution to add hashes for its
 original score and selected track.
+
+## Public score files
+
+Migration `0011.sql` separates searchable metadata from raw score BLOBs.
+The public catalog associates visible scores and marker suggestions by exact
+SHA-256. It includes a score on its own when there is no matching suggestion.
+Search never reads file data. Publication requires membership, a supported
+extension, a matching digest, creator credit, a distribution license and explicit
+confirmation. Public-domain submissions require an HTTPS source. The Worker
+makes basic format checks. These checks cannot verify copyright or guarantee
+that a file is playable. The client also parses the score before saving.
+
+Each file hash has one publication ID. The author can withdraw it, deleting the
+BLOB and releasing its quota in the same transaction. An administrator can
+hide or restore it in **Shared scores**. Blocking a member hides all their files.
+Both search and file retrieval check visibility. Hidden files still count toward
+the limits. A new publication gets a fresh ID. Withdrawal cannot erase copies
+that other people have already saved.
+
+The initial limits are 256 KiB per score, 100 scores or 5 MiB per member and
+10,000 scores or 100 MiB of file bytes globally, whichever limit is reached first.
+Admission and accounting run inside the same D1 batch. These are app limits on
+raw score data. D1 indexes, metadata, other tables, reads and writes also consume
+the account's allowance. A duplicate upload returns HTTP 409 and a full budget
+returns HTTP 507. Normal marker operations remain separate.
+
+The browser's [ScoreSource](../src/library/score-sources.ts) handles byte
+retrieval. Both import paths use `downloadScore`. Only the D1 adapter is active.
+A future WebTorrent adapter must be explicitly enabled by the user. It should
+resolve a trusted torrent descriptor separately, as a file SHA-256 is not a
+torrent info hash. Recheck publication visibility before connecting, limit
+received bytes and stop the transfer on cancellation. The adapter receives
+only the public reference and abort signal. All adapters share length and
+hash verification. Never pass account credentials or the private library to
+a peer, or silently start seeding imported files.
 
 ## Run locally
 
@@ -65,7 +101,7 @@ Set the corresponding variables in the ignored `community/.dev.vars` file and
 restart Wrangler. Integration tests supply synthetic credentials and mock both
 provider APIs, so they require no external accounts.
 
-For production, apply migrations through `0007.sql` before updating the Worker. Deploy the
+For production, apply migrations through `0011.sql` before updating the Worker. Deploy the
 Pages callback files and set the following [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/)
 from `community/` using the interactive prompts. Each command publishes a Worker
 version. Never put client secrets into Pages, a URL, a chat or a commit.
@@ -169,12 +205,12 @@ pair. Enter title or artist words in any order, a tab URL, or a YouTube link
 or ID. The browser removes query parameters from pasted page links and extracts
 video IDs from YouTube URLs. An empty query browses the catalog.
 
-Choose **Import** to reuse a matching local score. The import screen always
+Choose **Save to My songs** for a shared score, or **Import** to reuse a matching local score. The import screen always
 offers both file selection and a text box. Shared song details and a linked
 video are prefilled even if a single score differs from the original. You can
 edit these suggestions. The app checks the score and recording IDs and looks up
 the selected revision again before importing markers. Existing sync maps take
-priority. Related videos need separate timing. The marker catalog serves links and metadata only. It never fetches the linked pages, tabs or recordings.
+priority. Related videos need separate timing. Search returns links and metadata only. It never fetches linked pages, tabs or recordings. A shared file is downloaded separately on import.
 
 Authors can opt into **Share title and artist in community search** when
 publishing, or add, edit and remove the public name under **My contributions**.
@@ -220,12 +256,16 @@ cancels pending editor requests. Account sign-out is separate. Neither action ca
 undo a completed write.
 
 All marker and account routes take JSON via POST with `version: 1` and an allowed browser origin.
-Requests are limited to 128 KiB. Managing contributions and voting require an individual
+Requests are limited to 128 KiB except for `score-share`, which allows a Base64-encoded 256 KiB score and up to 8 KiB of JSON overhead. Managing contributions and voting require an individual
 `Authorization: Bearer <64 hex characters>` credential. Browser origin checks
 do not establish identity. The Worker rate limits requests per IP and writes per member.
 
 | Path | Additional fields | Result |
 | --- | --- | --- |
+| `/v1/score-share` | `scoreId`, `meta`, Base64 `data`, `confirmed: true` | Publish an authorized score and return its publication ID |
+| `/v1/score-get` | Publication `id` and `scoreId` | Public Base64 score data for that visible publication |
+| `/v1/score-mine` | None | Signed-in member's shared score descriptors |
+| `/v1/score-withdraw` | Publication `id` | Withdraw the author's score and delete its bytes |
 | `/v1/fingerprint` | `id`, `scoreId`, `print` | Attach musical hashes to an owned marker contribution once |
 | `/v1/find` | `scoreId`, `recordingId`, optional revision `id` | Up to ten ranked suggestions or the selected visible revision |
 | `/v1/search` | `query` (up to 160 characters and 16 terms), optional zero-based `page` | Up to 15 public matches and a `more` flag |
@@ -236,7 +276,7 @@ do not establish identity. The Worker rate limits requests per IP and writes per
 | `/v1/key` | Member key in Authorization | New Fretted session |
 | `/v1/logout` | Session in Authorization | Revoke this session |
 | `/v1/mine` | Optional `cursor` with `createdAt` and `id` | Up to 20 of the member's submissions, newest first, with status and votes |
-| `/v1/admin-list` | `view` of `contributions`, `members` or `history`, optional `query` and zero-based `page` | Up to 20 rows for the authorized owner |
+| `/v1/admin-list` | `view` of `contributions`, `scores`, `members` or `history`, optional `query` and zero-based `page` | Up to 20 rows for the authorized owner |
 | `/v1/admin-change` | `action` of `block`, `unblock`, `remove` or `restore`, target `id`, `reason` | Apply and log one authorized change |
 | `/v1/submit` | Both IDs, `duration`, `anchors`, optional `tabUrl`, `listing` and `print` | Published revision ID |
 | `/v1/listing` | `id`, `listing` (title and optional artist, or null) | Set or clear the public name of the author's visible revision |
@@ -282,8 +322,9 @@ when creating the database. Leave the local development binding unchanged.
 Migration `0010.sql` retires the empty tables introduced for file storage.
 It stops if any project, report, vote, removal or reserved object is present.
 The marker catalog and its musical fingerprints are independent of these tables.
-When upgrading from `0009.sql`, deploy the D1-only Worker before applying
-`0010.sql` so older admin requests cannot query retired tables.
+If upgrading from `0009.sql`, retire the old object-storage Worker first.
+Apply migrations through `0011.sql` before deploying this Worker. Catalog queries
+use the new metadata tables even when no score has been published yet.
 
 Review the [pending migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 then deploy and check the URL printed by Wrangler.

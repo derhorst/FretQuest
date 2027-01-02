@@ -7,8 +7,9 @@
 
   let {choice,info,video,audio}:{choice:TabChoice;info?:Info;video?:string|null;audio?:File}=$props();
   const item=$derived(choice.source);
-  const link=$derived(tabSource(item.tabUrl));
-  const name=$derived(info?.title?info:('listing' in item?item.listing:undefined)??tabInfo(link));
+  const shared=$derived('shared' in item?item.shared:undefined);
+  const link=$derived(tabSource(item.tabUrl??shared?.url));
+  const name=$derived(info?.title?info:shared??('listing' in item?item.listing:undefined)??tabInfo(link));
   const title=$derived(name?displaySong(name):'recordingId' in item?sourceLabel(item):ui('Import tab','Tab importieren'));
 </script>
 
@@ -18,6 +19,7 @@
     <a href={choice.origin}>← {choice.origin==='#add'?ui('Back to files','Zurück zu den Dateien'):ui('Back to results','Zurück zu den Ergebnissen')}</a>
   </div>
   <div class="line">
+    {#if shared}<small>{shared.credit} · {shared.license}</small>{/if}
     {#if link}
       <a class="source" href={link} title={link} target="_blank" rel="noopener noreferrer nofollow ugc" referrerpolicy="no-referrer">
         {ui('Open source','Quelle öffnen')} · {new URL(link).hostname} ↗

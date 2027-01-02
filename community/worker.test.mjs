@@ -227,10 +227,113 @@ test('only the author of an existing timing can enable content matching for its 
   assert.equal((await post('mine',{version:1},author)).items[0].hasPrint,true);
 });
 
-test('community storage only exposes the marker catalog and keeps musical fingerprints',async()=>{
+test('the retired R2 routes stay closed and musical fingerprints remain',async()=>{
   for(const action of ['cloud-search','cloud-mine','cloud-upload','cloud-get']){
     await post(action,{version:1},author,404);
   }
   const {results}=await db.prepare("SELECT name FROM sqlite_master WHERE name IN ('projects','r2_budget','r2_usage','r2_objects','proposal_fingerprints')").all();
   assert.deepEqual(results,[{name:'proposal_fingerprints'}]);
+});
+
+const sample=(text='[Test]')=>{
+  const file=Buffer.from(text);
+  return {version:1,meta:{title:'Étude',artist:'Artist',credit:'Author',license:'CC-BY-4.0',track:0,url:'',ext:'.txt'},
+    confirmed:true,scoreId:createHash('sha256').update(file).digest('hex'),data:file.toString('base64')};
+};
+test('shared scores work without audio, attach by exact hash, and withdraw independently of timing',async()=>{
+  const upload=sample();
+  const search=()=>post('search',{version:1,query:'etude'});
+  const id=await post('score-share',upload,author,201);
+  const ref={version:1,id,scoreId:upload.scoreId};
+  const descriptor={...upload.meta,id,scoreId:upload.scoreId,bytes:6};
+  assert.deepEqual((await search()).scores,[descriptor]);
+  assert.deepEqual(await post('score-mine',{version:1},author),[{...descriptor,hidden:false}]);
+  assert.deepEqual(await post('score-mine',{version:1},voter),[]);
+  assert.equal(await post('score-get',ref),upload.data);
+  await post('score-get',{...ref,scoreId:pair.scoreId},null,404);
+  await post('score-withdraw',{version:1,id},voter,404);
+  await post('score-share',upload,voter,409);
+  const record={...proposal,recordingId:'youtube.abcdefghijk',scoreId:upload.scoreId};
+  const timing=await post('submit',record,voter,201);
+  const page=await search();
+  assert.equal(page.items.length,1);
+  assert.equal(page.items[0].id,timing);
+  assert.deepEqual(page.items[0].shared,descriptor);
+  assert.equal(page.scores,undefined);
+  await db.prepare("UPDATE members SET disabled=1 WHERE id='author'").run();
+  assert.deepEqual((await search()).items,[]);
+  await post('score-get',ref,null,404);
+  await db.prepare("UPDATE members SET disabled=0 WHERE id='author'").run();
+  await post('score-withdraw',{version:1,id},author);
+  await post('score-get',ref,null,404);
+  assert.equal(await db.prepare('SELECT count(*) FROM score_files').first('count(*)'),0);
+  assert.equal(await db.prepare('SELECT bytes FROM score_usage').first('bytes'),0);
+  assert.equal((await post('find',{...pair,recordingId:record.recordingId,scoreId:upload.scoreId}))[0].id,timing);
+  const replacement=await post('score-share',upload,author,201);
+  assert.notEqual(replacement,id);
+  await post('score-get',ref,null,404);
+});
+
+test('public files require membership, explicit permission, attribution, a safe format and a valid digest',async()=>{
+  const upload=sample();
+  await post('score-share',upload,null,401);
+  await post('score-mine',{version:1},null,401);
+  for(const meta of [{ext:'.mp3'},{ext:'.psarc'},{track:-1},{credit:' '},{license:'Public domain'},
+    {license:'unknown'},{url:'http://example.org'},{name:'private.txt'}]){
+    await post('score-share',{...upload,meta:{...upload.meta,...meta}},author,400);
+  }
+  await post('score-share',{...upload,confirmed:false},voter,400);
+  await post('score-share',{...upload,audio:upload.data},voter,400);
+  await post('score-share',{...upload,scoreId:pair.scoreId},voter,422);
+  await post('score-share',sample('ID3\0private'),voter,422);
+  await post('score-share',{...upload,meta:{...upload.meta,ext:'.gp5'}},voter,422);
+  await post('score-share',sample('A'.repeat(262145)),voter,413);
+  assert.deepEqual(await post('search',{version:1,query:''}),{items:[],more:false});
+});
+
+test('D1 accepts exactly 256 KiB and atomically enforces quotas under contention',async()=>{
+  const file=sample('x'.repeat(262144));
+  const id=await post('score-share',file,author,201);
+  assert.equal(await post('score-get',{version:1,id,scoreId:file.scoreId}),file.data);
+  await db.prepare('UPDATE score_usage SET bytes=104857594').run();
+  const responses=await Promise.all(['first!','second'].map(text=>server.fetch('/v1/score-share',{
+    method:'POST',headers:{Origin:origin,Authorization:'Bearer '+author,'Content-Type':'application/json'},
+    body:JSON.stringify(sample(text))
+  })));
+  assert.deepEqual(responses.map(r=>r.status).sort(),[201,507]);
+  assert.equal(await db.prepare('SELECT files FROM score_usage').first('files'),2);
+  assert.equal(await db.prepare('SELECT count(*) AS n FROM score_files').first('n'),2);
+  await db.prepare('UPDATE score_usage SET bytes=262150,files=10000').run();
+  await post('score-share',sample('over'),author,507);
+  await db.prepare('UPDATE score_usage SET files=2').run();
+  await db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<19)
+    INSERT INTO shared_scores SELECT 's'||i,printf('%064d',i),'author',unixepoch(),0,'','{}',262144 FROM n`).run();
+  await post('score-share',sample('over'),author,507);
+  await post('score-share',sample('over'),voter,201);
+});
+
+test('file-only catalog pages are bounded and can be found by a video without inventing timing',async()=>{
+  for(let i=0;i<16;i++){
+    const data=sample('exercise '+i);
+    data.meta.videoId=String(i).padStart(11,'0');
+    await post('score-share',data,others[i%3],201);
+  }
+  const query=(page,query='')=>post('search',{version:1,query,page});
+  const first=await query(0),last=await query(1);
+  assert.equal(first.scores.length,15);
+  assert.ok(first.more&&!last.more);
+  assert.equal(last.scores.length,1);
+  assert.equal(new Set([...first.scores,...last.scores].map(r=>r.id)).size,16);
+  const match=await query(0,'https://youtu.be/00000000010');
+  assert.equal(match.scores.length,1);
+  assert.equal(match.scores[0].videoId,'00000000010');
+  assert.deepEqual(match.items,[]);
+  assert.equal(await db.prepare('select count(*) AS n from proposals').first('n'),0);
+});
+
+test('a failed binary insert rolls back metadata and reservations',async()=>{
+  await db.prepare("CREATE TRIGGER fail_upload BEFORE INSERT ON score_files BEGIN SELECT RAISE(ABORT,'test'); END").run();
+  await post('score-share',sample(),author,503);
+  assert.deepEqual(await post('score-mine',{version:1},author),[]);
+  assert.deepEqual(await db.prepare('SELECT bytes,files FROM score_usage').first(),{bytes:0,files:0});
 });

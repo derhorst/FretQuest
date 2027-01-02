@@ -21,6 +21,7 @@
   import {exactSource,fetchMarkers,libraryScore,linkedVideo,videosFor} from './community-import.ts';
   import {transport} from '../sync/community-client.ts';
   import {importInfo,pastedTab,type TabChoice} from './tab-import.ts';
+  import {downloadScore} from '../library/score-sources.ts';
   import {songInfo} from '../library/song-meta.ts';
   import {synced} from '../library/song-stats.ts';
   import {endpoint} from '../sync/community-session.ts';
@@ -83,7 +84,19 @@
   onMount(()=>{
     if(choice?.audio)audio.push(choice.audio);
     const saved=available;
-    if(!saved||dropped.length)return;
+    if(dropped.length)return;
+    if(!saved){
+      if(contribution?.shared){
+        status=ui('Loading shared score…','Lade geteilte Partitur …');
+        void downloadScore(endpoint,contribution.shared,controller.signal).then(async file=>{
+          if(!controller.signal.aborted&&!items.length)await inspect(add(file,choice?.audio));
+        }).catch(()=>{
+          if(!controller.signal.aborted)issue=ui('Shared file unavailable. You can still import your own.',
+            'Geteilte Datei nicht verfügbar. Du kannst weiterhin deine eigene importieren.');
+        }).finally(()=>status='');
+      }
+      return;
+    }
     void readSong(saved).then(async([score,sound])=>{
       if(controller.signal.aborted||items.length)return;
       if(sound)audio.push(sound);
@@ -97,7 +110,7 @@
       const data=await inspectSong(r.file,r.audio,!!r.pasted);
       if(version!==r.version)return;
       if(!data.parsed||!data.score)throw Error(data.message||tr('No playable guitar track found.'));
-      const suggestedTrack=contribution?.print?.track;
+      const suggestedTrack=contribution?.print?.track??(contribution?.scoreId===data.parsed.scoreId?contribution.shared?.track:undefined);
       const preferred=suggestedTrack!==undefined&&listTracks(data.score).some(t=>t.playable&&t.index===suggestedTrack)?suggestedTrack:undefined;
       const track=r.project?.source.track??(keep?r.parsed?.track:undefined)??preferred??(source?.scoreId===data.parsed.scoreId?available?.track:undefined)??data.parsed.track;
       const print=contribution?.print&&!r.project?await fingerprint(data.score,track):undefined;
@@ -111,7 +124,8 @@
       const saved=source?.scoreId===data.parsed.scoreId?available:undefined;
       r.score=data.score;r.album=data.album;r.duration=data.duration;
       r.parsed=selectTrack(r.file,data.parsed.scoreId,r.score,track);
-      const suggested=saved?songInfo(saved):selectedSource?importInfo(selectedSource,data.score,data.info):data.info;
+      const published=contribution?.shared;
+      const suggested=saved?songInfo(saved):published?.scoreId===data.parsed.scoreId? songInfo(published):selectedSource?importInfo(selectedSource,data.score,data.info):data.info;
       if(!keep||r.title===r.suggested?.title)r.title=r.project?.title??suggested.title;
       if(!keep||r.artist===r.suggested?.artist)r.artist=r.project?.artist??suggested.artist;
       r.suggested=suggested;
@@ -303,6 +317,10 @@
           const {entry,file,sound}=await prepareSong({title:r.title.trim(),artist:r.artist.trim()},undefined,r.parsed,r.audio,r.link,r.audioId);
           const settings=r.project?.settings??{timing:shared?.timing??r.timing};
           const song:Song={...$state.snapshot(entry),workId:r.project?.workId??entry.scoreId,parentScoreId:r.project?.parentScoreId};
+          if(contribution?.shared&&contribution.scoreId===song.scoreId){
+            const {id,credit,license,url}=contribution.shared;
+            song.publication={id,credit,license,url};
+          }
           const savedInfo=available&&songInfo(available);
           if(available&&available.scoreId===song.scoreId&&song.backing?.kind==='youtube'&&!r.project&&
             available.track===song.track&&savedInfo?.title===song.title&&savedInfo.artist===song.artist){

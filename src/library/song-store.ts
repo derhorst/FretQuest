@@ -16,6 +16,7 @@ export interface Song {
   // A score hash identifies a revision. Work and parent survive edits and file transfers.
   workId?:string;
   parentScoreId?:string;
+  publication?:Pick<import('../sync/score-wire.ts').SharedScore,'id'|'credit'|'license'|'url'>;
   track: number;
   trackName: string;
   backing?: Backing;
@@ -75,6 +76,7 @@ async function localSaveSong(song: Song, score: File, audio?: File, preserveInfo
       song.alternates=withSource(previous,song.backing).alternates;
       if(preserveInfo){
         song.workId=previous.workId??song.workId;
+        song.publication??=previous.publication;
         song.parentScoreId=previous.parentScoreId??song.parentScoreId;
         if(previous.artist!==undefined){
           song.title=previous.title;

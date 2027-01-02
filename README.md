@@ -548,19 +548,44 @@ The IndexedDB database `guitar-detect.songs` retains its original name for compa
 Version 2 stores library entries, files, records, sync maps and the search index.
 Existing localStorage values are migrated on startup. The analysis cache is separate.
 
+### Sharing scores
+
+Choose **My songs → Saved songs → ⋯ → Share score** to publish an original or
+redistributable score. Sign in, review the public name, credit and license, and
+confirm that you can distribute every part of the original file. Include a
+public HTTPS source for public-domain material. A YouTube ID is optional.
+Publishing sends the complete score, including embedded metadata, all tracks
+and any text. Check the contents first. Local audio files, practice data and
+the local filename are excluded. Existing songs and marker submissions are
+never uploaded as files automatically.
+
+In **My songs → Community**, select **Save to My songs** to import a shared
+score without an account. Fretted checks the file size and SHA-256, parses the
+score and saves it in the local library. Public timing suggestions for the
+same score are linked automatically. Exact YouTube matches can include markers.
+Timing from a linked recording remains provisional until the video duration
+is checked. Choose **Import options** on a marker result to add your own audio
+or adjust the suggested details. A score without a recording also works.
+
+**My contributions → Withdraw score** removes the public copy. This leaves
+imported copies and separate marker contributions intact. The D1 service
+accepts one publication per file hash, up to 256 KiB per score. See
+[limits and file transport](community/README.md#public-score-files) for details.
+There is no peer discovery, background seeding or R2 dependency.
+
 ### Community markers and tab matching
 
 The optional [community sync Worker](community/README.md) runs locally with D1.
 In **Edit → Community sync**, allow a lookup for one pair and select **Find markers**.
 The lookup sends exact identifiers that can reveal the song. **Publish markers**
 shares your timing and an optional public HTTPS link to the tab after confirmation.
-Files and practice history stay private. Valid contributions appear immediately.
+Publishing markers excludes files and practice history. Valid contributions appear immediately.
 Votes and marker coverage rank the suggestions. Select **Apply markers** to use one.
 The Fretted Pages workflow uses the production Worker.
 Forks have no configured public endpoint by default.
 
 Open **My songs → Community** to browse contributions without signing in.
-Search by title, artist, tab link or YouTube ID. Select **Import**. Fretted
+Search by title, artist, tab link or YouTube ID. For link-only entries select **Import**. Fretted
 reuses a saved score when available. The same screen always offers a file
 picker, drag and drop, and a text box for pasting tabs. Use **Open source** to
 visit a linked tab. The import fills in shared details and selects the original

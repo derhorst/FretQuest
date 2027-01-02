@@ -80,3 +80,8 @@ export function linkedCopies(rows:Song[]){
   }
   return changes;
 }
+
+export function savedScore(rows:Song[],score:Pick<Song,'scoreId'>,video?:string){
+  const key=songKey(score.scoreId,video?videoSource(video):undefined);
+  return findSource(rows,key)??(!video?rows.find(row=>row.scoreId===score.scoreId):undefined);
+}

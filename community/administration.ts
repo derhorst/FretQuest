@@ -1,7 +1,7 @@
 import type {Actor} from './auth.ts';
 import {relatedVideos} from '../src/sync/video-id.ts';
 import {adminPageSize,type AdminView,type AdminAction,type AdminPage,type ProposalRow,
-  type HistoryRow,type MemberRow} from '../src/sync/admin-types.ts';
+  type HistoryRow,type MemberRow,type ScoreRow} from '../src/sync/admin-types.ts';
 
 // A legacy unpublished item, a withdrawn revision or a low rating can never be
 // turned into a public contribution by the restore action.
@@ -20,6 +20,18 @@ export async function adminList(db:D1Database,actor:Actor,view:AdminView,query:s
   const result=(items:AdminPage['items'])=>({
     items:items.slice(0,adminPageSize),more:items.length>adminPageSize,until:actor.githubUntil
   });
+  if(view==='scores'){
+    const rows=await db.prepare(`
+      SELECT s.id,s.owner AS author,s.created_at AS createdAt,s.score_id AS scoreId,s.bytes,
+        json_extract(metadata,'$.title') AS title,json_extract(metadata,'$.artist') AS artist,
+        json_extract(metadata,'$.credit') AS credit,json_extract(metadata,'$.url') AS url,
+        CASE WHEN s.hidden THEN 'removed' WHEN m.disabled THEN 'blocked' ELSE 'published' END AS state
+      FROM shared_scores s JOIN members m ON m.id=s.owner
+      WHERE ?1='' OR instr(lower(s.id),?1) OR instr(lower(s.owner),?1) OR instr(s.score_id,?1)
+        OR instr(lower(s.metadata),?1) OR instr(s.searchable,?1)
+      ORDER BY s.created_at DESC,s.id LIMIT ?2 OFFSET ?3`).bind(...args).all<ScoreRow>();
+    return result(rows.results);
+  }
   if(view==='members'){
     const rows=await db.prepare(`
       SELECT m.id,m.disabled AS blocked,m.id=?4 AS self,
@@ -54,7 +66,8 @@ export async function adminChange(db:D1Database,actor:Actor,action:AdminAction,i
   const member=action==='block'||action==='unblock';
   const target=member
     ? `SELECT id FROM members WHERE id=?1 AND id<>?2 AND disabled=(?3='unblock')`
-    : `SELECT id FROM (${current}) WHERE id=?1 AND (state='removed')=(?3='restore')`;
+    : `SELECT id FROM (${current}) WHERE id=?1 AND (state='removed')=(?3='restore')
+       UNION ALL SELECT id FROM shared_scores WHERE id=?1 AND hidden=(?3='restore')`;
   // Check the expected target state and active login again within the atomic write.
   const row=await db.prepare(`
     INSERT INTO admin_events(actor,action,target,reason)

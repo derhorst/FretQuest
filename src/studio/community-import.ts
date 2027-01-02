@@ -7,7 +7,7 @@ import {relatedVideos,videoId} from '../sync/video-id.ts';
 import type {Transport} from '../sync/community.ts';
 
 export function videosFor(item:CatalogSong){
-  return [...new Set([...(item.recordingId.startsWith('youtube.')?[item.recordingId.slice(8)]:[]),...item.videoIds??[]])];
+  return [...new Set([...(item.recordingId.startsWith('youtube.')?[item.recordingId.slice(8)]:[]),...item.videoIds??[],...(item.shared?.videoId?[item.shared.videoId]:[])])];
 }
 
 export function libraryScore(songs:Song[],item:CatalogSong){

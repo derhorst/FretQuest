@@ -5,6 +5,7 @@
   import {contributions,pageSize,type Contribution} from '../sync/community-account.ts';
   import {CommunityError,transport} from '../sync/community-client.ts';
   import {clearSession,endpoint,session} from '../sync/community-session.ts';
+  import MyScores from './MyScores.svelte';
   import CommunityAccount from '../sync/CommunityAccount.svelte';
   import TabLink from '../sync/TabLink.svelte';
   import VideoLinks from '../sync/VideoLinks.svelte';
@@ -19,6 +20,7 @@
   import {sources,sourceLink,withSource} from './song-sources.ts';
 
   let {songs,choose}:{songs:Song[];choose:(item:CatalogSong)=>void}=$props();
+  let scores=$state<MyScores>();
   const titles={
     pending:ui('Not shared','Nicht veröffentlicht'),published:ui('Published','Veröffentlicht'),
     hidden:ui('Hidden','Ausgeblendet'),revoked:ui('Withdrawn','Zurückgezogen'),
@@ -146,26 +148,27 @@
     <h2 id="mineTitle">{ui('My contributions','Meine Beiträge')}</h2>
     <a href="#community">{ui('Search community songs','Community-Songs suchen')} →</a>
     {#if $session&&admin}<a class="admin" href="#admin">{ui('Administration','Verwaltung')} →</a>{/if}
-    {#if $session}<button disabled={busy} onclick={()=>load($session!.token)}>{ui('Refresh','Aktualisieren')}</button>{/if}
+    {#if $session}<button disabled={busy} onclick={()=>{scores?.refresh();void load($session!.token)}}>{ui('Refresh','Aktualisieren')}</button>{/if}
   </div>
   {#if !$session}
-    <p>{ui('Sign in to share sync markers, see community votes and withdraw your submissions. Searching and practicing stay available without an account.',
-      'Melde dich an, um Marker zu teilen, Bewertungen zu sehen und Beiträge zurückzuziehen. Suchen und Üben geht auch ohne Konto.')}</p>
+    <p>{ui('Sign in to share scores and sync markers, see community votes and withdraw your submissions. Searching and practicing stay available without an account.',
+      'Melde dich an, um Partituren und Marker zu teilen, Bewertungen zu sehen und Beiträge zurückzuziehen. Suchen und Üben geht auch ohne Konto.')}</p>
   {/if}
   <CommunityAccount disabled={busy}/>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if $session}
     {#if busy}<p role="status">{ui('Updating…','Aktualisiere …')}</p>{/if}
+    <input class="filter" type="search" bind:value={query} oninput={()=>editId=''}
+      aria-label={ui('Search my contributions','Meine Beiträge durchsuchen')}
+      placeholder={ui('Title, artist, link or ID…','Titel, Interpret, Link oder ID…')}/>
+    {#key $session.token}<MyScores bind:this={scores} token={$session.token} {words}/>{/key}
     {#if !items.length&&!busy&&!error}
       <p>{ui('No shared markers yet. Open a song with a recording, then go to Edit → Community sync.',
         'Noch keine geteilten Marker. Öffne einen Song mit Aufnahme und gehe zu Bearbeiten → Community-Synchronisation.')}</p>
       <a href="#saved">{ui('Choose a song','Song auswählen')} →</a>
     {:else if items.length}
-      <input class="filter" type="search" bind:value={query} oninput={()=>editId=''}
-        aria-label={ui('Search my contributions','Meine Beiträge durchsuchen')}
-        placeholder={ui('Title, artist, link or ID…','Titel, Interpret, Link oder ID…')}/>
       <p>{ui('Search your contributions and local song names.','Durchsuche deine Beiträge und lokalen Songnamen.')} {trustHint}</p>
-      {#if !filtered.length&&!more&&!busy}<p role="status">{ui('No matching contributions.','Keine passenden Beiträge.')}</p>{/if}
+      {#if !filtered.length&&!more&&!busy}<p role="status">{ui('No matching markers.','Keine passenden Marker.')}</p>{/if}
     {/if}
     {#each filtered as item (item.id)}
       {let song=$derived(library.get(item.scoreId+'.'+item.recordingId))}

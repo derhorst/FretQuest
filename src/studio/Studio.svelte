@@ -5,13 +5,15 @@
   import {endpoint} from '../sync/community-session.ts';
   import type {TabChoice} from './tab-import.ts';
   import ImportSongs from './ImportSongs.svelte';
+  import ShareScore from '../library/ShareScore.svelte';
   import ProjectExport from './ProjectExport.svelte';
   import Arrange from './Arrange.svelte';
   let {rows,hash,dropped,refresh,choice,importSource}:{rows:Song[];choice?:TabChoice;importSource:(selection:TabChoice)=>void;hash:string;dropped:File[];refresh:()=>Promise<void>}=$props();
   const song=$derived(rows.find(s=>s.key===hash.split('=')[1]));
   const editing=$derived(hash.startsWith('#arrange='));
+  const sharing=$derived(!!endpoint&&hash.startsWith('#share='));
   const importing=$derived(hash==='#add'||hash==='#import'||hash==='#paste');
-  const title=$derived(importing?ui('Add songs','Songs hinzufügen'):
+  const title=$derived(sharing?ui('Share score','Partitur teilen'):importing?ui('Add songs','Songs hinzufügen'):
     hash==='#create'?ui('Create song','Song erstellen'):editing?ui('Edit arrangement','Arrangement bearbeiten'):ui('Export project','Projekt exportieren'));
 </script>
 <main class="pageFrame">
@@ -26,6 +28,8 @@
     <ImportSongs {choice} {importSource} {rows} {refresh} {dropped}/>
   {:else if hash==='#create'||(editing&&song)}
     <Arrange {song} {refresh}/>
+  {:else if sharing&&song}
+    <ShareScore {song}/>
   {:else if song}
     <ProjectExport {song}/>
   {:else}

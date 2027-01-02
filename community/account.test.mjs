@@ -326,3 +326,22 @@ test('admin removal is atomic and never restores withdrawn or replaced contribut
   assert.equal((await list()).items.length,0);
   assert.equal((await post('admin-list',{view:'history'},token)).items.length,4);
 });
+
+test('only an active owner session can hide a score and restore access',async()=>{
+  const {token}=await exchange(await start('github'),ownerId);
+  const user=await exchange(await start('github'),ownerId+1);
+  const scoreId=hash('sample');
+  const id=await post('score-share',{scoreId,data:btoa('sample'),confirmed:true,
+    meta:{ext:'.txt',title:'Example',artist:'',credit:'Example',url:'',license:'CC0-1.0',track:0}},user.token,201);
+  const hide={action:'remove',id,reason:'Test removal'};
+  await post('admin-change',hide,user.token,403);
+  const list=()=>post('admin-list',{view:'scores',query:'Example'},token);
+  assert.equal((await list()).items[0].id,id);
+  await post('admin-change',hide,token);
+  assert.equal((await list()).items[0].state,'removed');
+  assert.equal((await post('score-mine',{},user.token))[0].hidden,true);
+  await post('score-get',{id,scoreId},null,404);
+  assert.equal((await post('search',{query:''})).scores,undefined);
+  await post('admin-change',{...hide,action:'restore'},token);
+  assert.equal(await post('score-get',{id,scoreId}),btoa('sample'));
+});

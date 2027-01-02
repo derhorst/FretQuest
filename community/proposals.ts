@@ -1,4 +1,5 @@
 import {catalogSize,searchText,type Listing,type Fingerprint,type CatalogSong} from '../src/sync/community-catalog.ts';
+import type {SharedScore} from '../src/sync/score-wire.ts';
 import {pageSize,type Cursor,type Contribution} from '../src/sync/community-account.ts';
 import {maxRequest,pair,submission,validId} from '../src/sync/community-wire.ts';
 import {timingIssue,timingQuality,type Feedback} from '../src/sync/community-rating.ts';
@@ -27,25 +28,40 @@ export async function searchCatalog(db:D1Database,words:string[],page:number){
   const filters=words.map(()=>'instr(haystack,?)>0').join(' AND ')||'1';
   const {results}=await db.prepare(`
     WITH searchable AS (
-      SELECT id,score_id AS scoreId,recording_id AS recordingId,duration,public_title,public_artist,
-        tab_url AS tabUrl,up,down,standing,created_at,0.8*trust+0.2*quality AS rank,${videoList},
-        coalesce(search_name,'')||' '||lower(coalesce(tab_url,''))||' '||
+      SELECT p.id,p.score_id AS scoreId,recording_id AS recordingId,duration,public_title,public_artist,
+        tab_url AS tabUrl,up,down,standing,p.created_at,0.8*trust+0.2*quality AS rank,${videoList},
+        coalesce(s.searchable,'')||' '||coalesce(search_name,'')||' '||lower(coalesce(tab_url,''))||' '||
         CASE WHEN recording_id LIKE 'youtube.%' THEN lower(substr(recording_id,9)) ELSE '' END||' '||
         coalesce((SELECT lower(group_concat(video_id,' ')) FROM proposal_videos v WHERE v.proposal_id=p.id),'') AS haystack
-      FROM community_visible p WHERE version=1 AND
+      FROM community_visible p LEFT JOIN public_scores s ON s.score_id=p.score_id WHERE version=1 AND
         (public_title IS NOT NULL OR tab_url IS NOT NULL OR recording_id LIKE 'youtube.%'
           OR EXISTS(SELECT 1 FROM proposal_videos v WHERE v.proposal_id=p.id))
     ), ranked AS (
       SELECT *,row_number() OVER (PARTITION BY scoreId,recordingId ORDER BY rank DESC,id) AS position
       FROM searchable WHERE ${filters}
+    ), entries AS (
+      SELECT id,scoreId,recordingId,duration,public_title,public_artist,tabUrl,up,down,standing,videos,rank,created_at
+      FROM ranked WHERE position=1
+      UNION ALL
+      SELECT s.id,s.score_id,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,0.5,s.created_at
+      FROM public_scores s WHERE (${filters.replaceAll('haystack','s.searchable')})
+        AND NOT EXISTS(SELECT 1 FROM ranked r WHERE r.scoreId=s.score_id)
     )
-    SELECT id,scoreId,recordingId,duration,public_title,public_artist,tabUrl,up,down,standing,videos,
-      f.content_id,f.grid_id,f.track
-    FROM ranked LEFT JOIN proposal_fingerprints f ON f.proposal_id=ranked.id WHERE position=1 ORDER BY rank DESC,created_at DESC,id LIMIT ? OFFSET ?`)
-    .bind(...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields & {content_id:string;grid_id:string;track:number}>();
-  return {items:results.slice(0,catalogSize).map(({content_id,grid_id,track,...row})=>({
-    ...publicFields(row),...(content_id?{print:{contentId:content_id,gridId:grid_id,track}}:{})
-  })),more:results.length>catalogSize};
+    SELECT e.*,f.content_id,f.grid_id,f.track,s.id AS publication,s.bytes,s.metadata
+    FROM entries e LEFT JOIN proposal_fingerprints f ON f.proposal_id=e.id
+      LEFT JOIN public_scores s ON s.score_id=e.scoreId
+    ORDER BY publication IS NOT NULL DESC,rank DESC,e.created_at DESC,e.id LIMIT ? OFFSET ?`)
+    .bind(...words,...words,catalogSize+1,page*catalogSize).all<CatalogSong & PublicFields & {
+      content_id:string;grid_id:string;track:number;publication:string;bytes:number;metadata:string;rank:number;created_at:number
+    }>();
+  const scores:SharedScore[]=[],items:CatalogSong[]=[];
+  for(const {content_id,grid_id,track,publication,bytes,metadata,rank,created_at,...row} of results.slice(0,catalogSize)){
+    const shared=publication?{...JSON.parse(metadata),id:publication,scoreId:row.scoreId,bytes}:undefined;
+    if(!row.recordingId){scores.push(shared);continue;}
+    items.push({...publicFields(row),...(shared?{shared}:{}),
+      ...(content_id?{print:{contentId:content_id,gridId:grid_id,track}}:{})});
+  }
+  return {items,more:results.length>catalogSize,...(scores.length?{scores}:{})};
 }
 
 export async function listProposals(db:D1Database,author:string,cursor?:Cursor){

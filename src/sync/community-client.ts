@@ -1,6 +1,7 @@
 import {writable} from 'svelte/store';
 import {community} from './community.ts';
 import {isHash,maxRequest,maxResponse,readJson,type Action} from './community-wire.ts';
+import {scoreRequestLimit} from './score-wire.ts';
 import {catalogPage} from './community-catalog.ts';
 import {sameVideoDuration} from './video-reference.ts';
 import {isVideoId} from './video-id.ts';
@@ -28,17 +29,17 @@ export class CommunityError extends Error {
   constructor(status:number){super('Community request failed');this.status=status;}
 }
 
-type AccountAction='fingerprint'|'providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'search'|'listing'|'video'|'admin-list'|'admin-change';
+type AccountAction='score-share'|'score-get'|'score-mine'|'score-withdraw'|'fingerprint'|'providers'|'login'|'exchange'|'key'|'logout'|'mine'|'source'|'sources'|'search'|'listing'|'video'|'admin-list'|'admin-change';
 export function transport(origin:string,token:string,signal:AbortSignal,send=fetch){
   return async(action:Action|AccountAction,payload:object)=>{
     if(!origin||signal.aborted)throw new CommunityError(0);
     const headers:Record<string,string>={'Content-Type':'application/json'};
-    if(!['find','sources','search','providers','login','exchange'].includes(action)){
+    if(!['score-get','find','sources','search','providers','login','exchange'].includes(action)){
       if(!/^[a-f0-9]{64}$/.test(token))throw new CommunityError(401);
       headers.Authorization='Bearer '+token;
     }
     const body=JSON.stringify(payload);
-    if(body.length>maxRequest)throw new CommunityError(413);
+    if(body.length>(action==='score-share'?scoreRequestLimit:maxRequest))throw new CommunityError(413);
     const response=await send(origin+'/v1/'+action,{
       method:'POST',headers,body,credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
       signal:AbortSignal.any([signal,AbortSignal.timeout(action==='exchange'?15000:8000)])

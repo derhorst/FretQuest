@@ -11,6 +11,7 @@
   import VideoLinks from '../sync/VideoLinks.svelte';
 
   const views={
+    scores:ui('Shared scores','Geteilte Partituren'),
     contributions:ui('Contributions','Beiträge'),
     members:ui('Members','Mitglieder'),
     history:ui('Activity log','Änderungsprotokoll')
@@ -37,6 +38,7 @@
       'Dieses Mitglied kann sich wieder anmelden. Entfernte Beiträge bleiben entfernt.')
   };
   const placeholders={
+    scores:ui('Title, creator, file or member ID','Titel, Urheber, Datei- oder Mitglieds-ID'),
     contributions:ui('Contribution, member, file ID, video or tab URL','Beitrag, Mitglied, Datei-ID, Video oder Tab-URL'),
     members:ui('Member ID','Mitglieds-ID'),history:ui('ID or reason','ID oder Grund')
   };
@@ -149,7 +151,19 @@
     <section aria-label={views[view]} aria-busy={busy}>
       {#each result.items as row}
         <article>
-          {#if 'scoreId' in row}
+          {#if 'bytes' in row}
+            <div class="info">
+              <strong>{row.title} · {row.artist} · {status[row.state]}</strong>
+              <div>{row.credit} · {Math.ceil(row.bytes/1024)} KiB</div>
+              <TabLink url={row.url}/>
+              <div>ID · {row.id}</div>
+              <div>{ui('Score','Partitur')} · {row.scoreId}</div>
+              <button class="link" onclick={()=>show('members',row.author,0)}>{ui('Member','Mitglied')} {short(row.author)} →</button>
+            </div>
+            <button disabled={busy} onclick={()=>ask(row.state==='removed'?'restore':'remove',row.id)}>
+              {row.state==='removed'?ui('Restore score','Partitur wiederherstellen'):ui('Hide score','Partitur ausblenden')}
+            </button>
+          {:else if 'scoreId' in row}
             <div class="info">
               <strong>{status[row.state]} · {dates.format(row.createdAt*1000)}</strong>
               <div>{row.markers} {ui('markers','Marker')} · +{row.up} / −{row.down}</div>
@@ -202,7 +216,8 @@
   <form onsubmit={confirmChange}>
     <h2 id="changeTitle">{change?labels[change.action]:''}</h2>
     <strong>{change?.id}</strong>
-    <p>{change?prompt[change.action]:''}</p>
+    <p>{view==='scores'?ui('This changes public access to the score file. Saved copies and marker contributions are unaffected.',
+      'Das ändert den öffentlichen Zugriff auf die Partitur. Gespeicherte Kopien und Marker bleiben erhalten.'):change?prompt[change.action]:''}</p>
     <label>{ui('Reason for the activity log','Grund für das Änderungsprotokoll')}
       <input required maxlength={reasonLimit} bind:value={reason} autocomplete="off"/>
     </label>
@@ -228,6 +243,9 @@
   .info,dialog{overflow-wrap:anywhere}
   .danger{color:var(--bad)}
   .pages{margin-top:16px}
+  @media(max-width:560px){
+    .pageBody .sectionTabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+  }
   .menu form{width:100%;float:none}
   .menu input{display:block;width:100%;margin-top:6px}
   .menu form button.cancel{background:transparent;color:inherit}
