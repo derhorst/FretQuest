@@ -3,7 +3,7 @@ import {tr} from '../i18n/i18n.ts';
 import {drills} from './ear-drills.ts';
 
 type Study=Lesson & {objective:string};
-type Pattern=Pick<Lesson,'rhythm'|'picking'|'strum'|'hold'>;
+type Pattern=Pick<Lesson,'rhythm'|'picking'|'strum'|'hold'|'keepPulse'>;
 
 function study(id:string,path:string,requires:string,title:string,objective:string,tip:string,sequence:string,pattern:Pattern={}):Study{
   return {id,path,requires:requires.split(' '),title,objective,tip,steps:sequence.split(' '),recall:false,rhythm:'quarters',...pattern};
@@ -61,8 +61,8 @@ export const workshops={
       'C 53 52 50 Am 50 52 53 C 53 52 50 Am 50 52 53'),
     study('walk3',walks,'walk2',tr("A bass pickup on four"),
       tr("Place a single connecting note just before each chord change."),
-      tr("For three beats stay on the chord. On four pick F♯ between G and Em, or B between C and Am. Put the next strum exactly on one."),
-      'G G G 62 Em Em Em 62 G G G 62 Em Em Em 60 C C C 52 Am Am Am 52 C C C 52 Am Am Am 50'),
+      tr("Strum on 1, 2 and 3. Pick just the bass note on 4. If you miss it, keep counting and join in on the next beat."),
+      'G G G 62 Em Em Em 62 G G G 62 Em Em Em 60 C C C 52 Am Am Am 52 C C C 52 Am Am Am 50',{keepPulse:true}),
     study('walk4',walks,'walk3',tr("Eight bars with two bass runs"),
       tr("Switch from moving bass to steady chords without losing the count."),
       tr("Start the two runs in bars one and three. In bars five and six, shorten each run to a single pickup on four. Finish with four strokes each on D and G."),

@@ -12,7 +12,6 @@
   import SongSources from '../library/SongSources.svelte';
   import PlayerTransport from './PlayerTransport.svelte';
   import Leaderboard from './Leaderboard.svelte';
-  import PlayerCalibration from './PlayerCalibration.svelte';
   import PlayerStatus from './PlayerStatus.svelte';
   import PlayerSync from '../sync/PlayerSync.svelte';
   import ScoreView from './ScoreView.svelte';
@@ -70,7 +69,6 @@
     <SongSources />
     <PlayerTransport />
     <Leaderboard />
-    <PlayerCalibration />
     <div id="message" role="status"></div>
     <PlayerStatus />
     <div id="testPanel" hidden={!$testSignal}>
@@ -96,7 +94,6 @@
   <PlayerSync />
   <ScoreView />
 </main>
-<div id="clickScore" aria-hidden="true"></div>
 <style>
   .overview{overflow-wrap:anywhere}
   .back{font-size:14px;color:var(--accent);font-weight:600;text-decoration:none}

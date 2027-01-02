@@ -41,7 +41,10 @@ Play button, just as in scales and songs. Adjust **Metronome & count-in**
 under **Settings → Audio and timing**. Play on the
 underlined counts. An **&** is halfway between clicks. In 6/8 the two clicks
 fall on 1 and 4. The exercise checks both the notes and the timing of each attack.
-A mistake restarts that bar with a count-in. Pausing or playing the example also
+Most drills restart a missed bar with a count-in. **A bass pickup on four**
+starts at 60 BPM and keeps the beat through individual mistakes. Join back in
+on the next beat. A whole bar without a matching note pauses the exercise.
+Pausing or playing the example
 restarts the current bar. Use headphones to keep clicks out of the microphone.
 **Tap rhythm** practices just the timing on screen.
 
@@ -414,11 +417,21 @@ guitar in standard tuning. Review the suggested positions for reach and shifts.
 
 ### Calibrate latency
 
-Choose **Measure latency** in tempo mode. Listen to the first four of 16 clicks
-and pick any string on each of the next twelve. The player saves the median delay
-in this browser. Fewer than six detected attacks or a spread over ±60 ms requires
-another attempt. The clicks use the same alphaTab playback path as accompaniment.
-Repeat calibration after changing your input or output device.
+Open **Settings → Audio and timing** or the player's **Audio** menu.
+**Test click** plays two metronome clicks without microphone access. Adjust the
+metronome volume in Settings if needed.
+
+- **Speakers** — choose **Measure latency** and keep quiet for four seconds.
+  The microphone listens for six alternating clicks. At least four must agree
+  within 20 ms of the median.
+- **Headphones** — listen for two clicks, then pick one string on each of the
+  next eight clicks. This also works with a guitar interface. At least six
+  attacks with a median deviation of at most 60 ms are required. The result
+  includes your own timing.
+
+A successful measurement saves the compensation in this browser immediately.
+Canceling or a failed attempt keeps your previous value. Repeat calibration
+after changing your input or output device.
 
 ### Sync a local recording
 

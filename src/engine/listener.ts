@@ -19,6 +19,8 @@ export interface ListenerOptions extends Omit<AnalyzerOptions, 'sampleRate'> {
 }
 
 export interface ListenerEvents {
+  /** Captured mono samples, timestamped on the audio clock. Do not modify the buffer. */
+  samples: { samples: Float32Array; endTime: number };
   /** Every analysis frame (about 90 per second). */
   frame: Frame;
   /** A note or chord was struck. */
@@ -282,6 +284,7 @@ export class GuitarListener {
   private handle(samples: Float32Array, endTime: number): void {
     const engine = this.engine;
     if (!engine || !this.node) return;
+    if (this.handlers.get('samples')?.size) this.emit('samples', { samples, endTime });
     let frames: Frame[];
     try {
       frames = engine.push(samples, endTime);

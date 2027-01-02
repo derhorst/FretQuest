@@ -15,7 +15,7 @@ export const micHelp:Partial<Record<MicState,string>>={
   unavailable:tr('Check the microphone and browser permissions.'),
   starting:tr('Confirm microphone access in your browser.'),
 };
-function micFailure(error:unknown):MicState{
+export function micFailure(error:unknown):MicState{
   if(globalThis.isSecureContext===false)return 'insecure';
   switch((error as Error)?.name){
     case 'NotAllowedError':case 'SecurityError':return 'blocked';
@@ -27,7 +27,13 @@ function micFailure(error:unknown):MicState{
 }
 
 let pending: {cancel:()=>void}|undefined;
+let active:GuitarListener|undefined;
+/** Borrow the existing capture clock without opening a second microphone. */
+export function liveInput(){
+  if(active?.running)return active;
+}
 export function cancelMicStart(){
+  active=undefined;
   pending?.cancel();
   micState.set('off');
 }
@@ -94,7 +100,8 @@ export async function openMic(input:Pick<GuitarListener,'start'|'stop'|'audioCon
 }
 
 // Device removal and revoked browser permissions can end a live track.
-export function watchMic(input:Pick<GuitarListener,'on'>,stop:()=>void){
+export function watchMic(input:GuitarListener,stop:()=>void){
+  active=input;
   let last=0,peak=-100;
   signalQuality.set('idle');
   input.on('frame',f=>{

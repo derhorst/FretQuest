@@ -2,7 +2,9 @@
   import {activeStarter,actions,testSignal} from './practice-state.ts';
   import {tr} from '../i18n/i18n.ts';
   import {ui} from '../progress/profile.ts';
-  let settings:HTMLDialogElement;
+  import LatencySetup from '../shell/LatencySetup.svelte';
+  import {latencyMs,saveLatency} from '../audio/latency.ts';
+  let settings=$state<HTMLDialogElement>(null!);
 </script>
 <dialog bind:this={settings} id="settings" class="menu" aria-labelledby="settingsTitle">
   <form method="dialog"><button>Done</button></form>
@@ -16,8 +18,8 @@
           <label class="check backing"><input type="checkbox" onchange={e=>$actions?.muteBacking(i+1,e.currentTarget.checked)} /> {label}</label>
         {/each}
       {/if}
-      <label title="Compensate for input delay. If the average offset stays near +60 ms, enter 60 here.">Latency compensation (ms)<input id="latency" onchange={e=>localStorage.setItem('guitar-detect.latency',e.currentTarget.value)} type="number" min="0" max="500" step="5" value="0" /></label>
-      <button onclick={()=>{settings.close();void $actions?.startMeasuring();}} id="measure">Measure latency</button>
+      <label title="Compensate for input delay. If the average offset stays near +60 ms, enter 60 here.">Latency compensation (ms)<input id="latency" onchange={e=>{if(e.currentTarget.validity.valid)saveLatency(Number(e.currentTarget.value));}} type="number" min="0" max="500" value={$latencyMs} /></label>
+      <LatencySetup dialog={settings} debug={$testSignal} testInput={()=> $actions?.testInput()}/>
       <span class="sub">Use headphones to keep the backing track out of the microphone.</span>
   </fieldset>
   <details class="debug">

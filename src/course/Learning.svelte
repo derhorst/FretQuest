@@ -84,6 +84,7 @@
   let quiz=$state.raw<Question[]>([]);
   let which=$state(0), recognized=$state(false), rejected=$state<string[]>([]);
   let index=$state(0),roundIndex=$state(0),errors=$state(0),hints=0,byHand=false,firstTry=0;
+  let rhythmHits=$state(0);
   let touch=$state(false), earPaused=$state(false), waitingForPitch=$state(false), playingPitch=$state(false);
   let heard=$state(false), soundTitle=$state(''), quizFeedback=$state(''), feedback=$state('');
   let disposeMic:(()=>void)|undefined;
@@ -275,7 +276,7 @@
 
     selectRound(0);
     initialBpm=bpm=startingTempo(lesson,saved<number|undefined>('rhythm.bpm.'+lesson.id,undefined));
-    errors=hints=firstTry=streak=0;
+    rhythmHits=errors=hints=firstTry=streak=0;
     l=lesson;
     if(!examLevel){
       const url=new URL(location.href);
@@ -406,20 +407,25 @@
       badge.animate([{transform:'scale(.92)'},{transform:'scale(1.06)'},{transform:'scale(1)'}],240);
     }
   }
-  function miss(msg:string){
+  function miss(msg:string,advance=false){
     roundErrors++;
     if(canRepair)planRepair.record(lesson,index,Math.max(bpm,initialBpm),barOffset);
-    if(canRepair&&rounds.length>1&&roundErrors===2){
+    if(canRepair&&!lesson.keepPulse&&rounds.length>1&&roundErrors===2){
       bpm=roundPace(bpm,roundErrors,0);cleanRounds=0;
     }
     strike(false);
     errors++;streak=0;log('miss');
     if(timed)strikeText=msg;
     else feedback=msg;
+    if(advance)advanceStep(touch);
   }
   function hit(manual=false){
     if(!active||playingPitch)return;
     strike(true);streak++;log('hit');
+    if(lesson.keepPulse)rhythmHits++;
+    advanceStep(manual);
+  }
+  function advanceStep(manual:boolean){
     byHand ||= manual;
     index++;
 
@@ -430,6 +436,8 @@
       return;
     }
     if(roundIndex+1<rounds.length){
+      // Changing BPM reschedules the clock. Wait for the next round in a play-through.
+      if(lesson.keepPulse&&canRepair&&roundErrors>=2)bpm=roundPace(bpm,roundErrors,0);
       cleanRounds=roundErrors?0:cleanRounds+1;
       if(cleanRounds>=2&&!ear&&!examLevel){bpm=roundPace(bpm,0,cleanRounds);cleanRounds=0;}
       roundErrors=0;
@@ -722,7 +730,7 @@
               place.unit.lessons.filter(l=>earProgress[l.id]).length+' / '+place.unit.lessons.length}</p>
             <p>{place.unit.check}</p>
           {/if}
-          <Result title={reward} hits={rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
+          <Result title={reward} hits={lesson.keepPulse?rhythmHits:rounds.reduce((sum,r)=>sum+r.lesson.steps.length,0)} {errors}/>
           {#if spot}
             <SpotPractice {spot} {board} {listener} manual={touch} repeat={()=>start(lesson,'repeat')}/>
           {/if}

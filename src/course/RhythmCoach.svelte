@@ -2,6 +2,7 @@
   import {onDestroy,untrack} from 'svelte';
   import type {Fretboard,GuitarListener} from 'fretted';
   import {countLabel} from '../audio/count-in.ts';
+  import {readLatency} from '../audio/latency.ts';
   import {prefs,recognition,ui} from '../progress/profile.ts';
   import {tuningOffer} from '../audio/tuner.ts';
   import {strictMatcher} from '../drills/chord-drill.ts';
@@ -13,9 +14,9 @@
   let {lesson,bpm,initialBpm,setTempo,board,index,shown,roundIndex,listener,touch,enableTap,active,playingPitch,rewind,hit,miss,practiceSpot=false}:{
     lesson:Lesson;bpm:number;initialBpm:number;setTempo?:(bpm:number)=>void;practiceSpot?:boolean;board:Fretboard;index:number;shown:number;roundIndex:number;
     listener?:GuitarListener;touch:boolean;enableTap:()=>void;active:boolean;playingPitch:boolean;
-    rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string)=>void;
+    rewind:(step:number)=>void;hit:(manual:boolean)=>void;miss:(message:string,advance?:boolean)=>void;
   }=$props();
-  const plan=$derived(rhythmPlan(lesson,bpm));
+  const plan=$derived(rhythmPlan(lesson,bpm,!!lesson.keepPulse&&!practiceSpot));
   const ready=$derived(touch||!!listener);
   let running=$state(false),counting=$state(true),hidden=$state(document.hidden);
   let slot=$state(-1),retry=$state(0),missedStart=$state(false);
@@ -59,7 +60,17 @@
         hit(!input);
         return;
       }
+      if(result.type==='pause'){
+        running=false;
+        miss(ui('No matching notes this bar. Press Play to rejoin.','Kein passender Ton in diesem Takt. Mit Spielen wieder einsteigen.'));
+        rewind(index-position);
+        return;
+      }
       const why=explain(result,plan.labels[position]);
+      if(plan.keepPulse){
+        miss(why,result.type!=='extra');
+        return;
+      }
       // Do not accumulate errors when the player hasn't joined the count yet.
       if(result.type==='missed'&&index===from){
         running=false;
@@ -71,8 +82,7 @@
       rewind(practiceSpot?0:index-position);
       retry++;
     });
-    let latency=0;
-    try{latency=(Number(localStorage.getItem('guitar-detect.latency'))||0)/1000;}catch{}
+    const latency=readLatency()/1000;
     const clock=rhythmClock(ctx,plan,from,delay,(current,lead,time)=>{
       slot=current;
       counting=lead;

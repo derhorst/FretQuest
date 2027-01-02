@@ -63,9 +63,10 @@ export function clickLevel(volume:number){
   return Math.max(0,Math.min(100,Number.isFinite(volume)?volume:defaultClickVolume))/100;
 }
 
+export const clickFrequency=(accent:boolean)=>accent?1420:960;
 export function scheduleClick(ctx:AudioContext,when:number,accent:boolean,volume=defaultClickVolume){
   const tone=ctx.createOscillator(), gain=ctx.createGain();
-  tone.frequency.value=accent?1420:960;
+  tone.frequency.value=clickFrequency(accent);
   gain.gain.setValueAtTime(.0001,when);
   gain.gain.linearRampToValueAtTime(Math.max(.0001,clickLevel(volume)*(accent ? .62 : .44)),when+.002);
   gain.gain.exponentialRampToValueAtTime(.0001,when+.075);

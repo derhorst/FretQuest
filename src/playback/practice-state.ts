@@ -24,8 +24,6 @@ export const verdict=writable({text:'',kind:''});
 export const leaderboard=writable<{
   points:number;total:number;status:string;entries:Ranking['entries'];latest:Ranking['latest']
 }>({points:0,total:0,status:'',entries:[],latest:null});
-export const calibrationText=writable('');
-export const calibrationDots=writable({current:-1,tapped:new Set<number>()});
 export const pauseMenu=writable<()=>void>(()=>{});
 
 // Mounted before alphaTab loads. The engine publishes its actions once ready.

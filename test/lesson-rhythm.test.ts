@@ -213,3 +213,33 @@ test('starting tempo honors lesson defaults and stays inside the adaptive range'
   assert.equal(startingTempo(em,0),35);
   assert.equal(startingTempo(em,130),120);
 });
+
+test('a pickup can be late or missing without blocking the next downbeat',()=>{
+  const pickup=lesson('walk3');
+  assert.equal(startingTempo(pickup),60);
+  assert.equal(startingTempo(pickup,78),78);
+  const plan=rhythmPlan(pickup,60);
+  const results:RhythmVerdict[]=[];
+  const attempt=rhythmAttempt(plan,0,pickup.steps.map(step=>courseTarget(step,board)),undefined,{},r=>results.push(r));
+  for(const time of [0,1.19,2,3.28,4,5,6,8,9])attempt.touch(time,true);
+  assert.deepEqual(results.map(r=>r.type),['hit','hit','hit','late','hit','hit','hit','missed','hit','hit']);
+  attempt.touch(20,false);
+  assert.equal(results.at(-1)?.type,'pause');
+  assert.equal(results.length,16);
+  const strict=rhythmPlan(pickup,60,false);
+  assert.equal(strict.keepPulse,false);
+});
+
+test('the microphone can rejoin on the next chord after a missing bass pickup',()=>{
+  const pickup=lesson('walk3');
+  const plan=rhythmPlan(pickup,60);
+  const results:RhythmVerdict[]=[];
+  const input=new GuitarAnalyzer({sampleRate:48000});
+  const run=rhythmAttempt(plan,0,pickup.steps.map(step=>courseTarget(step,board)),strictMatcher(input),
+    recognitionOptions('relaxed'),result=>results.push(result));
+  const audio=playStrings(board,[0,1,2,4,5].map(t=>({at:.4+t,shape:t<3?'320003':'022000'})));
+  for(let i=0;i<audio.length;i+=512){
+    for(const frame of input.push(audio.subarray(i,i+512)))run.frame(frame,frame.time-.4);
+  }
+  assert.deepEqual(results.map(r=>r.type),['hit','hit','hit','missed','hit','hit']);
+});

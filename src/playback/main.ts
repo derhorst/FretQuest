@@ -38,7 +38,7 @@ import { listSongs, readSong, type Song, type Backing } from '../library/song-st
 import {findSong,sources} from '../library/song-sources.ts';
 import { strumSignal, spoiled, clearVoices } from '../audio/test-signal.ts';
 import { $ } from '../shared/dom.ts';
-import {calibrationDots,calibrationText,heardNote,leaderboard,level,pauseMenu,progress,
+import {heardNote,leaderboard,level,pauseMenu,progress,
   upcoming,verdict} from './practice-state.ts';
 import { mountScales, recordScaleStart, startBpm, goalBpm, stepBpm, nextRoot } from '../scales/scale-panel.ts';
 import { nextScaleRound, perfectScale, scaleBest } from '../scales/scales.ts';
@@ -62,7 +62,8 @@ import {
   type PracticeMatcher,
   type TempoEvent,
 } from 'fretted';
-import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN, CALIBRATION_TEX, TapCollector, evaluateTaps } from '../audio/calibration.ts';
+import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN } from '../audio/calibration.ts';
+import { measurement,latencyMs } from '../audio/latency.ts';
 import { SongClock } from './clock.ts';
 import { EXAMPLE_TEX } from '../notation/example.ts';
 import { timelineBars, recordingTimeline, alignmentEvents, annotateChords, fretboardFor, listTracks, playbackTargetsFor, targetsFor, type ScoreTarget } from '../notation/score.ts';
@@ -77,7 +78,7 @@ const narrowTab=matchMedia('(max-width:350px)');
 const sheet=$('wrap').parentElement!;
 // Firefox can stall even after the synth worklet has loaded, when capture
 // opens in a second context. Use alphaTab's alternate output for the synth
-// and calibration clicks. Capture stays on its low-latency audio worklet.
+// only. Capture stays on its low-latency audio worklet.
 const synthOutput = /\bFirefox\//.test(navigator.userAgent) &&
   typeof globalThis.AudioContext?.prototype.createScriptProcessor==='function'
   ? alphaTab.PlayerOutputMode.WebAudioScriptProcessor
@@ -136,12 +137,6 @@ let finishedAt = -Infinity;
 /** Frames from the moments before the clock is known, so that the first note is not lost. */
 let waiting: Frame[] = [];
 const marks = new Map<number, overlay.TimingMark>();
-
-// Latency measurement: its own, hidden alphaTab that plays nothing but the click track.
-let clicks: alphaTab.AlphaTabApi | null = null;
-let measuring = false;
-const clickClock = new SongClock();
-const taps = new TapCollector();
 
 /** Test signal only: seconds by which its attacks are held back, like a slow audio input. */
 let simulatedDelay = 0;
@@ -242,7 +237,7 @@ function coachRate(rate:number){
   if(activeBar)coachedBar.set({number:activeBar.number,passes,rate});
 }
 function rates(){return Array.from(speedSelect.options,o=>Number(o.value));}
-function realInput(){return !!listener&&!bus&&!demoRound&&!scalePage&&!measuring&&!inOverview;}
+function realInput(){return !!listener&&!bus&&!demoRound&&!scalePage&&!measurement&&!inOverview;}
 function trainBar(bar:Section){
   if(!bars.includes(bar)||mode!=='tempo')return;
   const a=Math.max(0,bar.start-.18*clock.speed),b=bar.end;
@@ -635,7 +630,7 @@ function pausePlayback() {
 function togglePlayback() {
   if (get(videoLoading)||(editor.video && !editor.map)) return;
   if (editor.map ? !editor.audio.paused : playing) return pausePlayback();
-  if (measuring) cancelMeasuring();
+  measurement?.stop();
   if (editor.map&&editor.audio.ended) editor.audio.currentTime = 0;
   const start=editor.map?playRecording:()=>api.play();
   // After a blocked start, keep the next Play inside the user's click.
@@ -747,7 +742,7 @@ function prepareRecording() {
     return;
   }
   setMessage('');
-  if (measuring) cancelMeasuring();
+  measurement?.stop();
   setMode('tempo');
   stopAuto();
   stopPlayback();
@@ -978,7 +973,7 @@ function startDirectSong(){
   if(library?.entry?.backing&&(!backing||!editor.map))return;
   if(get(analyzing)||get(repeatStatus).mode==='busy')return;
   directPlay.set(false);
-  if(!playing&&!cancelCount&&!measuring&&mode==='tempo'&&get(playerView)==='play')play();
+  if(!playing&&!cancelCount&&!measurement&&mode==='tempo'&&get(playerView)==='play')play();
 }
 // Let the editor finish applying markers and restoring optional repeats first.
 function checkDirectSong(){
@@ -991,7 +986,7 @@ tuningOffer.subscribe(checkDirectSong);
 function startSelectedExercise(){
   if(startFromGrid && !get(tuningOffer) && !get(playDisabled)){
     startFromGrid=false;
-    if((mode==='tempo' || (mode==='rank' && listener)) && !measuring) play();
+    if((mode==='tempo' || (mode==='rank' && listener)) && !measurement) play();
   }
 }
 tuningOffer.subscribe(open=>{if(!open)startSelectedExercise();});
@@ -1277,7 +1272,7 @@ function logPractice(kind:'hit'|'miss'|'finish'|'perfect',hits=0,errors=0,partia
     performanceResult.set({title,hits,errors,detail:mode==='rank'?ranking.message:scalePage?get(roundLabel):get(scoreName)});
     if(partial){stopTracking();return;}
   }
-  if(!listener||bus||measuring||demoRound||(!hits&&completed))return;
+  if(!listener||bus||measurement||demoRound||(!hits&&completed))return;
   const entry=library?.entry;
   const starter=get(activeStarter);
   const key=starter?starterKey(starter.song,starter.part):entry?.key;
@@ -1426,7 +1421,7 @@ function showUpcoming(song:number){
 // ---------------------------------------------------------------- playback and clock
 
 function latency(): number {
-  return (Number($<HTMLInputElement>('latency').value) || 0) / 1000;
+  return get(latencyMs) / 1000;
 }
 
 const adaptive = new URLSearchParams(location.search).get('adaptive')!=='off';
@@ -1480,7 +1475,7 @@ function resetTrainer() {
 function finishRound() {
   const bpm = attemptBpm;
   attemptBpm = 0;
-  if (!scalePage || !tempo || !listener || measuring || repeatTimer !== undefined) return;
+  if (!scalePage || !tempo || !listener || measurement || repeatTimer !== undefined) return;
   const expected = played.filter(t => t.notes.length).length;
   if (!expected) return;
   if (bpm && !bus && perfectScale(expected,tempo.stats)) showBest(bpm);
@@ -1496,13 +1491,13 @@ function finishRound() {
   loopPending.set(true);
   repeatTimer = window.setTimeout(() => {
     cancelRound();
-    if (!training() || playing || measuring || !listener) return;
+    if (!training() || playing || measurement || !listener) return;
     play();
   }, 1800);
 }
 
 function showExerciseEnd(){
-  if(measuring || !score || !targets.length) return;
+  if(measurement || !score || !targets.length) return;
   exerciseDone.set(true);
   if(!scalePage&&get(songReport))requestAnimationFrame(()=>{if(!editing)window.scrollTo(0,0);});
 }
@@ -1646,17 +1641,9 @@ async function start(useSynth: boolean): Promise<void> {
 
 function onFrame(frame: Frame): void {
   if(tuningFrame(frame,listener)){resetStrum();return;}
-  if(inOverview)return;
-  if(strumNext(frame,$('advance'),finishedExercise && !bus && !playing && !measuring))return;
+  if(inOverview || measurement)return;
+  if(strumNext(frame,$('advance'),finishedExercise && !bus && !playing))return;
   latest = frame;
-  if (measuring) {
-    const song = frame.onset ? clickClock.songAt(frame.time) : null;
-    if (song !== null) {
-      taps.add(song);
-      renderClicks(song);
-    }
-    return;
-  }
   if (mode === 'wait') {
     if(document.querySelector('dialog[open]'))return;
     if (practice) for (const event of practice.process(frame)) handleWait(event);
@@ -1693,7 +1680,7 @@ function stop(): void {
     stopPlayback();
   }
   stopAuto();
-  if (measuring) cancelMeasuring();
+  measurement?.stop();
   listener?.stop();
   listener = null;
   void context?.close();
@@ -1706,102 +1693,18 @@ function stop(): void {
   testSignal.set(false);
 }
 
-// ---------------------------------------------------------------- latency measurement
-
-/** The click track gets its own alphaTab, created the first time it is needed. */
-function clickPlayer(): Promise<alphaTab.AlphaTabApi> {
-  if (clicks) return Promise.resolve(clicks);
-  return new Promise((resolve) => {
-    const created = new alphaTab.AlphaTabApi($('clickScore'), {
-      core: { fontDirectory: notationAsset('font/'), enableLazyLoading: false },
-      player: {
-        playerMode: alphaTab.PlayerMode.EnabledSynthesizer,
-        outputMode: synthOutput,
-        soundFont: notationAsset('soundfont/default.sf3'),
-        enableCursor: false,
-        enableUserInteraction: false,
-        scrollMode: alphaTab.ScrollMode.Off,
-      },
-    });
-    created.metronomeVolume = 1;
-    created.countInVolume = 0;
-    created.playerPositionChanged.on((event) => {
-      const now = listener?.audioContext?.currentTime;
-      if (!measuring || event.isSeek || now === undefined) return;
-      clickClock.update(event.currentTime / 1000, now);
-      renderClicks(event.currentTime / 1000);
-    });
-    created.playerFinished.on(() => finishMeasuring());
-    created.playerReady.on(() => {
-      clicks = created;
-      resolve(created);
-    });
-    created.tex(CALIBRATION_TEX);
-  });
-}
-
-async function startMeasuring(): Promise<void> {
-  cancelCount?.();
-  cancelRound();
-  if (measuring) return;
-  if (!listener) {
-    setMessage(tr('To measure, please start microphone or test signal first.'));
-    return;
-  }
-  setMessage('');
-  stopAuto();
-  if (playing) pausePlayback();
-  calibrationText.set(tr('The click track is being prepared...'));
-  calibrationDots.set({current:-1,tapped:new Set()});
-  const player = await clickPlayer();
-  taps.clear();
-  clickClock.reset();
-  measuring = true;
-  calibrationText.set(`${tr("You’ll hear ")}${CALIBRATION_BEATS}${tr(" clicks. Listen to the first ")}${CALIBRATION_LEAD_IN}${tr(" without playing, then pick a string on each click.")}`);
-  player.stop();
-  player.play();
-}
-
-/** Lights up the clicks that have passed and marks those that got an attack. */
-function renderClicks(song: number): void {
-  calibrationDots.set({current:Math.floor(song/CALIBRATION_BEAT),tapped:new Set(taps.clicks)});
-}
-
-function finishMeasuring(): void {
-  if (!measuring) return;
-  measuring = false;
-  const result = evaluateTaps(taps.offsets);
-  const spread = `${tr("Spread ±")}${Math.round(result.spread * 1000)} ms`;
-  if (result.ok) {
-    const value = String(Math.round(result.latency * 1000));
-    $<HTMLInputElement>('latency').value = value;
-    localStorage.setItem('guitar-detect.latency', value);
-    calibrationText.set(`${tr("Measured and applied: ")}${value} ms (${result.count}${tr(" notes, ")}${spread}).`);
-  } else if (result.reason === 'tooFew') {
-    calibrationText.set(`${tr("Only ")}${result.count}${tr(" notes detected. Try again and play louder.")}`);
-  } else {
-    calibrationText.set(`${tr("Your notes were too far apart (")}${spread}${tr("). Try again and play evenly with the click.")}`);
-  }
-}
-
-function cancelMeasuring(): void {
-  measuring = false;
-  clicks?.stop();
-  calibrationText.set('');
-}
-
 /**
  * For trying the measurement without a guitar: the test signal strikes a string on every click,
  * held back by `simulatedDelay` the way a slow input would deliver it.
  */
 function tapAlong(): void {
-  let next = 0;
+  let next = CALIBRATION_LEAD_IN;
   const timer = window.setInterval(() => {
-    if (!measuring || !context) return window.clearInterval(timer);
-    const song = clickClock.songAt(context.currentTime);
-    if (song === null) return;
+    if (!measurement || !context || next>=CALIBRATION_BEATS) return window.clearInterval(timer);
+    if(measurement.start===undefined)return;
+    const song = context.currentTime-measurement.start;
     while (next < CALIBRATION_BEATS && next * CALIBRATION_BEAT <= song + 0.4) {
-      const when = clickClock.contextTimeAt(next * CALIBRATION_BEAT)! + simulatedDelay + ((next * 7) % 5) * 0.004 - 0.008;
+      const when = measurement.start + next * CALIBRATION_BEAT + simulatedDelay + ((next * 7) % 5) * 0.004 - 0.008;
       if (when > context.currentTime + 0.03) strum([40], when);
       next++;
     }
@@ -1989,7 +1892,7 @@ function play(){
       setMessage(tr('Adjust the grid in tempo mode.'));
       return;
     }
-    if (!listener || measuring || !played.some(t => t.notes.length)) {
+    if (!listener || measurement || !played.some(t => t.notes.length)) {
       setMessage(tr('Select a playable track and input, then finish the measurement.'));
       return;
     }
@@ -2003,7 +1906,7 @@ function play(){
     book?.clear();songReport.set(undefined);
     streak.set(0);performanceResult.set(null);
     demoRound = false;
-    attemptBpm = scalePage && listener && !bus && !measuring
+    attemptBpm = scalePage && listener && !bus && !measurement
       ? Math.round(startBpm() * clock.speed * 100) / 100 : 0;
     tempo?.reset();
     marks.clear();
@@ -2080,7 +1983,8 @@ export const controls={
   hearTake:()=>{pausePlayback();void take.replay();},
   markers:editor.markers,
   loadFile,selectAudio,loadExample,changeTrack,changeCapo,loadVideo,showDiagram,play,restart,
-  repeatExercise,advance,changeSpeed:chooseSpeed,applyMute,startMeasuring,cancelMeasuring,playCurrent,toggleAuto,
+  repeatExercise,advance,changeSpeed:chooseSpeed,applyMute,playCurrent,toggleAuto,
+  testInput:()=>bus?listener??undefined:undefined,
   saveLead:(value:number)=>editor.saveLead(value),
   detach:()=>editor.close(),
   changeMode:(value:string)=>{directPlay.set(false);setMode(value as Mode);},
@@ -2094,8 +1998,6 @@ export const controls={
   metronome(enabled:boolean){api.metronomeVolume=enabled?clickLevel(prefs.clickVolume)*2.5:0;}
 };
 
-try { $<HTMLInputElement>('latency').value = localStorage.getItem('guitar-detect.latency') ?? '0'; }
-catch { $<HTMLInputElement>('latency').value='0'; }
 // The visible, cancellable count-in drives every playback source.
 api.countInVolume = 0;
 setMode(scalePage ? 'tempo' : 'wait');
@@ -2196,7 +2098,7 @@ Object.assign(window, {
       simulatedDelay = seconds;
     },
     get measuring() {
-      return measuring;
+      return !!measurement;
     },
   },
 });

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import * as alphaTab from '@coderline/alphatab';
-import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN, CALIBRATION_TEX, TapCollector, clickOf, evaluateTaps } from '../src/audio/calibration.ts';
+import {clickFrequency} from '../src/audio/count-in.ts';
+import { CALIBRATION_BEAT, CALIBRATION_BEATS, CALIBRATION_LEAD_IN, SpeakerClicks, SPEAKER_BEATS, SPEAKER_BEAT, TapCollector, clickOf, evaluateTaps } from '../src/audio/calibration.ts';
 
 test('an attack belongs to the click before it', () => {
   assert.equal(CALIBRATION_BEAT, 0.8);
@@ -19,7 +19,7 @@ test('taps are collected once per click, after the lead-in', () => {
   for (let click = 0; click < CALIBRATION_BEATS + 2; click++) taps.add(click * CALIBRATION_BEAT + 0.1);
   taps.add(5 * CALIBRATION_BEAT + 0.3); // a second attack on the same click
   assert.equal(taps.offsets.length, CALIBRATION_BEATS - CALIBRATION_LEAD_IN);
-  assert.deepEqual(taps.clicks, Array.from({ length: 12 }, (_, index) => index + 4));
+  assert.deepEqual(taps.clicks, Array.from({ length: 8 }, (_, index) => index + 2));
   assert.ok(taps.offsets.every((offset) => Math.abs(offset - 0.1) < 1e-9));
   taps.clear();
   assert.equal(taps.offsets.length, 0);
@@ -48,13 +48,36 @@ test('too few or scattered taps give no result', () => {
   assert.ok(!scattered.ok && scattered.reason === 'scattered' && scattered.spread > 0.06);
 });
 
-test('the click track is sixteen beats of silence', () => {
-  const settings = new alphaTab.Settings();
-  const score = alphaTab.importer.ScoreLoader.loadAlphaTex(CALIBRATION_TEX, settings);
-  assert.equal(score.tempo, 75);
-  assert.equal(score.masterBars.length, 4);
-  const generator = new alphaTab.midi.MidiFileGenerator(score, settings, new alphaTab.midi.AlphaSynthMidiFileHandler(new alphaTab.midi.MidiFile()));
-  generator.generate();
-  const end = generator.tickLookup.tickToTime(4 * 4 * 960) / 1000;
-  assert.ok(Math.abs(end - CALIBRATION_BEATS * CALIBRATION_BEAT) < 0.01, `the track lasts ${end} s`);
+function speakerTest(delay:number,kind:'clicks'|'silence'|'steady'|'wrong'|'scattered'|'single',rate=48000){
+  const clicks=new SpeakerClicks();
+  const chunk=new Float32Array(512);
+  for(let start=0;start<rate*SPEAKER_BEATS*SPEAKER_BEAT;start+=chunk.length){
+    for(let i=0;i<chunk.length;i++){
+      const time=(start+i)/rate;
+      const beat=Math.floor(time/SPEAKER_BEAT);
+      const age=time-beat*SPEAKER_BEAT-delay-(kind==='scattered'?beat*.054:0);
+      const hz=clickFrequency((beat%2===0)!==(kind==='wrong'));
+      const level=kind==='steady'?1:kind==='silence'||(kind==='single'&&beat!==0)||age<0?0:
+        Math.min(age/.002,1)*Math.exp(-age*110);
+      chunk[i]=.02*level*Math.sin(2*Math.PI*age*hz)+.0001*Math.cos(2*Math.PI*270*time);
+    }
+    clicks.add(chunk,(start+chunk.length)/rate,rate);
+  }
+  return clicks.taps.map(t=>t.offset);
+}
+
+test('speaker measurement follows the audio clock across sample rates and long delays',()=>{
+  for(const [rate,delay] of [[44100,.03],[48000,.128],[96000,.41]]){
+    const hits=speakerTest(delay,'clicks',rate);
+    assert.equal(hits.length,6);
+    const result=evaluateTaps(hits,true);
+    assert.ok(result.ok&&Math.abs(result.latency-delay)<.016);
+  }
+});
+test('speaker calibration rejects missing, unrelated and inconsistent audio',()=>{
+  for(const kind of ['silence','single','steady','wrong','scattered'] as const){
+    assert.equal(evaluateTaps(speakerTest(.06,kind),true).ok,false,kind);
+  }
+  assert.ok(evaluateTaps([.05,.05,.052,.054,.21,.23],true).ok);
+  assert.equal(evaluateTaps([.52,.54,.52,.52,.51,.51]).ok,false);
 });

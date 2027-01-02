@@ -127,49 +127,6 @@ body[data-mode="rank"] #score { pointer-events: none; }
 .scoreline details { margin-left: auto; position: relative; }
 .scoreline summary { cursor: pointer; }
 #leaders { position: absolute; top: 100%; right: 0; z-index: 4; width: 270px; margin: 4px 0; background: var(--panel); padding: 14px 12px 14px 42px; border: 1px solid var(--line); border-radius: 8px; }
-#calibration {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  align-items: center;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
-}
-#calibration[hidden] {
-  display: none;
-}
-#calibrationClicks {
-  display: flex;
-  gap: 5px;
-}
-.click {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  border: 2px solid var(--line);
-}
-.click.lead {
-  border-style: dashed;
-}
-.click.passed {
-  border-color: var(--muted);
-}
-.click.tapped {
-  background: var(--good);
-  border-color: var(--good);
-}
-/* The click track needs a rendered score to play; nobody needs to see it. */
-#clickScore {
-  position: absolute;
-  left: -10000px;
-  top: 0;
-  width: 600px;
-  height: 200px;
-  overflow: hidden;
-}
 .mark {
   position: absolute;
   width: 10px;

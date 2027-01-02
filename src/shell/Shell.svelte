@@ -4,6 +4,9 @@
   import {tr} from '../i18n/i18n.ts';
   import {snapshot} from '../progress/progress-sync.ts';
   import AudioSetup from './AudioSetup.svelte';
+  import LatencySetup from './LatencySetup.svelte';
+  import {readLatency,saveLatency} from '../audio/latency.ts';
+  let calibrating=$state(false),levelTest=$state(false);
   import Offline from './Offline.svelte';
   import Tuner from './Tuner.svelte';
   let tuner:Tuner;
@@ -35,13 +38,13 @@
     dropdown=false;
     $pauseGame();
     config={...prefs};
-    try{latency=Number(localStorage.getItem('guitar-detect.latency'))||0;}catch{}
+    latency=readLatency();
     settings.showModal();
     try{devices=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId);}catch{devices=[];}
   }
   function apply(){
     try{
-      localStorage.setItem('guitar-detect.latency',String(latency));
+      saveLatency(latency);
       if(!save('preferences',config))throw Error();
       settings.close();
       location.reload();
@@ -121,8 +124,8 @@
         <input id="clickVolume" type="range" min="5" max="100" step="5" bind:value={config.clickVolume}/>
       </label>
       <label>{tr('Latency compensation (ms)')}<input type="number" min="0" max="500" required bind:value={latency}/></label>
-      <AudioSetup bind:config bind:latency dialog={settings}/>
-      <a href="practice.html?calibrate">{tr('Measure latency')} →</a>
+      <LatencySetup {config} dialog={settings} measured={ms=>latency=ms} bind:busy={calibrating} disabled={levelTest}/>
+      <AudioSetup bind:config bind:latency dialog={settings} bind:running={levelTest} disabled={calibrating}/>
     </details>
     <details>
       <summary>{tr('Guitar')}</summary>

@@ -2,10 +2,10 @@
  import {ui,read,save,type defaults} from '../progress/profile.ts';
  import {signalReport} from '../course/technique.ts';
  import {onDestroy} from 'svelte';
- let {config=$bindable(),latency=$bindable(),dialog}:{config:typeof defaults;latency:number;dialog:HTMLDialogElement}=$props();
+ let {config=$bindable(),latency=$bindable(),dialog,running=$bindable(false),disabled=false}:{config:typeof defaults;latency:number;dialog:HTMLDialogElement;running?:boolean;disabled?:boolean}=$props();
  type Setup={guitar:string;device:string;latency:number;threshold:number;tuning:typeof defaults.tuning;capo:number};
  let profiles=$state(read<Setup[]>('inputs',[]));
- let running=$state(false),message=$state('');
+ let message=$state('');
  let stop=()=>{};
  onDestroy(()=>stop());
  $effect(()=>{
@@ -49,8 +49,8 @@
 </script>
 <label>{ui('Guitar name','Gitarrenname')}<input maxlength="50" bind:value={config.guitar}></label>
 <label>{ui('Noise gate (dB)','Rauschschwelle (dB)')}<input type="number" min="-80" max="-25" required bind:value={config.threshold}></label>
-<button type="button" disabled={running} onclick={check}>{ui('Test signal level','Pegel prüfen')}</button>
-<button type="button" disabled={running||!config.guitar.trim()} onclick={remember}>{ui('Save profile','Profil sichern')}</button>
+<button type="button" disabled={running||disabled} onclick={check}>{ui('Test signal level','Pegel prüfen')}</button>
+<button type="button" disabled={running||disabled||!config.guitar.trim()} onclick={remember}>{ui('Save profile','Profil sichern')}</button>
 <p role="status">{message}</p>
 {#each profiles as item}
  <button type="button" onclick={()=>{const {latency:delay,...settings}=item;Object.assign(config,settings);latency=delay;message=ui('Apply with Save & reload','Mit Speichern & neu laden anwenden');}}>{item.guitar} · {item.device?item.device.slice(0,5):ui('Default','Standard')} · {item.latency} ms</button>
