@@ -30,7 +30,6 @@
   let revision=0;
   let ready=$state(false);
   const showStarters=$derived(hash==='#starters'||(!hash&&ready&&!rows.length));
-  const showCloud=$derived(!!endpoint&&/^#(cloud($|=)|alternative=)/.test(hash));
   const showCommunity=$derived(!!endpoint&&hash==='#community');
   let results=$state.raw<CatalogPage & {query:string;page:number}>();
   let choice=$state.raw<TabChoice>();
@@ -75,7 +74,7 @@
   const more=ui('More actions','Weitere Aktionen');
   function toggleMenu(key:string,trigger:HTMLButtonElement){
     const rect=trigger.getBoundingClientRect();
-    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<300&&rect.top>300};
+    menu=menu?.key===key?undefined:{key,trigger,above:innerHeight-rect.bottom<250&&rect.top>250};
   }
   function dismissOutside(event:Event){
     if(menu&&event.target instanceof Node&&!menu.trigger.parentElement?.contains(event.target))menu=undefined;
@@ -161,29 +160,19 @@
   </PageHeader>
   <div class="pageBody">
   <nav class="sectionTabs" aria-label={ui('Collections','Sammlungen')}>
-    <a href="#saved" aria-current={!showStarters&&!showContributions&&!showCommunity&&!showCloud?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
+    <a href="#saved" aria-current={!showStarters&&!showContributions&&!showCommunity?'page':undefined}>{ui('Saved songs','Gespeichert')} <span>{rows.length}</span></a>
     <a href="#starters" aria-current={showStarters?'page':undefined}>{ui('Starter Songs','Starter-Songs')} <span>{starters.length}</span></a>
     {#if endpoint}<a href="#community" aria-current={showCommunity?'page':undefined}>{ui('Community','Community')}</a>
-      <a href="#cloud" aria-current={showCloud?'page':undefined}>{ui('Cloud library','Cloud-Bibliothek')}</a>
       <a href="#contributions" aria-current={showContributions?'page':undefined}>{ui('My contributions','Meine Beiträge')}</a>{/if}
   </nav>
-  {#if showCloud}
-    {#await import('./CloudLibrary.svelte')}
-      <p>{tr('Loading…')}</p>
-    {:then module}
-      {#key hash}<module.default {rows} {hash} {refresh}/>{/key}
-    {:catch}
-      <p role="alert">{ui('Could not load cloud library.','Cloud-Bibliothek konnte nicht geladen werden.')}</p>
-    {/await}
-  {:else if showCommunity}
-    <CommunitySongs songs={rows} {choose} {refresh} bind:results/>
+  {#if showCommunity}
+    <CommunitySongs songs={rows} {choose} bind:results/>
   {:else if showContributions}
     <Contributions songs={rows} {choose}/>
   {:else if showStarters}
     <StarterSongs/>
   {:else}
-  <p class="pageLead">{ui('Select a title for practice options or play directly. Songs are saved locally by default.',
-    'Wähle einen Titel für die Übungsoptionen oder spiele direkt. Songs werden standardmäßig lokal gespeichert.')}</p>
+  <p class="pageLead">{tr('Select a song to open it. Songs and high scores stay in this browser. YouTube videos load when opened.')}</p>
   {#if rows.length}
   <div class="tools">
     <input type="search" aria-label={ui('Search songs','Songs suchen')} placeholder={ui('Title or artist…','Titel oder Interpret…')} bind:value={query}/>
@@ -212,9 +201,6 @@
           {#if song.details}
             <span>{song.details.tuning} · Capo {song.details.capo} · {ui('Est. difficulty','Geschätzte Schwierigkeit')} {song.details.difficulty}/3</span>
           {/if}
-          {#if song.publication}
-            <span>{song.publication.label} · v{song.publication.revision} · {song.publication.credit} · {song.publication.license}</span>
-          {/if}
           {#if row.last}
             <span>{ui('Progress','Fortschritt')} {row.progress}% · {ui('Accuracy','Trefferquote')} {row.accuracy}% · {tr('Record · ')}{row.best||'–'}</span>
             <progress max="100" value={row.progress} aria-label={tr('Progress')}></progress>
@@ -238,7 +224,6 @@
               <button onclick={()=>{closeMenu();form.open(song)}}>{tr('Edit')}</button>
               <button onclick={()=>{closeMenu();void video.open(song)}}>{ui('Add YouTube link','YouTube-Link hinzufügen')}</button>
               <button onclick={()=>location.hash='#arrange='+song.key}>{ui('Edit arrangement','Arrangement bearbeiten')}</button>
-              {#if endpoint}<button onclick={()=>location.hash='#cloud='+song.key}>{ui('Back up or share','Sichern oder teilen')}</button>{/if}
               <button onclick={()=>location.hash='#export='+song.key}>{ui('Export project','Projekt exportieren')}</button>
               <button class="remove"  onclick={()=>{closeMenu();void remove(song)}}>{tr('Remove')}</button>
             </div>

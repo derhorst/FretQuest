@@ -548,39 +548,9 @@ The IndexedDB database `guitar-detect.songs` retains its original name for compa
 Version 2 stores library entries, files, records, sync maps and the search index.
 Existing localStorage values are migrated on startup. The analysis cache is separate.
 
-### Community scores and private backups
+### Community markers and tab matching
 
-Open **My songs → Community → Ready to play** to browse shared scores.
-**Play** downloads a version, verifies its project and file hashes, saves a copy
-in IndexedDB and opens the player with the selected track and backing.
-**Save to My songs** skips playback. The original tab links and marker-only
-imports remain available below the playable results.
-
-For a saved song, select **… → Back up or share**. **Private backup** stores a
-copy for the signed-in account. Include a local recording and its markers only
-when desired. For a linked video, only the YouTube ID and timing travel with the
-score. Open **Cloud library** on another device with the same account and select
-**Sync private songs**. The app compares project hashes with the last common
-version. Conflicts offer **Use local** and **Use cloud**. Sync does not propagate
-deletions, publish projects or upload unrelated songs. A local deletion can be
-restored by the next sync. Remove the cloud copy separately to stop syncing it.
-
-The default deployment shares a 7.5 GB storage allowance across all Fretted
-accounts. It allows up to 1,000 upload attempts and 20,000 download attempts per
-UTC day. The admin screen shows the current [storage limits](community/README.md#global-r2-limits).
-Local songs remain playable if a limit is reached.
-
-**Share publicly** publishes the original score and its embedded metadata. Check
-the file, enter an arrangement label and credit, choose the applicable license,
-provide the source where required, and confirm permission to share. Optional
-section names need a separate selection. Public projects exclude the separate
-audio attachment. You can withdraw your version from **Cloud library**. Existing
-downloads remain on their devices. **Versions & arrangements** lets users browse
-older versions, publish alternatives and vote on specific versions.
-
-### Timing-only contributions
-
-The optional [community sync Worker](community/README.md) runs locally with D1 and R2.
+The optional [community sync Worker](community/README.md) runs locally with D1.
 In **Edit → Community sync**, allow a lookup for one pair and select **Find markers**.
 The lookup sends exact identifiers that can reveal the song. **Publish markers**
 shares your timing and an optional public HTTPS link to the tab after confirmation.

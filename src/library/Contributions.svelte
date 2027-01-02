@@ -144,7 +144,6 @@
 <section aria-labelledby="mineTitle">
   <div class="top">
     <h2 id="mineTitle">{ui('My contributions','Meine Beiträge')}</h2>
-    <a href="#cloud">{ui('My public scores','Meine öffentlichen Partituren')} →</a>
     <a href="#community">{ui('Search community songs','Community-Songs suchen')} →</a>
     {#if $session&&admin}<a class="admin" href="#admin">{ui('Administration','Verwaltung')} →</a>{/if}
     {#if $session}<button disabled={busy} onclick={()=>load($session!.token)}>{ui('Refresh','Aktualisieren')}</button>{/if}

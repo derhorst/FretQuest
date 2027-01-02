@@ -131,31 +131,7 @@
     ui('Sign in with the authorized GitHub account.','Melde dich mit dem berechtigten GitHub-Konto an.')}</p>
 {:else}
   {#if result}
-    {#if result.storage}
-      {let usage=$derived(result.storage)}
-      <section class="storage" aria-label={ui('Global storage limits','Globale Speichergrenzen')}>
-        <div class="line heading">
-          <strong>R2 · {usage.active?ui('Global usage','Gesamtverbrauch'):ui('Storage inactive','Speicher inaktiv')}</strong>
-          <small>{ui('Request limits reset at 00:00 UTC','Anfragelimits werden um 00:00 UTC zurückgesetzt')}</small>
-        </div>
-        <div class="meters">
-          {#each [
-            {label:ui('Storage incl. reservations','Speicher inkl. Reservierungen'),used:usage.bytes,limit:usage.capacity},
-            {label:'Uploads',used:usage.uploads,limit:usage.uploadLimit},
-            {label:'Downloads',used:usage.downloads,limit:usage.downloadLimit}
-          ] as {label,used,limit},i}
-            <div class={{danger:used>=limit}}>
-              <b>{label}</b>
-              <progress aria-label={label} value={used} max={Math.max(1,limit)}></progress>
-              <small>{i===0?((used/1e9).toFixed(3)+' / '+(limit/1e9)+' GB'):(used+' / '+limit)}
-                · {Math.floor(100*Math.max(0,limit-used)/Math.max(1,limit))}% {ui('left','frei')}</small>
-            </div>
-          {/each}
-        </div>
-      </section>
-    {/if}
     <nav class="sectionTabs" aria-label={ui('Administration','Verwaltung')}>
-      <a href="#cloud">{ui('Score reports','Partiturmeldungen')} →</a>
       {#each adminViews as section}
         <button disabled={busy} aria-pressed={section===view} onclick={()=>show(section,'',0)}>{views[section]}</button>
       {/each}
@@ -250,10 +226,6 @@
   .info{min-width:0;flex:1 1 280px;line-height:1.55;font-size:14px;color:var(--muted)}
   strong{color:var(--text)}
   .info,dialog{overflow-wrap:anywhere}
-  .storage{padding:14px 16px;margin-block:16px;background:var(--panel)}
-  .meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:16px;margin-top:12px}
-  .meters div{display:grid;gap:6px;min-width:0;font-size:14px}
-  .meters progress{width:100%;height:8px;accent-color:var(--accent)}
   .danger{color:var(--bad)}
   .pages{margin-top:16px}
   .menu form{width:100%;float:none}

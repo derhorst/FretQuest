@@ -14,7 +14,4 @@ export interface ProposalRow {
 export interface MemberRow {id:string;blocked:number;count:number;self:number}
 export interface HistoryRow {id:number;actor:string;createdAt:number;target:string;action:AdminAction|'invite';reason:string}
 export type AdminRow=ProposalRow|MemberRow|HistoryRow;
-export type StorageUsage={
-  active:boolean;bytes:number;capacity:number;uploads:number;uploadLimit:number;downloads:number;downloadLimit:number;
-};
-export type AdminPage={storage?:StorageUsage;items:AdminRow[];more:boolean;until:number};
+export type AdminPage={items:AdminRow[];more:boolean;until:number};

@@ -2,75 +2,12 @@
 
 Fretted shares bar markers for exact score and recording pairs. A contributor
 can include a public link to the tab so others can find it from the recording.
-The Worker uses D1 (`DB`) for metadata and an optional project library backed by
-private R2 objects (`SCORES`). The app works offline without these services.
+The Worker uses D1 (`DB`) for matching information. Scores, recordings and
+practice history stay on the user's device. The app works offline without this service.
 
-## Stored projects
-
-Migration `0008.sql` adds tables for optional musical fingerprints, private
-projects, published editions, votes, reports and removal records. Existing
-marker-only entries remain separate. Use **Match reformatted tabs** on an older
-contribution to add hashes for its exact score and selected track.
-
-The local Worker emulates D1 and R2. Production requires an R2 bucket before
-deploying this binding. Keep r2.dev and custom public bucket domains disabled.
-The Worker streams objects only after checking visibility and requested version.
-Account-private storage uses access controls. Operators with storage access can
-read the files. There is no client-side encryption.
-
-| POST path | Purpose |
-| --- | --- |
-| `/v1/cloud-upload` | Authenticated binary project upload. A four-byte big-endian size prefixes the UTF-8 options JSON and the rest is a Fretted project. |
-| `/v1/cloud-mine` | All versions owned by the account, paged in groups of 20. |
-| `/v1/cloud-search` | Latest visible version per arrangement. Supply `family` for its versions and alternatives. |
-| `/v1/cloud-get` | Download a public or owned project by `id` and `digest`. |
-| `/v1/cloud-remove` | Delete an owned copy by `id` and `digest`. |
-| `/v1/cloud-vote` | Set a vote for another author's version. Use 0 to retract. |
-| `/v1/cloud-report` | Report a public version with a reason. |
-| `/v1/cloud-reports`, `cloud-dismiss`, `cloud-moderate` | List reports, dismiss reports or remove a public version. Requires a fresh admin GitHub session. |
-
-JSON cloud requests take `version: 1` and up to 8 KiB. Uploads require an explicit
-private or public access mode. The service limits scores to 4 MiB and projects to
-24 MiB. Each account can store 500 projects and up to 256 MiB across versions.
-Private updates require the previous digest. Stale writes return 409. R2 keys
-are generated on the server. D1 deletion triggers enqueue retired objects for
-cleanup after a write and retry on subsequent writes.
-
-Public submissions require a license, attribution, label and confirmation of
-rights. Public-domain declarations also require a public HTTPS source. These
-are contributor declarations. The service checks the envelope, sizes, declared
-types and digests. It cannot verify ownership or detect every embedded media
-file. Open a report from the catalog when a score needs attention. Publication
-has no manual approval step. Deleting a version removes its votes and reports.
-Earlier versions remain discoverable unless separately withdrawn.
-
-### Global R2 limits
-
-Apply migration `0009.sql` before deploying the Worker, including on installations
-without a bucket. The admin screen shows the binding state, reserved storage and
-the two daily operation counters. The defaults apply across all users, public
-versions and private backups managed by this database.
-
-| Limit | Default | When reached |
-| --- | ---: | --- |
-| Simultaneously reserved bytes | 7,500,000,000 (7.5 decimal GB) | New uploads return 507 until enough space is released. |
-| PUT attempts per UTC day | 1,000 | Uploads return 429 with `limit: "uploads"`. |
-| GET attempts per UTC day | 20,000 | Downloads return 429 with `limit: "downloads"`. |
-
-Daily operation budgets roll over at 00:00 UTC. Reads and writes are counted
-before the R2 call, including failed attempts. Each file needs free capacity for
-the whole upload while the previous version still exists. Uncommitted and queued
-objects keep their reservations until cleanup confirms deletion. An interrupted
-Worker can leave a conservative reservation behind. Investigate unreferenced
-keys against the bucket before repairing a ledger. Never clear counters to
-resolve a failed transfer.
-
-A database operator may lower `max_bytes`, `max_puts` and `max_gets` on the
-singleton `r2_budget` row. Set an operation cap to zero to pause that operation.
-The limits still permit deletion and catalog access. Keep the bucket private,
-dedicated to this Worker and connected to the same D1 ledger. The limits
-do not cover other account usage, direct bucket access, Workers or D1 charges.
-See [R2 pricing](https://developers.cloudflare.com/r2/pricing/).
+New submissions can include hashes of the track's notes and beat grid.
+Use **Match reformatted tabs** on an older contribution to add hashes for its
+original score and selected track.
 
 ## Run locally
 
@@ -342,13 +279,11 @@ and set `env.production.d1_databases[0].database_id` to its UUID. Choose the
 [database jurisdiction](https://developers.cloudflare.com/d1/configuration/data-location/)
 when creating the database. Leave the local development binding unchanged.
 
-For the first deployment of stored scores, enable R2 and use credentials that
-allow R2 bucket creation. Verify the configured private bucket and jurisdiction.
-Create it once if missing.
-
-```sh
-npx wrangler r2 bucket create fretted-scores --env production --jurisdiction eu --no-update-config
-```
+Migration `0010.sql` retires the empty tables introduced for file storage.
+It stops if any project, report, vote, removal or reserved object is present.
+The marker catalog and its musical fingerprints are independent of these tables.
+When upgrading from `0009.sql`, deploy the D1-only Worker before applying
+`0010.sql` so older admin requests cannot query retired tables.
 
 Review the [pending migrations](https://developers.cloudflare.com/d1/reference/migrations/),
 then deploy and check the URL printed by Wrangler.

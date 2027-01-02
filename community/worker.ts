@@ -8,11 +8,8 @@ import {isProvider,providers,validCursor} from '../src/sync/community-account.ts
 import {beginLogin,configured,finishLogin,isOwner,issueSession,member,type AuthEnv} from './auth.ts';
 import {adminViews,adminActions,reasonLimit,searchLimit} from '../src/sync/admin-types.ts';
 import {adminList,adminChange} from './administration.ts';
-import {storageUsage} from './cloud-budget.ts';
-import {cloudRequest} from './cloud.ts';
 
 interface Env extends AuthEnv {
-  SCORES:R2Bucket;
   APP_ORIGINS:string;
   REQUESTS:RateLimit;
   WRITES:RateLimit;
@@ -47,7 +44,6 @@ export default {
       return new Response(data,{status,headers});
     };
     const url=new URL(request.url);
-    if(url.pathname.startsWith('/v1/cloud-'))return cloudRequest(request,env,headers);
     const action=url.pathname.split('/')[2] as Action;
     if(url.search||!Object.hasOwn(fields,action)||url.pathname!=='/v1/'+action)return reply(null,404);
     if(request.method==='OPTIONS')return new Response(null,{headers,status:204});
@@ -98,7 +94,7 @@ export default {
         const {view,query='',page=0}=data;
         if(!adminViews.includes(view)||typeof query!=='string'||query.length>searchLimit||
           !Number.isSafeInteger(page)||page<0||page>1000000)return reply(null,400);
-        return reply({...await adminList(db,actor!,view,query.trim(),page),storage:await storageUsage(db,!!env.SCORES)});
+        return reply(await adminList(db,actor!,view,query.trim(),page));
       }
       if(action==='admin-change'){
         const {action:change,id,reason}=data;

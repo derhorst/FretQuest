@@ -81,12 +81,12 @@ export function settingsFor(song:Song):Settings{
   }
   return cleanSettings(result);
 }
-export function timingRecords(song:Song,timing?:Timing,linkedDuration?:number,replace=false){
+export function timingRecords(song:Song,timing?:Timing,linkedDuration?:number){
   const key=syncKey(identity(song));
   const result=new Map<string,string>();
   if(!key||!timing?.anchors.length)return result;
   const local=records.getItem(key);
-  if(!replace&&local&&local!=='[]')return result;
+  if(local&&local!=='[]')return result;
   if(song.backing?.kind==='youtube'&&linkedDuration!==undefined){
     // Validate the actual video length before promoting this to a saved sync.
     result.set(key+'.reference',JSON.stringify({duration:linkedDuration,anchors:timing.anchors}));
@@ -97,12 +97,12 @@ export function timingRecords(song:Song,timing?:Timing,linkedDuration?:number,re
   result.set(key+'.repeat',typeof timing.repeat==='object'?JSON.stringify(timing.repeat):timing.repeat??'');
   return result;
 }
-export function restorePractice(song:Song,settings:Settings,replace=false){
+export function restorePractice(song:Song,settings:Settings){
   const p=settings.practice;
   if(!p)return true;
   const key=partPrefix(identity(song))+p.order.join(',');
   const lead='lead.'+song.scoreId+'.'+song.track;
   const current=read<{layout?:Boundary[]}|null>(key,null);
-  if(p.layout&&(replace||!current?.layout)&&!save(key,{progress:{best:{},learned:[]},...current,layout:p.layout}))return false;
-  return (!replace&&read(lead,null)!==null)||save(lead,p.lead);
+  if(p.layout&&!current?.layout&&!save(key,{progress:{best:{},learned:[]},...current,layout:p.layout}))return false;
+  return read(lead,null)!==null||save(lead,p.lead);
 }
